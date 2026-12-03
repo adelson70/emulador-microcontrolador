@@ -95,7 +95,7 @@ fn attr_num(a: &Map<String, Value>, k: &str) -> Option<f64> {
     attr(a, k)?.parse().ok()
 }
 
-fn numero_json(v: f64) -> Value {
+pub(crate) fn numero_json(v: f64) -> Value {
     if v.fract() == 0.0 && v.abs() < 1e15 {
         json!(v as i64)
     } else {
@@ -104,7 +104,7 @@ fn numero_json(v: f64) -> Value {
 }
 
 /// `220`, `1k`, `4.7k`, `1M`, `10kΩ` → ohms.
-fn ohms(s: &str) -> Option<f64> {
+pub(crate) fn ohms(s: &str) -> Option<f64> {
     let t = s
         .trim()
         .trim_end_matches('Ω')
@@ -124,7 +124,7 @@ fn ohms(s: &str) -> Option<f64> {
         .map(|v| v * mult)
 }
 
-fn cor_led(c: &str) -> Option<&'static str> {
+pub(crate) fn cor_led(c: &str) -> Option<&'static str> {
     Some(match c.to_lowercase().as_str() {
         "red" => "vermelho",
         "green" | "limegreen" | "lime" => "verde",
@@ -149,7 +149,7 @@ const PALETA: &[(&str, (i32, i32, i32))] = &[
 
 /// Cor de fio do Wokwi (nome CSS ou `#rrggbb`) → cor nossa. `None` = cor automática (GND preto,
 /// alimentação vermelho). Marrom (`brown`, `#8f4814`, comum no GND do Wokwi) fica automático.
-fn cor_fio(c: &str) -> Option<String> {
+pub(crate) fn cor_fio(c: &str) -> Option<String> {
     let c = c.trim().to_lowercase();
     let nome = match c.as_str() {
         "" | "brown" | "#8f4814" => return None,
@@ -789,6 +789,8 @@ pub fn importar(
         avisos,
         codigo: vec![],
         bibliotecas: vec![],
+        placa: None,
+        framework: None,
     })
 }
 

@@ -1,0 +1,12 @@
+<circuit version="1.0.0">
+<item itemtype="Resistor" CircId="Resistor-1" Resistance="2.2" Unit="kΩ" />
+<item itemtype="Led" CircId="Led-2" Color="Green" />
+<item itemtype="Ground" CircId="Ground-3" />
+<item itemtype="Node" CircId="Node-4" />
+<item itemtype="Arduino" CircId="Arduino-5" Program="blink.hex" />
+<item itemtype="Oscilloscope" CircId="Osc-6" />
+<item itemtype="Connector" uid="Connector-7" startpinid="Resistor-1-rPin" endpinid="Led-2-lPin" />
+<item itemtype="Connector" uid="Connector-8" startpinid="Led-2-rPin" endpinid="Node-4-p1" />
+<item itemtype="Connector" uid="Connector-9" startpinid="Node-4-p2" endpinid="Ground-3-pin" />
+<item itemtype="Connector" uid="Connector-10" startpinid="Resistor-1-lPin" endpinid="Arduino-5-D13" />
+</circuit>

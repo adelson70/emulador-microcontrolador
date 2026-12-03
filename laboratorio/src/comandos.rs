@@ -36,6 +36,13 @@ pub enum Comando {
         caminho: Option<String>,
         conteudo: Option<String>,
     },
+    /// Exporta a bancada de um microcontrolador (`diagram.json` do Wokwi ou netlist do KiCad).
+    /// Não altera o laboratório. Tratado pelo servidor com o crate `importar`.
+    LaboratorioExportar {
+        formato: String,
+        dispositivo: Option<String>,
+        caminho: Option<String>,
+    },
     Desfazer,
     DispositivoAdicionar {
         tipo: String,
@@ -118,6 +125,7 @@ impl Comando {
             Comando::LaboratorioSalvar { .. } => "laboratorio_salvar",
             Comando::LaboratorioAbrir { .. } => "laboratorio_abrir",
             Comando::LaboratorioImportar { .. } => "laboratorio_importar",
+            Comando::LaboratorioExportar { .. } => "laboratorio_exportar",
             Comando::Desfazer => "desfazer",
             Comando::DispositivoAdicionar { .. } => "dispositivo_adicionar",
             Comando::DispositivoEditar { .. } => "dispositivo_editar",
@@ -357,6 +365,7 @@ pub fn aplicar(lab: &mut Laboratorio, cmd: Comando) -> Result<Resposta, String> 
         Comando::LaboratorioSalvar { .. }
         | Comando::LaboratorioAbrir { .. }
         | Comando::LaboratorioImportar { .. }
+        | Comando::LaboratorioExportar { .. }
         | Comando::Desfazer => Err("comando tratado pelo servidor".into()),
         Comando::DispositivoAdicionar { tipo, nome, x, y } => {
             let t = tipo_dispositivo(&tipo).ok_or_else(|| {
