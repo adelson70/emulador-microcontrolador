@@ -48,6 +48,7 @@ Código em [`rede/`](../rede). Tudo anda por um relógio de simulação em micro
 | Peça | Módulo | Estado |
 |---|---|---|
 | Switch/AP virtual: aprende MAC, unicast, broadcast, porta derrubável (falha de rede) | `switch.rs` | feito, testado |
+| Falha por porta: perda (%), latência e variação (jitter) no que o dispositivo manda; sorteio determinístico (xorshift, a mesma sessão perde os mesmos pacotes); pacote perdido fica no registro como "(perdido)"; vem de `rede.falha` do dispositivo no laboratório (`rede_falha`, desfaz e salva) | `rede.rs` (`Falha`), `execucao/src/rede_lab.rs` | feito, testado (03/12/2026) |
 | API de quadros Ethernet por MAC (`conectar`, `enviar`, `receber`) e 802.11 de dados (`enviar_80211`, `receber_80211`) | `rede.rs`, `wifi.rs` | feito, testado |
 | DHCP de verdade (Discover/Offer/Request/Ack/Nak/Release), sub-rede `10.0.N`, roteador `.2`, clientes do `.15`; reserva de IP por MAC = IP do Mapa | `dhcp.rs` | feito, testado com cliente DHCP do smoltcp |
 | DNS: nomes locais (dispositivos, serviços, nome do DHCP) + encaminhado ao resolvedor do PC | `dns.rs`, `gateway.rs` | feito (só A; AAAA volta vazio) |
@@ -171,7 +172,7 @@ voltam para o emulador.
 |---|---|---|
 | **Scan mostra as redes reais** | `WiFi.scanNetworks()` devolve as redes que o PC enxerga (WlanAPI no Windows, nl80211 no Linux), com RSSI real; conectar numa delas = modo ponte | 4 |
 | **Bluetooth LE real** | ponte com o adaptador BLE do PC: o app **nRF Connect** do celular enxerga o ESP32 emulado como periférico (no esp32sim há o desenho #279 e o esp-emulator já faz com adaptadores Linux) | 4+ |
-| **Falhas de rede** | derrubar Wi-Fi, perda, latência, jitter, RSSI caindo — por botão ou roteiro (O4) | 3 |
+| **Falhas de rede** | derrubar Wi-Fi, perda, latência, jitter, RSSI caindo — por botão ou roteiro (O4) | 3 (perda, latência e jitter por dispositivo feitos em 03/12/2026: `rede_falha`, painel Propriedades; faltam derrubar Wi-Fi, RSSI e roteiro) |
 | **Captura** | pcap de tudo (virtual e ponte) para o Wireshark; no modo Simulação (D14), os pacotes aparecem animados no Mapa | 3 |
 | **Dispositivos de laboratório** | roteador/AP virtual (DHCP, DNS, NAT configuráveis), switch, broker MQTT, servidor HTTP, PC virtual com navegador, "nuvem Internet" e "nuvem Rede do PC" — tudo arrastável no Mapa | 3 |
 

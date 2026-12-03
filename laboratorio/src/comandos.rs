@@ -68,6 +68,13 @@ pub enum Comando {
         dispositivo: String,
         codigo: String,
     },
+    /// Perda e atraso na saída de um dispositivo da rede. `None` mantém o valor; tudo zero tira.
+    RedeFalha {
+        dispositivo: String,
+        perda_pct: Option<f64>,
+        latencia_ms: Option<f64>,
+        variacao_ms: Option<f64>,
+    },
     /// SSID e senha do AP virtual de um roteador. `None` mantém o que está; senha `""` = aberta.
     RedeWifi {
         roteador: Option<String>,
@@ -258,6 +265,7 @@ impl Comando {
             Comando::DispositivoClonar { .. } => "dispositivo_clonar",
             Comando::CodigoDefinir { .. } => "codigo_definir",
             Comando::RedeWifi { .. } => "rede_wifi",
+            Comando::RedeFalha { .. } => "rede_falha",
             Comando::PecaAdicionar { .. } => "peca_adicionar",
             Comando::PecaEditar { .. } => "peca_editar",
             Comando::PecaRemover { .. } => "peca_remover",
@@ -524,6 +532,50 @@ pub fn aplicar(lab: &mut Laboratorio, cmd: Comando) -> Result<Resposta, String> 
                 format!("código de {dispositivo} guardado ({bytes} bytes)"),
                 json!({ "dispositivo": dispositivo, "bytes": bytes }),
                 foco("atual", None, Alvo::Nenhum),
+                true,
+            )
+        }
+        Comando::RedeFalha {
+            dispositivo,
+            perda_pct,
+            latencia_ms,
+            variacao_ms,
+        } => {
+            let d = lab
+                .dispositivo_mut(&dispositivo)
+                .ok_or_else(|| format!("dispositivo '{dispositivo}' não existe"))?;
+            if !tipo_dispositivo(&d.tipo).is_some_and(|t| t.recebe_ip) {
+                return Err(format!(
+                    "'{dispositivo}' não é um dispositivo de rede (use um ESP32, PC virtual ou celular)"
+                ));
+            }
+            let atual = d.rede.falha.unwrap_or_default();
+            let nova = FalhaRede {
+                perda_pct: perda_pct.unwrap_or(atual.perda_pct),
+                latencia_ms: latencia_ms.unwrap_or(atual.latencia_ms),
+                variacao_ms: variacao_ms.unwrap_or(atual.variacao_ms),
+            };
+            nova.validar()?;
+            d.rede.falha = (!nova.nenhuma()).then_some(nova);
+            let msg = if nova.nenhuma() {
+                format!("{dispositivo}: sem falha de rede")
+            } else {
+                format!(
+                    "{dispositivo}: perde {}% e atrasa {} ms (± {} ms) do que manda",
+                    nova.perda_pct, nova.latencia_ms, nova.variacao_ms
+                )
+            };
+            ok(
+                msg,
+                json!({ "dispositivo": dispositivo, "perda_pct": nova.perda_pct,
+                        "latencia_ms": nova.latencia_ms, "variacao_ms": nova.variacao_ms }),
+                foco(
+                    "mapa",
+                    None,
+                    Alvo::Dispositivo {
+                        id: dispositivo.clone(),
+                    },
+                ),
                 true,
             )
         }

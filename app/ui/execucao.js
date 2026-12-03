@@ -885,15 +885,66 @@ function aoSelecionar() {
   if (selecionado && selecionado.tipo === 'peca') {
     mostrarAbaLateral('peca');
     atualizarPainelPeca(false);
+  } else if (selecionado && selecionado.tipo === 'dispositivo' && dispositivoDeRede(selecionado.id)) {
+    mostrarAbaLateral('peca');
   }
+}
+// Dispositivo do Mapa que tem painel de rede: os que recebem IP (falha) e o roteador (Wi-Fi).
+function dispositivoDeRede(id) {
+  const d = estado && estado.dispositivos.find((x) => x.id === id);
+  if (!d) return null;
+  const t = catalogo && catalogo.dispositivos.find((x) => x.id === d.tipo);
+  return t && (t.recebe_ip || d.tipo === 'roteador-wifi') ? d : null;
+}
+// Painel de rede do dispositivo selecionado no Mapa: rede_falha (perda/latência/variação) e, no
+// roteador, rede_wifi (SSID/senha). Os dois são comandos do laboratório (desfazer e arquivo).
+let redeDoPainel = null;
+function atualizarPainelRede(d) {
+  const caixa = $('#peca-props');
+  const chave = JSON.stringify([d.id, d.rede && d.rede.falha, d.rede && d.rede.wifi]);
+  if (redeDoPainel === chave) return;
+  redeDoPainel = chave;
+  pecaDoPainel = null;
+  caixa.textContent = '';
+  const h = criar('h4');
+  h.textContent = `${d.id} — rede`;
+  caixa.appendChild(h);
+  const linha = (rotulo, campo) => { const l = criar('div', { class: 'prop' }); const r = criar('label'); r.textContent = rotulo; l.appendChild(r); l.appendChild(campo); caixa.appendChild(l); return campo; };
+  if (d.tipo === 'roteador-wifi') {
+    const w = (d.rede && d.rede.wifi) || { ssid: 'laboratorio', senha: '' };
+    const ssid = linha('SSID', criar('input', { type: 'text', class: 'mono larga', id: 'rede-ssid' }));
+    ssid.value = w.ssid;
+    const senha = linha('senha', criar('input', { type: 'text', class: 'mono larga', id: 'rede-senha', placeholder: 'vazia = aberta' }));
+    senha.value = w.senha || '';
+    const enviar = () => comando({ acao: 'rede_wifi', roteador: d.id, ssid: ssid.value, senha: senha.value });
+    ssid.onchange = enviar;
+    senha.onchange = enviar;
+    const p = criar('p', { class: 'dica' });
+    p.textContent = 'O firmware só conecta se o SSID e a senha do sketch baterem. Vale para o ESP32 que carregar ou reiniciar depois.';
+    caixa.appendChild(p);
+    return;
+  }
+  const f = (d.rede && d.rede.falha) || {};
+  const campos = [['perda_pct', 'perda (%)', 100, 1], ['latencia_ms', 'latência (ms)', 2000, 10], ['variacao_ms', 'variação (ms)', 1000, 10]];
+  for (const [k, rotulo, max, passo] of campos) {
+    const num = linha(rotulo, criar('input', { type: 'number', class: 'num larga', min: 0, max, step: passo, id: `rede-${k}` }));
+    num.value = f[k] || 0;
+    num.onchange = () => comando({ acao: 'rede_falha', dispositivo: d.id, [k]: Math.max(0, parseFloat(num.value) || 0) });
+  }
+  const p = criar('p', { class: 'dica' });
+  p.textContent = 'Falha no que este dispositivo manda para a rede: pacotes perdidos aparecem como "(perdido)" nos eventos; com latência, chegam depois. Tudo zero tira a falha.';
+  caixa.appendChild(p);
 }
 function atualizarPainelPeca(soVivo) {
   const caixa = $('#peca-props');
+  const dRede = selecionado && selecionado.tipo === 'dispositivo' ? dispositivoDeRede(selecionado.id) : null;
+  if (dRede) { atualizarPainelRede(dRede); return; }
+  redeDoPainel = null;
   const id = selecionado && selecionado.tipo === 'peca' ? selecionado.id : null;
   const p = id && estado && estado.pecas.find((x) => x.id === id);
   if (!p) {
     pecaDoPainel = null;
-    caixa.innerHTML = '<p class="dica">Selecione uma peça na bancada.</p>';
+    caixa.innerHTML = '<p class="dica">Selecione uma peça na bancada, ou um dispositivo de rede no Mapa.</p>';
     return;
   }
   const st = estadoPeca(p);

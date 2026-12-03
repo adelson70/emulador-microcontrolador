@@ -359,6 +359,23 @@ ok('Baixar .pcap traz o DHCP do PC virtual', !!pcap && pcap.nome === 'rede.pcap'
 await page.click('#sim-captura');
 await foto('captura-pcap');
 
+// Painel de rede do dispositivo selecionado: falha no PC virtual e Wi-Fi no roteador.
+await page.evaluate((id) => { selecionado = { tipo: 'dispositivo', id }; renderizarSelecao(); }, pcv);
+await page.waitForSelector('#rede-perda_pct', { timeout: 5000 }).catch(() => {});
+await page.fill('#rede-perda_pct', '25');
+await page.dispatchEvent('#rede-perda_pct', 'change');
+await dormir(600);
+const falhaLab = (await agente('laboratorio_estado', {})).dispositivos.find((d) => d.id === pcv).rede.falha;
+ok('painel de rede grava a falha do PC virtual', !!falhaLab && falhaLab.perda_pct === 25, JSON.stringify(falhaLab));
+await page.evaluate((id) => { selecionado = { tipo: 'dispositivo', id }; renderizarSelecao(); }, rot);
+await page.waitForSelector('#rede-ssid', { timeout: 5000 }).catch(() => {});
+await page.fill('#rede-ssid', 'aula-wifi');
+await page.dispatchEvent('#rede-ssid', 'change');
+await dormir(600);
+const wifiLab = (await agente('laboratorio_estado', {})).dispositivos.find((d) => d.id === rot).rede.wifi;
+ok('painel do roteador grava o SSID', !!wifiLab && wifiLab.ssid === 'aula-wifi', JSON.stringify(wifiLab));
+await foto('painel-rede');
+
 // ------------------------------------------------------------ fim
 await page.click('#btn-mapa');
 await dormir(400);

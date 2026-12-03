@@ -62,8 +62,14 @@
     return j.resultado;
   }
 
+  // Aviso (azul) e erro (vermelho) com os mesmos toasts do resto da interface.
   function avisar(msg) {
-    if (typeof toast === 'function') toast(msg);
+    if (typeof aviso === 'function') aviso(msg);
+    else if (typeof toast === 'function') toast(msg);
+  }
+  function falhou(msg) {
+    if (typeof erro === 'function') erro(msg);
+    else avisar(msg);
   }
 
   // ------------------------------------------------------------ montagem
@@ -224,7 +230,7 @@
       aplicarSimulacao(r.dados);
       for (const e of r.dados.passos || []) animarPacote(e);
       if (!(r.dados.passos || []).length) avisar(r.mensagem);
-    } catch (e) { avisar(e.message); }
+    } catch (e) { falhou(e.message); }
     s.ocupado = false;
     desenhar();
   }
@@ -234,7 +240,7 @@
       const r = await pedir({ acao: 'simulacao', ligar: !s.ativa, protocolos: filtroAtual() || [] });
       aplicarSimulacao(r.dados);
       avisar(r.mensagem);
-    } catch (e) { avisar(e.message); }
+    } catch (e) { falhou(e.message); }
     desenhar();
   });
   bPasso.addEventListener('click', () => passos(1));
@@ -250,7 +256,7 @@
       const r = await pedir({ acao: 'rede_captura', ligar: !capturando });
       capturando = !!r.dados.ligada;
       avisar(r.mensagem);
-    } catch (e) { avisar(e.message); }
+    } catch (e) { falhou(e.message); }
     desenharCaptura();
   });
   bPcap.addEventListener('click', async () => {
@@ -265,7 +271,7 @@
       a.remove();
       setTimeout(() => URL.revokeObjectURL(url), 5000);
       avisar(`rede.pcap: ${r.dados.quadros} quadro(s)`);
-    } catch (e) { avisar(e.message); }
+    } catch (e) { falhou(e.message); }
   });
   // Várias caixas marcadas em seguida viram um pedido só (a ordem das respostas não importa).
   let esperaFiltro = null;
@@ -276,7 +282,7 @@
       try {
         const r = await pedir({ acao: 'simulacao', protocolos: filtroAtual() || [] });
         aplicarSimulacao(r.dados);
-      } catch (e) { avisar(e.message); }
+      } catch (e) { falhou(e.message); }
       desenhar();
     }, 300);
   });

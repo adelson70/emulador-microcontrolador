@@ -114,6 +114,23 @@ pub struct IdServidor(pub usize);
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct IdEstacao(pub usize);
 
+/// Falha simulada na saída de uma porta (o que o dispositivo manda): perda e atraso.
+#[derive(Clone, Copy, Debug, PartialEq, Default)]
+pub struct Falha {
+    /// Chance de perder cada quadro, de 0 a 1.
+    pub perda: f64,
+    /// Atraso fixo, em µs.
+    pub atraso_us: u64,
+    /// Variação somada ao atraso (0 a este valor, sorteada por quadro), em µs.
+    pub variacao_us: u64,
+}
+
+impl Falha {
+    pub fn nenhuma(&self) -> bool {
+        self.perda <= 0.0 && self.atraso_us == 0 && self.variacao_us == 0
+    }
+}
+
 struct InfoPorta {
     mac: Mac,
     tipo: TipoPorta,
@@ -132,6 +149,12 @@ pub struct Rede {
     eventos: Registro,
     /// Quadros brutos para o `.pcap` (só quando ligada).
     captura: Option<crate::pcap::Captura>,
+    /// Falhas por porta, sorteio determinístico (xorshift) e quadros atrasados
+    /// `(entrega_us, ordem, porta, quadro)`.
+    falhas: BTreeMap<Porta, Falha>,
+    sorteio: u64,
+    atrasados: Vec<(u64, u64, Porta, Vec<u8>)>,
+    ordem_atraso: u64,
     ponte: Option<Box<dyn PortaExterna>>,
     agora_us: u64,
     seq80211: u16,
@@ -164,6 +187,10 @@ impl Rede {
             espnow: EspNow::novo(),
             eventos,
             captura: None,
+            falhas: BTreeMap::new(),
+            sorteio: 0x9E37_79B9_7F4A_7C15,
+            atrasados: Vec::new(),
+            ordem_atraso: 0,
             ponte: None,
             agora_us: 0,
             seq80211: 0,
@@ -287,9 +314,81 @@ impl Rede {
         Some(ev)
     }
 
+    /// Liga (`Some`) ou tira (`None` ou falha zerada) a falha na saída de `porta`.
+    pub fn definir_falha(&mut self, porta: Porta, falha: Option<Falha>) {
+        match falha.filter(|f| !f.nenhuma()) {
+            Some(f) => {
+                self.falhas.insert(porta, f);
+            }
+            None => {
+                self.falhas.remove(&porta);
+            }
+        }
+    }
+
+    /// Número de 0 a 1 (xorshift64*; a mesma sequência a cada rede nova).
+    fn sortear(&mut self) -> f64 {
+        let mut x = self.sorteio;
+        x ^= x >> 12;
+        x ^= x << 25;
+        x ^= x >> 27;
+        self.sorteio = x;
+        (x.wrapping_mul(0x2545_F491_4F6C_DD1D) >> 11) as f64 / (1u64 << 53) as f64
+    }
+
+    /// Quadros atrasados cujo instante chegou, em ordem.
+    fn soltar_atrasados(&mut self, agora_us: u64) -> bool {
+        if self.atrasados.is_empty() {
+            return false;
+        }
+        self.atrasados.sort_by_key(|(t, o, _, _)| (*t, *o));
+        let n = self
+            .atrasados
+            .iter()
+            .take_while(|(t, _, _, _)| *t <= agora_us)
+            .count();
+        if n == 0 {
+            return false;
+        }
+        let prontos: Vec<_> = self.atrasados.drain(..n).collect();
+        for (t, _, porta, q) in prontos {
+            self.injetar_ja(porta, &q, t);
+        }
+        true
+    }
+
     /// Passa um quadro pelo switch (ou pela ponte, se a porta estiver nela) e o registra. No modo
-    /// Simulação, o quadro que passa no filtro fica na fila até o próximo passo.
+    /// Simulação, o quadro que passa no filtro fica na fila até o próximo passo. Com falha na
+    /// porta, o quadro pode ser perdido (fica no registro como "perdido") ou atrasado.
     fn injetar(&mut self, porta: Porta, quadro: &[u8], agora_us: u64) {
+        if !self.switch.ligada(porta) {
+            return;
+        }
+        if let Some(f) = self.falhas.get(&porta).copied() {
+            if f.perda > 0.0 && self.sortear() < f.perda {
+                if let Some(mut ev) = classificar(quadro, agora_us) {
+                    ev.resumo = format!("(perdido) {}", ev.resumo);
+                    self.eventos.registrar(ev);
+                }
+                return;
+            }
+            let extra = if f.variacao_us > 0 {
+                (self.sortear() * (f.variacao_us + 1) as f64) as u64
+            } else {
+                0
+            };
+            let atraso = f.atraso_us + extra;
+            if atraso > 0 {
+                self.ordem_atraso += 1;
+                self.atrasados
+                    .push((agora_us + atraso, self.ordem_atraso, porta, quadro.to_vec()));
+                return;
+            }
+        }
+        self.injetar_ja(porta, quadro, agora_us);
+    }
+
+    fn injetar_ja(&mut self, porta: Porta, quadro: &[u8], agora_us: u64) {
         if !self.switch.ligada(porta) {
             return;
         }
@@ -453,6 +552,11 @@ impl Rede {
         self.estacoes[id.0].0
     }
 
+    /// Porta do switch de um servidor virtual (broker, HTTP).
+    pub fn porta_do_servidor(&self, id: IdServidor) -> Porta {
+        self.servidores[id.0].0
+    }
+
     // -------------------------------------------------------------- publicação
 
     fn checar_publicacao(&self, alcance: Alcance) -> Result<(), ErroRede> {
@@ -579,6 +683,7 @@ impl Rede {
         let agora = self.agora_us;
         for _ in 0..64 {
             let mut mexeu = self.ler_ponte(agora);
+            mexeu |= self.soltar_atrasados(agora);
 
             while let Some(q) = self.switch.receber(self.porta_gateway) {
                 self.gateway.entrada(q, agora);

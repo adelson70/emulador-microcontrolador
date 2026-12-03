@@ -67,6 +67,40 @@ pub struct RedeDispositivo {
     /// AP virtual do roteador (`rede_wifi`). Sem isto: SSID "laboratorio", aberta.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub wifi: Option<WifiRoteador>,
+    /// Falha simulada na ligação do dispositivo (`rede_falha`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub falha: Option<FalhaRede>,
+}
+
+/// Perda e atraso na saída do dispositivo (o que ele manda para a rede).
+#[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Default)]
+pub struct FalhaRede {
+    /// Chance de perder cada pacote, em % (0 a 100).
+    #[serde(default)]
+    pub perda_pct: f64,
+    /// Atraso fixo, em ms (0 a 10000).
+    #[serde(default)]
+    pub latencia_ms: f64,
+    /// Variação sorteada somada ao atraso (jitter), em ms (0 a 10000).
+    #[serde(default)]
+    pub variacao_ms: f64,
+}
+
+impl FalhaRede {
+    pub fn validar(&self) -> Result<(), String> {
+        let ok = |v: f64, max: f64| v.is_finite() && (0.0..=max).contains(&v);
+        if !ok(self.perda_pct, 100.0) {
+            return Err("perda_pct vai de 0 a 100".into());
+        }
+        if !ok(self.latencia_ms, 10_000.0) || !ok(self.variacao_ms, 10_000.0) {
+            return Err("latencia_ms e variacao_ms vão de 0 a 10000".into());
+        }
+        Ok(())
+    }
+
+    pub fn nenhuma(&self) -> bool {
+        self.perda_pct == 0.0 && self.latencia_ms == 0.0 && self.variacao_ms == 0.0
+    }
 }
 
 /// SSID e senha do AP virtual de um roteador. A senha fica no arquivo do laboratório em texto:

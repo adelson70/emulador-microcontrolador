@@ -266,7 +266,8 @@ impl Interno {
         for (id, m) in membros {
             match m.tipo.as_str() {
                 "broker-mqtt" => {
-                    rede.adicionar_broker_mqtt(id, m.mac, m.ip);
+                    let s = rede.adicionar_broker_mqtt(id, m.mac, m.ip);
+                    portas.insert(id.clone(), rede.porta_do_servidor(s));
                 }
                 "servidor-http" => {
                     let pagina = pagina_servidor(id, id);
@@ -275,7 +276,8 @@ impl Interno {
                         "text/html; charset=utf-8",
                         pagina.as_bytes(),
                     );
-                    rede.adicionar_servidor_http(id, m.mac, m.ip, http);
+                    let s = rede.adicionar_servidor_http(id, m.mac, m.ip, http);
+                    portas.insert(id.clone(), rede.porta_do_servidor(s));
                 }
                 "pc-virtual" | "celular" => {
                     rede.reservar_ip(m.mac, m.ip);
@@ -467,6 +469,28 @@ impl RedeLaboratorio {
         i.nomes = nomes;
         i.membros = membros;
         i.aplicar_publicacoes();
+        // Falhas de rede por dispositivo (sem refazer a rede: muda só a porta).
+        let falhas: BTreeMap<&str, rede::Falha> = lab
+            .dispositivos
+            .iter()
+            .filter_map(|d| {
+                let f = d.rede.falha?;
+                Some((
+                    d.id.as_str(),
+                    rede::Falha {
+                        perda: f.perda_pct / 100.0,
+                        atraso_us: (f.latencia_ms * 1000.0) as u64,
+                        variacao_us: (f.variacao_ms * 1000.0) as u64,
+                    },
+                ))
+            })
+            .collect();
+        for r in i.redes.values_mut() {
+            for (disp, porta) in &r.portas {
+                r.rede
+                    .definir_falha(*porta, falhas.get(disp.as_str()).copied());
+            }
+        }
     }
 
     pub fn wifi_de(&self, roteador: &str) -> ConfigWifi {

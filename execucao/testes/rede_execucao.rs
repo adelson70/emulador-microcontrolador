@@ -420,3 +420,75 @@ fn captura_da_rede_vira_pcap() {
     rl.avancar_todas(2_000_000);
     assert_eq!(rl.captura_json()["quadros"].as_u64().unwrap(), n);
 }
+
+/// `rede_falha`: com 100% de perda no PC virtual, o DHCP dele não sai (os quadros aparecem como
+/// "perdido"); tirando a falha, ele pega IP. Com latência, o IP chega, mas só depois do atraso.
+#[test]
+fn falha_de_rede_perde_e_atrasa_o_que_o_dispositivo_manda() {
+    let mut lab = Laboratorio::novo("rede");
+    let roteador = adicionar(&mut lab, "roteador-wifi");
+    let pc = adicionar(&mut lab, "pc-virtual");
+    ligar(&mut lab, &pc, &roteador);
+    let falha = |lab: &mut Laboratorio, perda: f64, lat: f64| {
+        aplicar(
+            lab,
+            Comando::RedeFalha {
+                dispositivo: pc.clone(),
+                perda_pct: Some(perda),
+                latencia_ms: Some(lat),
+                variacao_ms: Some(0.0),
+            },
+        )
+        .unwrap();
+    };
+    falha(&mut lab, 100.0, 0.0);
+    let rl = RedeLaboratorio::nova();
+    rl.atualizar(&lab);
+    let ip = |rl: &RedeLaboratorio| {
+        rl.com_rede(&roteador, |r| r.estacao(IdEstacao(0)).ip())
+            .flatten()
+    };
+    for _ in 0..400 {
+        rl.avancar_todas(5_000);
+    }
+    assert_eq!(ip(&rl), None, "100% de perda: sem DHCP");
+    assert!(eventos(&rl)
+        .iter()
+        .any(|e| e["resumo"].as_str().unwrap_or("").starts_with("(perdido)")));
+
+    // Sem perda e com 300 ms de latência: o IP vem, mas não antes de 300 ms.
+    falha(&mut lab, 0.0, 300.0);
+    rl.atualizar(&lab);
+    let mut ms = 0;
+    while ip(&rl).is_none() && ms < 20_000 {
+        rl.avancar_todas(5_000);
+        ms += 5;
+    }
+    assert!(ip(&rl).is_some(), "com só latência o DHCP fecha");
+    assert!(ms >= 300, "veio em {ms} ms, antes do atraso");
+
+    // Falha zerada some do arquivo.
+    falha(&mut lab, 0.0, 0.0);
+    assert!(lab.dispositivo(&pc).unwrap().rede.falha.is_none());
+    // Validação: fora da faixa e dispositivo que não é de rede.
+    assert!(aplicar(
+        &mut lab,
+        Comando::RedeFalha {
+            dispositivo: pc.clone(),
+            perda_pct: Some(150.0),
+            latencia_ms: None,
+            variacao_ms: None
+        }
+    )
+    .is_err());
+    assert!(aplicar(
+        &mut lab,
+        Comando::RedeFalha {
+            dispositivo: roteador.clone(),
+            perda_pct: Some(10.0),
+            latencia_ms: None,
+            variacao_ms: None
+        }
+    )
+    .is_err());
+}
