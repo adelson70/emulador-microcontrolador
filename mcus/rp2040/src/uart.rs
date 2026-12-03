@@ -116,6 +116,16 @@ impl Uart {
     }
 
     /// Nível da linha de interrupção.
+    /// DREQ do TX (sempre pronto: o envio é instantâneo) ou do RX (tem byte), se o DMA da UART
+    /// estiver ligado (UARTDMACR).
+    pub fn dreq(&self, rx: bool) -> bool {
+        if rx {
+            self.dmacr & 1 != 0 && !self.fifo_rx.is_empty()
+        } else {
+            self.dmacr & 2 != 0
+        }
+    }
+
     pub fn irq(&self) -> bool {
         // o FIFO de transmissão é sempre vazio: a interrupção de TX fica sempre pendente
         (self.status_int | INT_TX) & self.mascara_int != 0

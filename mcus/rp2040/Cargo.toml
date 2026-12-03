@@ -12,3 +12,11 @@ sha2 = "0.10"
 [[test]]
 name = "ouro"
 path = "testes/ouro.rs"
+
+[[test]]
+name = "perifericos"
+path = "testes/perifericos.rs"
+
+[[test]]
+name = "firmware"
+path = "testes/firmware.rs"

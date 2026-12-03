@@ -1,9 +1,10 @@
 //! Adaptador do RP2040 (crate `mcu-rp2040`) para o trait `Microcontrolador`.
 //!
-//! O número do pino (`PinoId`) é o do GPIO (GP0 a GP29). Só o núcleo 0 é emulado.
+//! O número do pino (`PinoId`) é o do GPIO (GP0 a GP29). Os dois núcleos são emulados. O ADC lê
+//! a tensão posta pelo circuito nos GPIO 26 a 29 (canais 0 a 3).
 
 use crate::mcu::{so_saidas, EventoModo, McuLigado, ModoMcu};
-use mcu_rp2040::{Parada, Rp2040};
+use mcu_rp2040::{bootrom, Parada, Rp2040};
 use nucleo::{
     Erro, Estado, EventoPino, Firmware, FormatoFirmware, InfoMcu, Instante, Microcontrolador,
     Nivel, PinoId, PlacaInfo,
@@ -11,6 +12,14 @@ use nucleo::{
 
 const FREQUENCIA: u64 = 125_000_000;
 const MAGICA_UF2: [u8; 4] = [0x55, 0x46, 0x32, 0x0A];
+/// GPIO do canal 0 do ADC (os canais 0 a 3 são os GPIO 26 a 29).
+const PRIMEIRO_PINO_ADC: u16 = 26;
+
+/// Canal do ADC ligado ao pino, se houver.
+fn canal_adc(pino: PinoId) -> Option<usize> {
+    let c = pino.0.checked_sub(PRIMEIRO_PINO_ADC)?;
+    (c < 4).then_some(usize::from(c))
+}
 
 /// O tipo `EstadoPino` do crate do chip não é exportado: lê-se pelo nome da variante.
 fn modo_do_estado(estado: impl std::fmt::Debug) -> ModoMcu {
@@ -46,6 +55,18 @@ impl Pico {
             pendentes: Vec::new(),
             parado: None,
         }
+    }
+
+    /// Pico que dá a partida pela bootrom oficial (B2), como a placa. A bootrom vem da pasta de
+    /// dados do app; com `permitir_download`, baixa da release da Raspberry Pi e confere o
+    /// SHA-256. Sem bootrom, `novo` liga direto no boot2 da flash.
+    pub fn com_bootrom(permitir_download: bool) -> Result<Self, Erro> {
+        let imagem = bootrom::obter(permitir_download).map_err(Erro::Firmware)?;
+        let mut p = Self::novo();
+        p.mcu
+            .carregar_bootrom(&imagem, Some(bootrom::SHA256_IMAGEM))
+            .map_err(|e| Erro::Firmware(e.to_string()))?;
+        Ok(p)
     }
 
     /// O chip por baixo.
@@ -87,7 +108,7 @@ impl Microcontrolador for Pico {
                 psram_bytes: 0,
             },
             frequencia_hz: FREQUENCIA,
-            nucleos: 1,
+            nucleos: 2,
             uarts: 2,
         }
     }
@@ -95,15 +116,14 @@ impl Microcontrolador for Pico {
     fn carregar(&mut self, firmware: Firmware<'_>) -> Result<FormatoFirmware, Erro> {
         let Firmware::Arquivo(dados) = firmware else {
             return Err(Erro::Firmware(
-                "o RP2040 carrega um arquivo só (.uf2 ou .bin)".into(),
+                "o RP2040 carrega um arquivo só (.uf2, .elf ou .bin)".into(),
             ));
         };
         if nucleo::firmware::eh_elf(dados) {
-            return Err(Erro::Firmware(
-                "ELF de RP2040 ainda não é lido: use o .uf2 ou o .bin".into(),
-            ));
-        }
-        if dados.starts_with(&MAGICA_UF2) {
+            self.mcu
+                .carregar_elf(dados)
+                .map_err(|e| Erro::Firmware(e.to_string()))?;
+        } else if dados.starts_with(&MAGICA_UF2) {
             self.mcu
                 .carregar_uf2(dados)
                 .map_err(|e| Erro::Firmware(e.to_string()))?;
@@ -196,14 +216,16 @@ impl Microcontrolador for Pico {
         so_saidas(std::mem::take(&mut self.pendentes))
     }
 
-    fn analogico_definir(&mut self, pino: PinoId, _milivolts: u32) -> Result<(), Erro> {
-        Err(Erro::NaoSuportado(format!(
-            "o ADC do RP2040 ainda não é emulado ({pino})"
-        )))
+    fn analogico_definir(&mut self, pino: PinoId, milivolts: u32) -> Result<(), Erro> {
+        let canal = canal_adc(pino).ok_or_else(|| {
+            Erro::NaoSuportado(format!("{pino} não tem ADC no RP2040 (só GP26 a GP29)"))
+        })?;
+        self.mcu.adc_definir_mv(canal, milivolts);
+        Ok(())
     }
 
-    fn analogico_ler(&self, _pino: PinoId) -> Option<u16> {
-        None
+    fn analogico_ler(&self, pino: PinoId) -> Option<u16> {
+        canal_adc(pino).map(|c| self.mcu.bus.adc.codigo(c) as u16)
     }
 }
 
@@ -221,5 +243,30 @@ impl McuLigado for Pico {
 
     fn vdd(&self) -> f64 {
         3.3
+    }
+}
+
+#[cfg(test)]
+mod testes {
+    use super::*;
+
+    const PISCA: &[u8] = include_bytes!("../../mcus/rp2040/dados/firmware/pisca.elf");
+
+    #[test]
+    fn carrega_elf_e_le_tensao_no_adc() {
+        let mut pico = Pico::novo();
+        assert_eq!(pico.info().nucleos, 2);
+        pico.carregar(Firmware::Arquivo(PISCA)).unwrap();
+        pico.executar_ate(Instante(30_000_000));
+        let led = pico
+            .eventos_pino()
+            .into_iter()
+            .filter(|e| e.pino == PinoId(25))
+            .count();
+        assert!(led >= 2, "o GP25 piscou {led} vezes");
+        pico.analogico_definir(PinoId(26), 1650).unwrap();
+        assert_eq!(pico.analogico_ler(PinoId(26)), Some(2048));
+        assert!(pico.analogico_definir(PinoId(5), 1000).is_err());
+        assert_eq!(pico.analogico_ler(PinoId(5)), None);
     }
 }

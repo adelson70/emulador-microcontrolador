@@ -1,0 +1,35 @@
+# Firmwares de teste do RP2040 (Rust + rp2040-hal). Não faz parte do workspace do emulador:
+# compila para thumbv6m-none-eabi. As saídas (.elf sem símbolos) ficam em ../dados/firmware/.
+# Ver README.md desta pasta.
+[package]
+name = "firmware-teste-rp2040"
+version = "0.1.0"
+edition = "2021"
+license = "MIT OR Apache-2.0"
+publish = false
+
+[workspace]
+
+[dependencies]
+rp2040-hal = { version = "0.12", features = ["rt", "critical-section-impl"] }
+rp2040-boot2 = "0.3"
+cortex-m = "0.7"
+cortex-m-rt = "0.7"
+embedded-hal = "1"
+panic-halt = "1"
+fugit = "0.3"
+pio = "0.3"
+
+[features]
+default = ["sem-rom"]
+# Os intrínsecos do rp2040-hal (ctz, clz, popcount, divisão) chamam funções da bootrom. Com
+# `sem-rom`, ficam no código do firmware: o binário roda também sem a bootrom no emulador.
+# Compilar com `--no-default-features` gera a versão que depende da ROM (ws2812-rom.elf).
+sem-rom = ["rp2040-hal/disable-intrinsics"]
+
+[profile.release]
+opt-level = "s"
+debug = false
+lto = true
+codegen-units = 1
+strip = true

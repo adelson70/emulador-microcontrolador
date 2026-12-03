@@ -1,0 +1,2 @@
+# Firmwares de teste compilados (ELF sem símbolos): o git não mexe nos bytes.
+*.elf binary

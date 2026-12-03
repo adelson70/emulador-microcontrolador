@@ -3,7 +3,13 @@
 //! `src/peripherals/pads.ts`. Copyright (c) 2021 Uri Shaked.
 //!
 //! Pinos GPIO (IO_BANK0 + PADS_BANK0) e pinos QSPI.
+//!
+//! A saída de cada pino vem do periférico escolhido no FUNCSEL. O barramento guarda, por função,
+//! duas máscaras de 30 bits (nível e OE) em [`Saidas`]; o pino lê a da sua função.
 
+pub const FUNCAO_SPI: u32 = 1;
+pub const FUNCAO_UART: u32 = 2;
+pub const FUNCAO_I2C: u32 = 3;
 pub const FUNCAO_PWM: u32 = 4;
 pub const FUNCAO_SIO: u32 = 5;
 pub const FUNCAO_PIO0: u32 = 6;
@@ -17,6 +23,21 @@ pub const IRQ_NIVEL_BAIXO: u32 = 1;
 /// Valor de reset do registrador de pad de cada GPIO (`PADS_BANK0.GPIOx`): 0x56
 /// (entrada ligada, 4 mA, schmitt, pull-down).
 pub const PAD_PADRAO: u32 = 0x56;
+
+/// Saída e OE de cada função (índice = FUNCSEL, 0 a 9), uma máscara de 30 bits por função.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Saidas {
+    pub nivel: [u32; 10],
+    pub oe: [u32; 10],
+}
+
+impl Saidas {
+    fn bit(mascaras: &[u32; 10], funcao: u32, pino: u8) -> bool {
+        mascaras
+            .get(funcao as usize)
+            .is_some_and(|m| m & (1 << pino) != 0)
+    }
+}
 
 /// O que o circuito enxerga no pino.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -47,14 +68,18 @@ fn sobrepor(valor: bool, tipo: u32) -> bool {
     }
 }
 
-/// Um pino. `valor_sio_*` vêm do SIO; PWM/PIO ainda não existem (pendentes).
+/// Um pino. A saída vem da função escolhida (ver [`Saidas`]).
 #[derive(Debug, Clone)]
 pub struct Pino {
     pub indice: u8,
     pub ctrl: u32,
     pub pad: u32,
+    /// Interrupção habilitada/forçada para o núcleo 0 (`PROC0_INTE/INTF`).
     pub irq_habilita: u32,
     pub irq_forca: u32,
+    /// O mesmo para o núcleo 1 (`PROC1_INTE/INTF`).
+    pub irq_habilita1: u32,
+    pub irq_forca1: u32,
     pub irq_status: u32,
     entrada_bruta: bool,
     ultimo: EstadoPino,
@@ -68,6 +93,8 @@ impl Pino {
             pad: PAD_PADRAO,
             irq_habilita: 0,
             irq_forca: 0,
+            irq_habilita1: 0,
+            irq_forca1: 0,
             irq_status: 0,
             entrada_bruta: false,
             ultimo: EstadoPino::EntradaPullDown,
@@ -79,6 +106,8 @@ impl Pino {
         self.ctrl = 0x1f;
         self.irq_habilita = 0;
         self.irq_forca = 0;
+        self.irq_habilita1 = 0;
+        self.irq_forca1 = 0;
         self.irq_status = 0;
     }
 
@@ -120,6 +149,14 @@ impl Pino {
     pub fn valor_irq(&self) -> bool {
         sobrepor(self.interrupcao_bruta(), self.sobrepor_irq())
     }
+    /// Pedido de interrupção do pino para o núcleo `nucleo`.
+    pub fn valor_irq_nucleo(&self, nucleo: usize) -> bool {
+        if nucleo == 0 {
+            return self.valor_irq();
+        }
+        let bruta = (self.irq_status & self.irq_habilita1) | self.irq_forca1 != 0;
+        sobrepor(bruta, self.sobrepor_irq())
+    }
     pub fn valor_entrada(&self) -> bool {
         sobrepor(
             self.entrada_bruta && self.entrada_habilitada(),
@@ -127,46 +164,36 @@ impl Pino {
         )
     }
 
-    /// Saída do periférico ligado ao pino (hoje só o SIO).
-    fn oe_bruto(&self, sio_oe: u32) -> bool {
-        match self.funcao() {
-            FUNCAO_SIO => sio_oe & (1 << self.indice) != 0,
-            _ => false,
-        }
+    /// Saída do periférico ligado ao pino pelo FUNCSEL.
+    fn oe_bruto(&self, s: &Saidas) -> bool {
+        Saidas::bit(&s.oe, self.funcao(), self.indice)
     }
-    fn saida_bruta(&self, sio_saida: u32) -> bool {
-        match self.funcao() {
-            FUNCAO_SIO => sio_saida & (1 << self.indice) != 0,
-            _ => false,
-        }
+    fn saida_bruta(&self, s: &Saidas) -> bool {
+        Saidas::bit(&s.nivel, self.funcao(), self.indice)
     }
-    pub fn oe(&self, sio_oe: u32) -> bool {
-        sobrepor(self.oe_bruto(sio_oe), self.sobrepor_oe())
+    pub fn oe(&self, s: &Saidas) -> bool {
+        sobrepor(self.oe_bruto(s), self.sobrepor_oe())
     }
-    pub fn saida(&self, sio_saida: u32) -> bool {
-        sobrepor(self.saida_bruta(sio_saida), self.sobrepor_saida())
+    pub fn saida(&self, s: &Saidas) -> bool {
+        sobrepor(self.saida_bruta(s), self.sobrepor_saida())
     }
 
     /// Registrador STATUS do pino (seção 2.19.6 do datasheet).
-    pub fn status(&self, sio_saida: u32, sio_oe: u32) -> u32 {
+    pub fn status(&self, s: &Saidas) -> u32 {
         (if self.valor_irq() { 1 << 26 } else { 0 })
             | (if self.interrupcao_bruta() { 1 << 24 } else { 0 })
             | (if self.valor_entrada() { 1 << 19 } else { 0 })
             | (if self.entrada_bruta { 1 << 17 } else { 0 })
-            | (if self.oe(sio_oe) { 1 << 13 } else { 0 })
-            | (if self.oe_bruto(sio_oe) { 1 << 12 } else { 0 })
-            | (if self.saida(sio_saida) { 1 << 9 } else { 0 })
-            | (if self.saida_bruta(sio_saida) {
-                1 << 8
-            } else {
-                0
-            })
+            | (if self.oe(s) { 1 << 13 } else { 0 })
+            | (if self.oe_bruto(s) { 1 << 12 } else { 0 })
+            | (if self.saida(s) { 1 << 9 } else { 0 })
+            | (if self.saida_bruta(s) { 1 << 8 } else { 0 })
     }
 
     /// Estado visto de fora (para o circuito).
-    pub fn estado(&self, sio_saida: u32, sio_oe: u32) -> EstadoPino {
-        if self.oe(sio_oe) {
-            if self.saida(sio_saida) {
+    pub fn estado(&self, s: &Saidas) -> EstadoPino {
+        if self.oe(s) {
+            if self.saida(s) {
                 EstadoPino::Alto
             } else {
                 EstadoPino::Baixo
@@ -213,8 +240,8 @@ impl Pino {
     }
 
     /// Compara com o último estado publicado; devolve o novo se mudou.
-    pub fn mudou(&mut self, sio_saida: u32, sio_oe: u32) -> Option<EstadoPino> {
-        let atual = self.estado(sio_saida, sio_oe);
+    pub fn mudou(&mut self, s: &Saidas) -> Option<EstadoPino> {
+        let atual = self.estado(s);
         if atual != self.ultimo {
             self.ultimo = atual;
             Some(atual)
@@ -239,9 +266,12 @@ impl Default for Gpio {
 
 impl Gpio {
     pub fn novo() -> Self {
+        let mut qspi: Vec<Pino> = (0..6).map(Pino::novo).collect();
+        // QSPI_SS tem pull-up na placa: em nível baixo a bootrom entraria no modo USB (BOOTSEL).
+        qspi[1].entrada_bruta = true;
         Gpio {
             pinos: (0..30).map(Pino::novo).collect(),
-            qspi: (0..6).map(Pino::novo).collect(),
+            qspi,
         }
     }
 
@@ -260,21 +290,22 @@ impl Gpio {
             .fold(0, |m, (i, p)| m | (u32::from(p.valor_entrada()) << i))
     }
 
-    /// Alguma linha do IO_BANK0 pede interrupção?
+    /// Alguma linha do IO_BANK0 pede interrupção ao núcleo 0?
     pub fn irq_io(&self) -> bool {
         self.pinos.iter().any(Pino::valor_irq)
     }
 
-    pub fn ler_io(&self, off: u32, sio_saida: u32, sio_oe: u32) -> u32 {
+    /// Alguma linha do IO_BANK0 pede interrupção ao núcleo `nucleo`?
+    pub fn irq_io_nucleo(&self, nucleo: usize) -> bool {
+        self.pinos.iter().any(|p| p.valor_irq_nucleo(nucleo))
+    }
+
+    pub fn ler_io(&self, off: u32, s: &Saidas) -> u32 {
         if off <= 0xec {
             let p = &self.pinos[(off >> 3) as usize];
-            return if off & 4 != 0 {
-                p.ctrl
-            } else {
-                p.status(sio_saida, sio_oe)
-            };
+            return if off & 4 != 0 { p.ctrl } else { p.status(s) };
         }
-        if (0xf0..=0x12c).contains(&off) {
+        if (0xf0..=0x15c).contains(&off) {
             let inicio = ((off & 0xf) * 2) as usize;
             let reg = off & !0xf;
             let mut r = 0u32;
@@ -288,6 +319,9 @@ impl Gpio {
                     0x100 => p.irq_habilita,
                     0x110 => p.irq_forca,
                     0x120 => (p.irq_status & p.irq_habilita) | p.irq_forca,
+                    0x130 => p.irq_habilita1,
+                    0x140 => p.irq_forca1,
+                    0x150 => (p.irq_status & p.irq_habilita1) | p.irq_forca1,
                     _ => 0,
                 };
             }
@@ -303,7 +337,7 @@ impl Gpio {
             }
             return;
         }
-        if (0xf0..=0x12c).contains(&off) {
+        if (0xf0..=0x15c).contains(&off) {
             let inicio = ((off & 0xf) * 2) as usize;
             let reg = off & !0xf;
             for i in 0..8usize {
@@ -316,6 +350,8 @@ impl Gpio {
                     0xf0 => p.limpar_bordas(b),
                     0x100 => p.irq_habilita = v,
                     0x110 => p.irq_forca = v,
+                    0x130 => p.irq_habilita1 = v,
+                    0x140 => p.irq_forca1 = v,
                     _ => {}
                 }
             }
