@@ -118,7 +118,7 @@ e eventos de barramento (I2C) e de GPIO na lista.
 
 | Aba | Conteúdo | Estado |
 |---|---|---|
-| Serial | saída da UART0, envio de texto (LF, CR+LF ou nada), rolar, limpar | implementado (sem baud nem salvar log) |
+| Serial | saída da UART0 (e UART1–3 pelo seletor de porta), envio de texto (LF, CR+LF ou nada), rolar, limpar | implementado (sem baud nem salvar log) |
 | Plotter | gráfico de números impressos na serial (formato do Arduino IDE) | implementado |
 | Lógica | traço dos pinos ligados ao circuito, janela de 2 a 30 s, exporta VCD | implementado (amostra até 10 por segundo) |
 | Compilação | saída do arduino-cli, flash/RAM, dicas em pt-BR | implementado |
@@ -190,6 +190,10 @@ firmware_carregar ─► (pausado) ─► executar ─► rodando ─► pausar 
   0–100. **Gravar**/**Reproduzir…** na barra de execução (ver [14](14-mcp-e-agente.md)).
 - **Serial**: saída da UART0, envio de texto (fim de linha LF, CR+LF ou nenhum), rolar, limpar. A
   interface lê com `serial_ler` + `desde` (posição absoluta): não rouba a leitura do agente.
+  O seletor **UART0…UARTn** (quantas a placa tem: Uno 1, Mega 4, Pico/C3/C6 2, ESP32/S3 3) troca a
+  porta mostrada e a do envio. UART1–3 são lidas a cada 0,5 s só enquanto escolhidas; a primeira
+  leitura liga o registro (no ESP32 clássico isso desliga o salto do tempo ocioso, por isso não liga
+  sozinha) e o que saiu antes não aparece.
 - **Plotter**: números de cada linha da serial (`1 2 3`, `a:1,b:2`), até 300 pontos por série.
 - **Lógica**: traço dos pinos ligados ao circuito, janela de 2 a 30 s de tempo emulado, exporta
   VCD. Amostra o estado publicado (até 10 por segundo): pulsos mais curtos não aparecem.

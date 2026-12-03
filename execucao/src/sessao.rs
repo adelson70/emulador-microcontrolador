@@ -74,6 +74,11 @@ enum Op {
     Pausar,
     Reiniciar,
     SerialEscrever(u8, Vec<u8>),
+    UartLer {
+        porta: u8,
+        tudo: bool,
+        desde: Option<u64>,
+    },
     PinoLer(String),
     PinoDefinir {
         pino: String,
@@ -242,6 +247,11 @@ impl Sessao {
 
     pub fn serial_escrever(&self, porta: u8, dados: Vec<u8>) -> Result<Value, String> {
         self.enviar(Op::SerialEscrever(porta, dados))
+    }
+
+    /// Texto da UART 1 a 3 (ver `Bancada::uart_extra`): `{texto, fim}`.
+    pub fn uart_ler(&self, porta: u8, tudo: bool, desde: Option<u64>) -> Result<Value, String> {
+        self.enviar(Op::UartLer { porta, tudo, desde })
     }
 
     pub fn pino_ler(&self, pino: &str) -> Result<Value, String> {
@@ -552,6 +562,9 @@ fn laco(
                 Op::SerialEscrever(porta, dados) => b
                     .serial_escrever(porta, &dados)
                     .map(|_| json!({ "bytes": dados.len() })),
+                Op::UartLer { porta, tudo, desde } => b
+                    .uart_extra(porta, tudo, desde)
+                    .map(|(texto, fim)| json!({ "texto": texto, "fim": fim })),
                 Op::PinoLer(p) => b.pino_ler(&p),
                 Op::PinoDefinir {
                     pino,

@@ -106,7 +106,7 @@ mcu.persistir()?;                                    // flash → arquivo
 | `carregar(Firmware)` | grava o firmware (imagem da flash, app, ELF, ou bootloader+partições+app) |
 | `reset()` | volta ao início do boot com a mesma flash; o relógio não volta a zero |
 | `agora()` / `executar_ate(t)` | relógio emulado (240 MHz de referência); `Estado::Rodando` ou `Parado(motivo)` |
-| `uart_ler(porta)` / `uart_escrever(porta, bytes)` | UART0 sai e entra; UART1/2 só entram (L27) |
+| `uart_ler(porta)` / `uart_escrever(porta, bytes)` | UART0 sai e entra; UART1/2 entram e saem (saída capturada sob demanda: a primeira `uart_ler(1\|2)` liga e, no clássico, desliga o salto do ocioso) |
 | `pino_ler` / `pino_definir` / `pino_soltar` | nível do pino (saída do chip ou entrada de fora) |
 | `observar_pinos(bool)` / `eventos_pino()` | trace de GPIO com instante emulado de cada borda |
 | `analogico_definir(pino, mV)` / `analogico_ler(pino)` | ADC: tensão aplicada e contagem da última conversão |

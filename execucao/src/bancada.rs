@@ -64,6 +64,42 @@ fn precisa_pull_up(tipo: &str, pino: &str) -> bool {
     }
 }
 
+/// Registro de uma UART extra, com o começo descartado quando passa de 256 KiB.
+#[derive(Default)]
+struct LogUart {
+    base: u64,
+    buf: Vec<u8>,
+    cursor: u64,
+}
+
+impl LogUart {
+    const MAXIMO: usize = 256 * 1024;
+
+    fn anexar(&mut self, b: &[u8]) {
+        self.buf.extend_from_slice(b);
+        if self.buf.len() > Self::MAXIMO {
+            let corte = self.buf.len() - Self::MAXIMO / 2;
+            self.buf.drain(..corte);
+            self.base += corte as u64;
+        }
+    }
+
+    fn ler(&mut self, tudo: bool, desde: Option<u64>) -> (String, u64) {
+        let fim = self.base + self.buf.len() as u64;
+        let ini = match (desde, tudo) {
+            (Some(d), _) => d,
+            (None, true) => self.base,
+            (None, false) => self.cursor,
+        }
+        .clamp(self.base, fim);
+        let texto = String::from_utf8_lossy(&self.buf[(ini - self.base) as usize..]).into_owned();
+        if desde.is_none() {
+            self.cursor = fim;
+        }
+        (texto, fim)
+    }
+}
+
 struct PinoPlaca {
     nome: String,
     pino: PinoId,
@@ -175,6 +211,8 @@ pub struct Bancada {
     avisos_lab: Vec<String>,
     /// Última cor `[R, G, B]` do LED RGB (WS2812) da placa, para as DevKits que têm um.
     led_rgb: Option<[u8; 3]>,
+    /// Saída das outras UARTs (1, 2, 3), registrada a partir da primeira leitura de cada uma.
+    uarts_extra: BTreeMap<u8, LogUart>,
 }
 
 fn valor_f64(v: &Value) -> Option<f64> {
@@ -286,6 +324,7 @@ impl Bancada {
             sondas: HashMap::new(),
             avisos_lab: vec![],
             led_rgb: None,
+            uarts_extra: BTreeMap::new(),
         };
         b.reconstruir(lab);
         Ok(b)
@@ -987,6 +1026,39 @@ impl Bancada {
         if let Ok(b) = self.mcu.uart_ler(0) {
             self.serial.extend(b);
         }
+        let portas: Vec<u8> = self.uarts_extra.keys().copied().collect();
+        for p in portas {
+            if let Ok(b) = self.mcu.uart_ler(p) {
+                if let Some(log) = self.uarts_extra.get_mut(&p) {
+                    log.anexar(&b);
+                }
+            }
+        }
+    }
+
+    /// Texto da UART `porta` (1 a 3). A primeira leitura liga o registro (no ESP32, a captura
+    /// das UART1/2): o que saiu antes não aparece. `desde` (posição absoluta) não mexe no cursor;
+    /// sem ele, volta o que é novo desde a última leitura (ou tudo, com `tudo`). Devolve o texto e
+    /// a posição do fim.
+    pub fn uart_extra(
+        &mut self,
+        porta: u8,
+        tudo: bool,
+        desde: Option<u64>,
+    ) -> Result<(String, u64), String> {
+        if porta == 0 {
+            return Err("a UART0 é a serial principal (sem porta)".into());
+        }
+        if let std::collections::btree_map::Entry::Vacant(v) = self.uarts_extra.entry(porta) {
+            self.mcu.uart_ler(porta).map_err(|e| e.to_string())?;
+            v.insert(LogUart::default());
+        }
+        self.drenar_serial();
+        let log = self
+            .uarts_extra
+            .get_mut(&porta)
+            .expect("registro criado acima");
+        Ok(log.ler(tudo, desde))
     }
 
     /// Bytes que o firmware escreveu na UART0 desde a última chamada.

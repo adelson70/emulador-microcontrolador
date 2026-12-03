@@ -106,6 +106,7 @@ function aoEvento(ev) {
 // ---------------------------------------------------------------- serial
 function reiniciarSerial(disp) {
   serial[disp] = { pos: 0, texto: '', lendo: false, parcial: '' };
+  for (const k of Object.keys(serialExtra)) if (k.startsWith(disp + ':')) delete serialExtra[k];
   plot[disp] = { series: new Map() };
   if (disp === dispAtual()) { mostrarSerial(); desenharPlotter(); }
 }
@@ -129,10 +130,52 @@ async function lerSerial(disp) {
   } catch (_) { /* sessão encerrada */ } finally { s.lendo = false; }
   if (disp === dispAtual()) { mostrarSerial(); if (abaInferior === 'plotter') desenharPlotter(); }
 }
+// UART1–3 (Serial1/2/3): lidas com `serial_ler` + `porta` + `desde` enquanto a porta está
+// escolhida na aba Serial. A primeira leitura liga o registro no app (no ESP32 clássico isso
+// desliga o salto do tempo ocioso, por isso não liga sozinha).
+let portaSerial = 0;
+const serialExtra = {};
+const PORTAS_SERIAL = { 'arduino-uno': 1, 'arduino-mega': 4, 'esp32-c3-devkitm-1': 2, 'esp32-c6-devkitc-1': 2, 'raspberry-pi-pico': 2 };
+let portasDe = null;
+function atualizarPortasSerial(disp) {
+  if (portasDe === disp) return;
+  portasDe = disp;
+  const sel = $('#serial-porta');
+  const n = disp ? PORTAS_SERIAL[tipoDoDispositivo(disp)] || 3 : 1;
+  sel.textContent = '';
+  for (let i = 0; i < n; i++) { const o = document.createElement('option'); o.value = i; o.textContent = `UART${i}`; sel.appendChild(o); }
+  portaSerial = 0;
+  sel.value = '0';
+  sel.disabled = n < 2;
+}
+async function lerUartExtra(disp, porta) {
+  const k = `${disp}:${porta}`;
+  const s = serialExtra[k] || (serialExtra[k] = { pos: 0, texto: '', lendo: false, erro: '' });
+  if (s.lendo) return;
+  s.lendo = true;
+  try {
+    const d = await pedir({ acao: 'serial_ler', dispositivo: disp, porta, desde: s.pos });
+    if (d.texto) {
+      s.texto += d.texto.replace(/\r/g, '');
+      if (s.texto.length > MAX_SERIAL) s.texto = s.texto.slice(-MAX_SERIAL);
+    }
+    s.pos = d.fim;
+    s.erro = '';
+  } catch (e) { s.erro = String(e && e.message ? e.message : e); } finally { s.lendo = false; }
+  if (disp === dispAtual() && portaSerial === porta) mostrarSerial();
+}
+setInterval(() => {
+  const d = dispAtual();
+  if (d && portaSerial && execs[d] && abaInferior === 'serial') lerUartExtra(d, portaSerial);
+}, 500);
 function mostrarSerial() {
   const disp = dispAtual();
+  atualizarPortasSerial(disp);
   const pre = $('#serial-saida');
-  const t = disp && serial[disp] ? serial[disp].texto : '';
+  const ex = disp && portaSerial ? serialExtra[`${disp}:${portaSerial}`] : null;
+  const t = portaSerial
+    ? (ex ? ex.texto || (ex.erro ? `(${ex.erro})` : '') : '')
+    : disp && serial[disp] ? serial[disp].texto : '';
   if (pre.textContent !== t) pre.textContent = t;
   if ($('#serial-rolar').checked) pre.scrollTop = pre.scrollHeight;
 }
@@ -142,7 +185,7 @@ async function enviarSerial() {
   if (!disp || !execs[disp]) { erro('carregue um firmware antes de usar a serial'); return; }
   const fim = { lf: '\n', crlf: '\r\n' }[$('#serial-fim').value] || '';
   try {
-    await pedir({ acao: 'serial_escrever', dispositivo: disp, texto: campo.value + fim });
+    await pedir({ acao: 'serial_escrever', dispositivo: disp, texto: campo.value + fim, porta: portaSerial });
     campo.value = '';
   } catch (e) { erro(e); }
 }
@@ -1233,8 +1276,19 @@ $('#btn-pausar').onclick = () => acaoExec('pausar');
 $('#btn-reiniciar').onclick = () => { const d = dispAtual(); if (d) reiniciarSerial(d); acaoExec('reiniciar'); };
 $('#vel-exec').onchange = aoMudarVelocidade;
 $('#serial-enviar').onclick = enviarSerial;
+$('#serial-porta').onchange = () => {
+  portaSerial = Number($('#serial-porta').value) || 0;
+  const d = dispAtual();
+  if (d && portaSerial && execs[d]) lerUartExtra(d, portaSerial);
+  mostrarSerial();
+};
 $('#serial-entrada').addEventListener('keydown', (ev) => { if (ev.key === 'Enter') { ev.preventDefault(); enviarSerial(); } });
-$('#serial-limpar').onclick = () => { const d = dispAtual(); if (d && serial[d]) { serial[d].texto = ''; mostrarSerial(); } };
+$('#serial-limpar').onclick = () => {
+  const d = dispAtual();
+  if (!d) return;
+  if (portaSerial) { const ex = serialExtra[`${d}:${portaSerial}`]; if (ex) ex.texto = ''; } else if (serial[d]) serial[d].texto = '';
+  mostrarSerial();
+};
 $('#logica-limpar').onclick = () => { const d = dispAtual(); if (d) traco[d] = []; desenharLogica(); };
 $('#logica-vcd').onclick = exportarVcd;
 $('#logica-janela').onchange = desenharLogica;

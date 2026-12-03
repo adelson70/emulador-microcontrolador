@@ -19,6 +19,9 @@ struct Falso {
     entregas: Entregas,
     /// Quadros WS2812 "do RMT" entregues na primeira chamada.
     ws2812: Vec<(PinoId, Vec<[u8; 3]>)>,
+    /// O que a UART1 "escreve" a cada leitura depois da primeira (que só liga).
+    uart1: Vec<Vec<u8>>,
+    uart1_ligada: bool,
 }
 
 type Entregas = std::rc::Rc<std::cell::RefCell<Vec<(u64, u16, Option<bool>)>>>;
@@ -35,6 +38,8 @@ impl Falso {
             modos: Default::default(),
             entregas: entregas.clone(),
             ws2812: vec![],
+            uart1: vec![],
+            uart1_ligada: false,
         };
         (f, entregas)
     }
@@ -72,8 +77,20 @@ impl Microcontrolador for Falso {
         self.t = self.t.max(ate);
         Estado::Rodando
     }
-    fn uart_ler(&mut self, _: u8) -> Result<Vec<u8>, Erro> {
-        Ok(vec![])
+    fn uart_ler(&mut self, porta: u8) -> Result<Vec<u8>, Erro> {
+        match porta {
+            1 if !self.uart1_ligada => {
+                self.uart1_ligada = true;
+                Ok(vec![])
+            }
+            1 => Ok(if self.uart1.is_empty() {
+                vec![]
+            } else {
+                self.uart1.remove(0)
+            }),
+            0 => Ok(vec![]),
+            n => Err(Erro::PortaInexistente(n)),
+        }
     }
     fn uart_escrever(&mut self, _: u8, _: &[u8]) -> Result<(), Erro> {
         Ok(())
@@ -425,4 +442,25 @@ fn quadro_ws2812_acende_o_led_da_placa_e_a_neopixel() {
     let e = b.estado();
     assert_eq!(e["led_rgb_placa"], "#200010", "{e}");
     assert_eq!(e["pecas"][id.as_str()]["cores"][0], json!([1, 2, 3]), "{e}");
+}
+
+/// UART1 (Serial1): registrada a partir da primeira leitura; cursor próprio e `desde` sem mexer
+/// nele; porta que o chip não tem dá erro.
+#[test]
+fn uart1_registrada_sob_demanda() {
+    let (lab, disp, _) = lab_com("led", &[]);
+    let (mut falso, _) = Falso::novo(vec![]);
+    falso.uart1 = vec![b"ola ".to_vec(), b"mundo".to_vec()];
+    let mut b = bancada(falso, &lab, &disp);
+    // a primeira leitura liga o registro e já traz o que estiver pronto
+    assert_eq!(b.uart_extra(1, false, None).unwrap().0, "ola ");
+    b.avancar_ate(Instante::de_ms(1));
+    let (t, fim) = b.uart_extra(1, false, None).unwrap();
+    assert_eq!(t, "mundo");
+    assert_eq!(fim, 9);
+    assert_eq!(b.uart_extra(1, false, None).unwrap().0, "");
+    assert_eq!(b.uart_extra(1, false, Some(4)).unwrap().0, "mundo");
+    assert_eq!(b.uart_extra(1, true, None).unwrap().0, "ola mundo");
+    assert!(b.uart_extra(5, false, None).is_err());
+    assert!(b.uart_extra(0, false, None).is_err());
 }

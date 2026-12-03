@@ -1,17 +1,37 @@
-//! Quadros WS2812 que o RMT do chip transmitiu, já em bits (o esp32sim decodifica os símbolos).
+//! Modelo de placa do laboratório: o `none` do esp32sim (nenhum dispositivo na placa) mais duas
+//! filas para a bancada:
 //!
-//! S3, C3 e C6 usam o modelo de placa vazio do esp32sim (`NoBoard`); trocamos por este, que só
-//! guarda os quadros para a bancada acender o LED RGB da DevKit e as NeoPixels ligadas ao pino.
+//! - quadros WS2812 que o RMT transmitiu, já em bits (o esp32sim decodifica os símbolos): acendem
+//!   o LED RGB das DevKits e as NeoPixels ligadas ao pino;
+//! - bytes das UART1/UART2 (a UART0 já sai pelo console). Só com `uarts = true`, porque
+//!   `uses_uart_pins` liga a decodificação de rotas no barramento e, no clássico, desliga o salto
+//!   do tempo ocioso ([`crate::ocioso`]). O `Esp32` liga sob demanda (primeiro `uart_ler(1|2)`).
 
 use std::sync::{Arc, Mutex};
 
-/// Fila compartilhada entre o modelo de placa (dentro do barramento) e o `Esp32`.
-pub(crate) type Fila = Arc<Mutex<Vec<(u8, Vec<bool>)>>>;
+/// Filas compartilhadas entre o modelo de placa (dentro do barramento) e o `Esp32`.
+#[derive(Default)]
+pub(crate) struct Filas {
+    pub(crate) rmt: Mutex<Vec<(u8, Vec<bool>)>>,
+    /// `(porta, byte)` das UARTs 1 e 2.
+    pub(crate) uart: Mutex<Vec<(u8, u8)>>,
+}
 
-/// Quadros guardados no máximo entre duas leituras (o resto é descartado).
-const MAXIMO: usize = 256;
+pub(crate) type Fila = Arc<Filas>;
 
-pub(crate) struct PlacaRmt(pub(crate) Fila);
+/// Quadros RMT guardados no máximo entre duas leituras (o resto é descartado).
+const MAXIMO_QUADROS: usize = 256;
+/// Bytes de UART1/2 guardados no máximo entre duas leituras.
+const MAXIMO_UART: usize = 64 * 1024;
+
+pub(crate) struct PlacaRmt {
+    pub(crate) filas: Fila,
+    pub(crate) uarts: bool,
+}
+
+fn travar<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
+    m.lock().unwrap_or_else(|e| e.into_inner())
+}
 
 impl esp_soc::BoardModel for PlacaRmt {
     fn name(&self) -> &'static str {
@@ -22,11 +42,35 @@ impl esp_soc::BoardModel for PlacaRmt {
         false
     }
 
+    fn uses_uart_pins(&self) -> bool {
+        self.uarts
+    }
+
     fn rmt_frame(&mut self, pin: u8, bits: &[bool]) {
-        let mut f = self.0.lock().unwrap_or_else(|e| e.into_inner());
-        if f.len() < MAXIMO {
+        let mut f = travar(&self.filas.rmt);
+        if f.len() < MAXIMO_QUADROS {
             f.push((pin, bits.to_vec()));
         }
+    }
+
+    fn uart_tx(&mut self, _cycle: u64, route: esp_soc::uart::UartRoute, byte: u8) {
+        if !(1..=2).contains(&route.port) {
+            return;
+        }
+        let mut f = travar(&self.filas.uart);
+        if f.len() < MAXIMO_UART {
+            f.push((route.port as u8, byte));
+        }
+    }
+}
+
+impl Filas {
+    pub(crate) fn tirar_rmt(&self) -> Vec<(u8, Vec<bool>)> {
+        std::mem::take(&mut *travar(&self.rmt))
+    }
+
+    pub(crate) fn tirar_uart(&self) -> Vec<(u8, u8)> {
+        std::mem::take(&mut *travar(&self.uart))
     }
 }
 

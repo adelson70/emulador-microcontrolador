@@ -72,7 +72,7 @@ Falta:
   Windows e o runner arm64 não foram verificados.
 - Linux x86_64 e arm64 **sem medição** (perfis `ci-*` da linha de base vazios; depois da primeira
   execução, baixar os 3 artefatos e rodar `desempenho adotar`). Até lá a trava de 10 % só publica.
-- UART1/2 sem saída (esp32sim só captura a UART0; L27), pinos nomeados da placa (LED GPIO2, botão
+- ~~UART1/2 sem saída (L27)~~ — captura sob demanda na integração 3; pinos nomeados da placa (LED GPIO2, botão
   BOOT; L28), ELF com partições próprias (L29).
 - ~~S3: boot direto no app~~ — teste de ouro na integração 3 (`7f115a0`); ELF do S3 e as outras
   placas só têm teste unitário de tamanho de flash/PSRAM.
@@ -389,7 +389,7 @@ fios e "Hello world!" no painel Serial, sem erro no console — 13/13 ok.
 
 Pendente, por fase (detalhes nas seções acima):
 
-- **Fase 1:** CI nunca rodou no GitHub; Linux sem medição de desempenho; UART1/2; teste de ouro
+- **Fase 1:** CI nunca rodou no GitHub; Linux sem medição de desempenho; ~~UART1/2~~; teste de ouro
   WiFiClient; ocioso 3,35 % (meta < 1 %).
 - **Fase 2:** Tauri e instaladores (fora desta rodada); ~~exportar PNG/SVG e lista de materiais~~;
   compilar para ESP32/Pico não verificado (núcleos não baixados); ESP-IDF/Rust e

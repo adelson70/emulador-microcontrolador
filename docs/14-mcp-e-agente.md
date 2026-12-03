@@ -90,7 +90,7 @@ O processo do `mcp` tem de rodar com o mesmo usuário do app.
 | Tela | `vista_mostrar`, `dizer` | levar o usuário a uma vista; narrar |
 | Firmware | `firmware_carregar`, `compilar`, `codigo_definir` | gravar um firmware no microcontrolador; compilar um sketch (e gravar) — ver "Executar"; guardar o código do editor no arquivo do laboratório (campo `codigo` do dispositivo, até 1 MB; vazio apaga) |
 | Execução | `executar`, `pausar`, `reiniciar` | relógio emulado do microcontrolador |
-| Serial | `serial_ler`, `serial_escrever`, `serial_esperar` | UART0 do firmware |
+| Serial | `serial_ler`, `serial_escrever`, `serial_esperar` | UART0 do firmware; `serial_ler`/`serial_escrever` também UART1–3 com `porta` |
 | Pinos e peças | `pino_ler`, `pino_definir`, `peca_ajustar`, `tela_capturar`, `execucao_estado` | olhar e mexer no circuito rodando |
 
 Erros voltam com `isError: true` e uma mensagem que diz o que é válido (ex.: *"a placa não tem o
@@ -122,7 +122,7 @@ Fluxo do agente:
 | `compilar` | `pasta` **ou** `codigo` (texto do `.ino`), `fqbn`, `dispositivo`, `nucleo_versao`, `bibliotecas`, `sem_baixar` | `sucesso`, `saida`, `artefatos`, `uso`; com `dispositivo` também grava o firmware. `codigo` é gravado em `<temp>/emulador-mcu/esbocos/esboco_<disp>/` (nome saneado, até 1 MB); sem `pasta` nem `codigo` é erro |
 | `executar` | `dispositivo`, `velocidade`, `por_segundos`, `esperar` | estado da execução |
 | `pausar`, `reiniciar` | `dispositivo` | estado; `reiniciar` deixa pausado |
-| `serial_ler` | `dispositivo`, `tudo`, `desde` | `{texto}` desde a última leitura (até 1 MB guardado); com `desde` (posição em bytes) lê dali **sem mexer no cursor** da última leitura e devolve também `fim` (a interface usa isto para não roubar a leitura do agente) |
+| `serial_ler` | `dispositivo`, `tudo`, `desde`, `porta` | `{texto}` desde a última leitura (até 1 MB guardado); com `desde` (posição em bytes) lê dali **sem mexer no cursor** da última leitura e devolve também `fim` (a interface usa isto para não roubar a leitura do agente). `porta` 1–3: UART1–3 (Serial1/2/3), registradas a partir da primeira leitura de cada uma (até 256 KiB), resposta com `fim` e `porta`; porta que o chip não tem dá erro |
 | `serial_escrever` | `dispositivo`, `texto`, `porta` | `{bytes}` |
 | `serial_esperar` | `dispositivo`, `texto`, `timeout` (s, padrão 10) | `{encontrado, texto}`; erro com a serial recente se vencer o prazo, se pausar ou se o chip parar |
 | `pino_ler` | `dispositivo`, `pino` | `{nivel, tensao_v, modo}` como o circuito resolveu |

@@ -539,8 +539,15 @@ impl App {
                 porta,
             } => {
                 let (disp, s) = self.sessao_de(dispositivo.as_deref())?;
-                if porta.unwrap_or(0) != 0 {
-                    return Err("só a serial 0 (UART0 / USB) é registrada".into());
+                if let Some(p) = porta.filter(|p| *p != 0) {
+                    // UART1–3: registrada a partir da primeira leitura de cada uma.
+                    let s2 = s.clone();
+                    let t = tudo.unwrap_or(false);
+                    let mut v = bloqueante(move || s2.uart_ler(p, t, desde)).await?;
+                    let n = v["texto"].as_str().map_or(0, |x| x.chars().count());
+                    v["estado"] = s.estado_json()["estado"].clone();
+                    v["porta"] = json!(p);
+                    return Ok((format!("{disp}: {n} caracteres da UART{p}"), v));
                 }
                 if let Some(d) = desde {
                     // Leitura da interface: não move o cursor do MCP.

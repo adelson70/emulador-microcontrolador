@@ -215,8 +215,12 @@ pub struct Esp32 {
     salto_ocioso: bool,
     /// Quantos saltos longos foram dados (diagnóstico e testes).
     saltos: u64,
-    /// Quadros WS2812 do RMT (S3, C3 e C6), por pino.
+    /// Filas do modelo de placa do laboratório: quadros WS2812 do RMT e bytes das UART1/2.
     rmt: rmt::Fila,
+    /// A captura das UART1/2 está ligada (sob demanda: desliga o salto do ocioso no clássico).
+    uarts_ligadas: bool,
+    /// Bytes das UART1 e UART2 ainda não lidos.
+    uart_pendente: [Vec<u8>; 2],
 }
 
 impl Esp32 {
@@ -239,16 +243,20 @@ impl Esp32 {
     pub fn da_placa_com_mac(placa: &'static Placa, mac: [u8; 6]) -> Self {
         let chip = placa.chip;
         let fila_rmt = rmt::Fila::default();
-        let placa_rmt = || Box::new(rmt::PlacaRmt(fila_rmt.clone()));
+        let placa_rmt = || {
+            Box::new(rmt::PlacaRmt {
+                filas: fila_rmt.clone(),
+                uarts: false,
+            })
+        };
         let mut maquina = match chip {
             Chip::Esp32 => {
                 let mut m = esp32::machine(mac, placa.flash_bytes);
                 // Como o `--chip esp32` do esp32sim: o JEDEC da flash segue o tamanho, e o
-                // modelo de placa é o módulo puro (esp32dev).
+                // modelo de placa é o módulo puro (`esp32dev` = `none`), mais as filas do
+                // laboratório (RMT e UART1/2).
                 m.bus.set_flash_size(placa.flash_bytes);
-                if let Some(modelo) = esp32::board::make_board("esp32dev") {
-                    m.bus.board = modelo;
-                }
+                m.bus.board = placa_rmt();
                 m.bus.attach_board_devices();
                 if placa.psram_bytes > 0 {
                     m.bus
@@ -307,6 +315,8 @@ impl Esp32 {
             arquivo_flash: None,
             salto_ocioso: true,
             rmt: fila_rmt,
+            uarts_ligadas: false,
+            uart_pendente: [vec![], vec![]],
             saltos: 0,
         }
     }
@@ -711,10 +721,44 @@ impl Esp32 {
         com_maquina!(&self.maquina, m => m.bus.adc_observation(pino)).map(|o| o.raw)
     }
 
-    /// Quadros WS2812 que o RMT transmitiu desde a última chamada: `(pino, bits)`. Só S3, C3 e
-    /// C6 (o clássico usa o modelo `esp32dev` do esp32sim).
+    /// Quadros WS2812 que o RMT transmitiu desde a última chamada: `(pino, bits)`.
     pub fn quadros_rmt(&mut self) -> Vec<(u8, Vec<bool>)> {
-        std::mem::take(&mut *self.rmt.lock().unwrap_or_else(|e| e.into_inner()))
+        self.rmt.tirar_rmt()
+    }
+
+    /// Liga ou desliga a captura das UART1/2. Ligada, o barramento decodifica as rotas das UARTs
+    /// a cada byte e, no clássico, o salto do tempo ocioso fica desligado; por isso só liga
+    /// quando alguém lê essas portas.
+    pub fn capturar_uarts(&mut self, ligar: bool) {
+        if ligar == self.uarts_ligadas {
+            return;
+        }
+        let filas = self.rmt.clone();
+        com_maquina!(&mut self.maquina, m => {
+            m.bus.board = Box::new(rmt::PlacaRmt { filas: filas.clone(), uarts: ligar });
+            m.bus.attach_board_devices();
+        });
+        self.uarts_ligadas = ligar;
+    }
+
+    /// A captura das UART1/2 está ligada.
+    pub fn uarts_capturadas(&self) -> bool {
+        self.uarts_ligadas
+    }
+
+    /// Bytes da UART1 ou UART2 desde a última leitura. A primeira leitura liga a captura e volta
+    /// vazia (o que saiu antes não foi guardado).
+    fn uart_extra(&mut self, porta: u8) -> Vec<u8> {
+        if !self.uarts_ligadas {
+            self.capturar_uarts(true);
+            return vec![];
+        }
+        for (p, b) in self.rmt.tirar_uart() {
+            if let Some(buf) = self.uart_pendente.get_mut(usize::from(p) - 1) {
+                buf.push(b);
+            }
+        }
+        std::mem::take(&mut self.uart_pendente[usize::from(porta) - 1])
     }
 
     /// Aperta o botão de reset: o chip volta ao início do boot com a mesma flash. O relógio
@@ -813,11 +857,7 @@ impl Microcontrolador for Esp32 {
     fn uart_ler(&mut self, porta: u8) -> Result<Vec<u8>, Erro> {
         match porta {
             0 => Ok(self.uart_saida()),
-            n if n < self.chip.uarts() => Err(Erro::NaoSuportado(
-                "a saída da UART1 e da UART2 ainda não é exposta pelo esp32sim \
-                 (só a UART0 tem captura); ver docs/06"
-                    .into(),
-            )),
+            n if n < self.chip.uarts() => Ok(self.uart_extra(n)),
             n => Err(Erro::PortaInexistente(n)),
         }
     }
@@ -952,6 +992,35 @@ fn rodar<S: Soc>(
 #[cfg(test)]
 mod testes {
     use super::*;
+
+    /// UART1 do S3 a 9600 no GPIO5 (mesma sequência de registradores do teste
+    /// `uart_endpoint` do esp32sim): os bytes saem por `uart_ler(1)` depois que a captura liga.
+    #[test]
+    fn uart1_sai_pela_captura_sob_demanda() {
+        let mut e = Esp32::da_placa(Placa::padrao(Chip::Esp32S3));
+        assert!(!e.uarts_capturadas());
+        assert!(
+            e.uart_ler(1).unwrap().is_empty(),
+            "a primeira leitura só liga"
+        );
+        assert!(e.uarts_capturadas());
+        let Maquina::S3(m) = &mut e.maquina else {
+            unreachable!()
+        };
+        let bus = &mut m.bus;
+        let (uart, gpio, mux, relogio) = (0x6001_0000, 0x6000_4000, 0x6000_9000, 0x6001_0078);
+        emu_core::Bus::write32(bus, relogio, (3 << 20) | (1 << 12)).unwrap();
+        emu_core::Bus::write32(bus, uart + 0x14, 2083 | (5 << 20)).unwrap();
+        emu_core::Bus::write32(bus, gpio + 0x24, 1 << 5).unwrap();
+        emu_core::Bus::write32(bus, mux + 4 + 5 * 4, 1 << 12).unwrap();
+        emu_core::Bus::write32(bus, gpio + 0x554 + 5 * 4, 15).unwrap();
+        emu_core::Bus::write32(bus, uart, u32::from(b'O')).unwrap();
+        emu_core::Bus::write32(bus, uart, u32::from(b'k')).unwrap();
+        emu_core::Bus::tick(bus, 256);
+        assert_eq!(e.uart_ler(1).unwrap(), b"Ok");
+        assert!(e.uart_ler(2).unwrap().is_empty());
+        assert!(matches!(e.uart_ler(3), Err(Erro::PortaInexistente(3))));
+    }
 
     #[test]
     fn nomes_de_chip() {
@@ -1186,7 +1255,7 @@ mod testes {
         let mut mcu: Box<dyn Microcontrolador> = Box::new(Esp32::novo(Chip::Esp32));
         assert_eq!(mcu.info().familia, "esp32");
         assert_eq!(mcu.uart_ler(0), Ok(Vec::new()));
-        assert!(matches!(mcu.uart_ler(1), Err(Erro::NaoSuportado(_))));
+        assert_eq!(mcu.uart_ler(1), Ok(Vec::new()), "a primeira leitura liga a captura");
         assert_eq!(mcu.uart_ler(3), Err(Erro::PortaInexistente(3)));
         assert_eq!(mcu.uart_escrever(0, b"oi"), Ok(()));
         assert_eq!(mcu.uart_escrever(7, b"oi"), Err(Erro::PortaInexistente(7)));

@@ -309,6 +309,29 @@ const pngExp = await page.evaluate(async (d) => { await window.exportarBancada('
 if (pngExp.nome.endsWith('.png')) ok('exporta PNG da bancada', true, pngExp.texto);
 else console.log(`PULADO exporta PNG da bancada (o Obscura não desenha SVG em canvas): ${String(pngExp.texto).split('\n')[0]}`);
 
+// ------------------------------------------------------------ Mega: exemplo do editor e Serial1 (UART1)
+const mega = (await agente('dispositivo_adicionar', { tipo: 'arduino-mega' })).id;
+await page.selectOption('#sel-bancada', mega);
+await page.waitForFunction((d) => vista.dispositivo === d, mega);
+await page.click('.aba-lat[data-aba="codigo"]');
+await dormir(300);
+ok('editor do Mega traz o exemplo com Serial1', (await page.evaluate(() => editor.valor())).includes('Serial1'));
+await page.click('#btn-compilar');
+await page.waitForFunction(() => !document.querySelector('#btn-compilar').disabled, null, { timeout: 600000 });
+const compMega = await page.textContent('#compilacao-saida');
+ok('compilou o exemplo do Mega', compMega.startsWith('Compilado para arduino:avr:mega'), compMega.split('\n')[0]);
+await page.waitForFunction((d) => execs[d], mega, { timeout: 20000 }).catch(() => {});
+await page.click('#btn-executar');
+await page.click('.aba-inf[data-aba="serial"]');
+ok('seletor de porta tem 4 UARTs no Mega', (await page.$$eval('#serial-porta option', (o) => o.length)) === 4);
+await page.selectOption('#serial-porta', '1');
+await page.waitForFunction(() => /\d+/.test(document.querySelector('#serial-saida').textContent), null, { timeout: 30000 }).catch(() => {});
+const uart1 = await page.textContent('#serial-saida');
+ok('UART1 do Mega mostra o analogRead(A15)', /^\d+$/m.test(uart1), JSON.stringify(uart1.slice(0, 40)));
+await foto('mega-uart1');
+await page.selectOption('#serial-porta', '0');
+await page.click('#btn-pausar').catch(() => {});
+
 // ------------------------------------------------------------ fim
 await page.click('#btn-mapa');
 await dormir(400);
