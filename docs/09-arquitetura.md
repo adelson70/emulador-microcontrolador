@@ -19,7 +19,7 @@ emulador-microcontrolador/
 │                         embute app/ui;
 │                         exec.rs: sessões de execução por dispositivo, mensagem WS `execucao`,
 │                         esboço do editor gravado em <pasta privada>/esbocos/;
-│                         rede_lab.rs: ações rede_estado/rede_wifi/rede_publicar/eventos/
+│                         rede_lab.rs: ações rede_estado/rede_publicar/eventos/
 │                         simulacao, mensagem WS `rede` (100 ms), tarefa que anda a rede;
 │                         aula.rs: aula_abrir/aula_corrigir/aula_fechar e sessao_gravar/
 │                         sessao_parar/sessao_reproduzir sobre o crate `sessao`;

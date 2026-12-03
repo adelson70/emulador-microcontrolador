@@ -64,6 +64,46 @@ pub struct RedeDispositivo {
     /// Sub-rede quando o dispositivo é um roteador (ex.: "10.0.2").
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sub_rede: Option<String>,
+    /// AP virtual do roteador (`rede_wifi`). Sem isto: SSID "laboratorio", aberta.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub wifi: Option<WifiRoteador>,
+}
+
+/// SSID e senha do AP virtual de um roteador. A senha fica no arquivo do laboratório em texto:
+/// é só da rede emulada.
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
+pub struct WifiRoteador {
+    pub ssid: String,
+    /// Vazia = rede aberta; senão WPA2-PSK (8 a 63 caracteres).
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub senha: String,
+}
+
+impl Default for WifiRoteador {
+    fn default() -> Self {
+        WifiRoteador {
+            ssid: "laboratorio".into(),
+            senha: String::new(),
+        }
+    }
+}
+
+impl WifiRoteador {
+    /// Regras do AP virtual (e do formato `ssid=..,psk=..` do esp32sim).
+    pub fn validar(&self) -> Result<(), String> {
+        let n = self.ssid.len();
+        if n == 0 || n > 32 {
+            return Err("o SSID precisa ter de 1 a 32 bytes".into());
+        }
+        if self.ssid.contains(',') || self.senha.contains(',') {
+            return Err("SSID e senha não podem ter vírgula".into());
+        }
+        let s = self.senha.len();
+        if s != 0 && !(8..=63).contains(&s) {
+            return Err("a senha WPA2 precisa ter de 8 a 63 caracteres (ou ficar vazia)".into());
+        }
+        Ok(())
+    }
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]

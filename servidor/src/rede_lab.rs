@@ -1,13 +1,15 @@
 //! A rede do laboratório no servidor: o relógio da rede, a mensagem `rede` do WebSocket e os
-//! comandos `rede_estado`, `rede_wifi`, `rede_publicar`, `eventos` e `simulacao` (modo Simulação
-//! estilo Packet Tracer, D14).
+//! comandos `rede_estado`, `rede_publicar`, `eventos` e `simulacao` (modo Simulação estilo Packet
+//! Tracer, D14).
 //!
-//! Esses comandos ainda não são variantes de `laboratorio::Comando` (o crate `laboratorio` fica
-//! fora desta fase): o servidor os reconhece pelo `acao` antes de ler o comando do laboratório.
+//! Esses comandos não são variantes de `laboratorio::Comando`: leem o estado da rede em execução
+//! ou abrem portas no PC (`rede_publicar`, que de propósito não vai para o arquivo: abrir um
+//! projeto não abre porta). O servidor os reconhece pelo `acao` antes de ler o comando do
+//! laboratório. `rede_wifi` muda a montagem e virou comando do laboratório (desfaz e salva).
 //! O caminho é o mesmo para a interface e para o MCP (`POST /api/comando`).
 
 use crate::App;
-use execucao::rede_lab::{ConfigWifi, Transporte};
+use execucao::rede_lab::Transporte;
 use execucao::{EstadoSessao, Sessao};
 use rede::{protocolo_de_nome, Alcance, Protocolo};
 use serde_json::{json, Value};
@@ -16,13 +18,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 /// Ações tratadas aqui.
-pub(crate) const ACOES: &[&str] = &[
-    "rede_estado",
-    "rede_wifi",
-    "rede_publicar",
-    "eventos",
-    "simulacao",
-];
+pub(crate) const ACOES: &[&str] = &["rede_estado", "rede_publicar", "eventos", "simulacao"];
 
 /// De quanto em quanto tempo o relógio do PC move a rede sem sessão.
 const TIQUE: Duration = Duration::from_millis(5);
@@ -116,50 +112,12 @@ impl App {
         v
     }
 
-    /// Roteador pedido; sem pedido, o único do laboratório.
-    fn roteador_de(&self, pedido: Option<&str>) -> Result<String, String> {
-        let todos = self.sessoes.rede.roteadores();
-        match pedido {
-            Some(r) if todos.iter().any(|t| t == r) => Ok(r.to_string()),
-            Some(r) => Err(format!("'{r}' não é um roteador do laboratório")),
-            None => match todos.len() {
-                1 => Ok(todos[0].clone()),
-                0 => Err("não há roteador no laboratório: adicione um roteador-wifi".into()),
-                _ => Err(format!(
-                    "há vários roteadores ({}): informe 'roteador'",
-                    todos.join(", ")
-                )),
-            },
-        }
-    }
-
     /// Trata um comando de rede (`ACOES`). Devolve `(mensagem, dados)`.
     pub(crate) async fn executar_rede(&self, v: Value) -> Result<(String, Value), String> {
         let acao = texto(&v, "acao").unwrap_or("").to_string();
         let rede = self.sessoes.rede.clone();
         match acao.as_str() {
             "rede_estado" => Ok(("estado da rede do laboratório".into(), rede.estado_json())),
-            "rede_wifi" => {
-                let roteador = self.roteador_de(texto(&v, "roteador"))?;
-                let atual = rede.wifi_de(&roteador);
-                let cfg = ConfigWifi {
-                    ssid: texto(&v, "ssid").map(str::to_string).unwrap_or(atual.ssid),
-                    senha: match v.get("senha") {
-                        Some(Value::String(s)) => s.clone(),
-                        Some(Value::Null) => String::new(),
-                        _ => atual.senha,
-                    },
-                };
-                rede.definir_wifi(&roteador, cfg.clone())?;
-                Ok((
-                    format!(
-                        "Wi-Fi de {roteador}: SSID '{}' ({}). Vale para o ESP32 que carregar ou reiniciar depois",
-                        cfg.ssid,
-                        if cfg.senha.is_empty() { "aberta" } else { "WPA2" }
-                    ),
-                    json!({ "roteador": roteador, "ssid": cfg.ssid, "wpa2": !cfg.senha.is_empty() }),
-                ))
-            }
             "rede_publicar" => {
                 let disp = texto(&v, "dispositivo")
                     .ok_or("informe 'dispositivo'")?

@@ -388,6 +388,74 @@ mod testes {
     }
 
     #[test]
+    fn rede_wifi_vai_para_o_roteador_e_valida() {
+        let mut lab = Laboratorio::novo("t");
+        let sem = aplicar(
+            &mut lab,
+            Comando::RedeWifi {
+                roteador: None,
+                ssid: Some("casa".into()),
+                senha: None,
+            },
+        );
+        assert!(sem.unwrap_err().contains("não há roteador"));
+        let r = aplicar(
+            &mut lab,
+            Comando::DispositivoAdicionar {
+                tipo: "roteador-wifi".into(),
+                nome: None,
+                x: None,
+                y: None,
+            },
+        )
+        .unwrap();
+        let rid = r.dados["id"].as_str().unwrap().to_string();
+        let wifi = |ssid: Option<&str>, senha: Option<&str>| Comando::RedeWifi {
+            roteador: None,
+            ssid: ssid.map(str::to_string),
+            senha: senha.map(str::to_string),
+        };
+        let r = aplicar(&mut lab, wifi(Some("casa"), Some("senha-boa-123"))).unwrap();
+        assert!(r.mudou);
+        assert_eq!(r.dados["wpa2"], true);
+        let w = lab.dispositivo(&rid).unwrap().rede.wifi.clone().unwrap();
+        assert_eq!(
+            (w.ssid.as_str(), w.senha.as_str()),
+            ("casa", "senha-boa-123")
+        );
+        // só o SSID: a senha fica
+        aplicar(&mut lab, wifi(Some("casa2"), None)).unwrap();
+        assert_eq!(
+            lab.dispositivo(&rid)
+                .unwrap()
+                .rede
+                .wifi
+                .as_ref()
+                .unwrap()
+                .senha,
+            "senha-boa-123"
+        );
+        // senha curta e vírgula são recusadas sem mudar nada
+        assert!(aplicar(&mut lab, wifi(None, Some("123"))).is_err());
+        assert!(aplicar(&mut lab, wifi(Some("a,b"), None)).is_err());
+        assert_eq!(
+            lab.dispositivo(&rid)
+                .unwrap()
+                .rede
+                .wifi
+                .as_ref()
+                .unwrap()
+                .ssid,
+            "casa2"
+        );
+        // de volta ao padrão: some do arquivo
+        aplicar(&mut lab, wifi(Some("laboratorio"), Some(""))).unwrap();
+        assert!(lab.dispositivo(&rid).unwrap().rede.wifi.is_none());
+        let txt = serde_json::to_string(&lab).unwrap();
+        assert!(!txt.contains("\"wifi\""));
+    }
+
+    #[test]
     fn codigo_do_editor_vai_no_arquivo_e_vazio_apaga() {
         let mut lab = lab_com_esp32();
         aplicar(

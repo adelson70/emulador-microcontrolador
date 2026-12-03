@@ -123,3 +123,37 @@ async fn projeto_zip_salva_e_abre() {
     );
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// `rede_wifi` é comando do laboratório: entra no desfazer; senha nula = rede aberta.
+#[tokio::test]
+async fn rede_wifi_desfaz_e_senha_nula_abre() {
+    let app = App::novo(laboratorio::Laboratorio::novo("Rede"), None, 4833);
+    let rid = rodar(
+        &app,
+        json!({"acao":"dispositivo_adicionar","tipo":"roteador-wifi"}),
+    )
+    .await["dados"]["id"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    let r = rodar(
+        &app,
+        json!({"acao":"rede_wifi","ssid":"casa","senha":"senha-boa-123"}),
+    )
+    .await;
+    assert_eq!(r["dados"]["wpa2"], true);
+    let estado = rodar(&app, json!({"acao":"rede_estado"})).await;
+    assert!(estado.to_string().contains("casa"), "{estado}");
+    let r = rodar(&app, json!({"acao":"rede_wifi","senha":null})).await;
+    assert_eq!(r["dados"]["wpa2"], false);
+    rodar(&app, json!({"acao":"desfazer"})).await;
+    let lab = rodar(&app, json!({"acao":"laboratorio_estado"})).await;
+    let wifi = lab["dados"]["dispositivos"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|d| d["id"] == rid.as_str())
+        .unwrap()["rede"]["wifi"]
+        .clone();
+    assert_eq!(wifi["senha"], "senha-boa-123", "{lab}");
+}

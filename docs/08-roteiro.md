@@ -396,7 +396,8 @@ Pendente, por fase (detalhes nas seções acima; revisto em 03/12/2026 no fim da
 - **Fase 2:** instaladores assinados (L9: certificado de assinatura do dono) e build do Tauri no
   release (pesado, só com ok); compilar para ESP32/Pico não verificado (núcleos não baixados);
   importar ESP-IDF e Rust. ~~`.zip`~~, ~~tema escuro~~, ~~PNG/SVG e lista de materiais~~.
-- **Fase 3:** ações de rede fora do `Comando` (sem desfazer nem arquivo); exemplos `webserver` e
+- **Fase 3:** ~~ações de rede fora do `Comando`~~ (`rede_wifi` virou comando do laboratório;
+  `rede_publicar` fica fora do arquivo de propósito); exemplos `webserver` e
   `mqtt` nunca compilados (mesmo núcleo esp32); ESP-NOW e NAT para a internet com firmware real;
   ponte real (Npcap/raw socket, precisa de verificação em hardware); mDNS, pcap, falhas, serial
   externa; uma rede por roteador; 20/100 dispositivos medidos.

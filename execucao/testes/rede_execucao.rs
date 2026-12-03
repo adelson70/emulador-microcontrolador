@@ -6,7 +6,7 @@
 //! pega IP e pinga o gateway 5 vezes.
 
 use execucao::firmware::ler_firmware;
-use execucao::rede_lab::{ConfigWifi, RedeLaboratorio};
+use execucao::rede_lab::RedeLaboratorio;
 use execucao::{EstadoSessao, Sessao};
 use laboratorio::catalogo::placa_de;
 use laboratorio::{aplicar, Comando, Laboratorio};
@@ -216,16 +216,18 @@ fn esp32_com_firmware_real_e_pc_virtual_trocam_pacotes_e_a_simulacao_mostra() {
     ligar(&mut lab, &esp, &roteador);
     ligar(&mut lab, &pc, &roteador);
     let ip_esp = ip_de(&lab, &esp);
-    let rl = Arc::new(RedeLaboratorio::nova());
-    rl.atualizar(&lab);
-    rl.definir_wifi(
-        &roteador,
-        ConfigWifi {
-            ssid: "esp32sim".into(),
-            senha: "esp32sim-pass".into(),
+    // SSID/senha do sketch, pelo comando do laboratório (o mesmo da interface e do MCP).
+    aplicar(
+        &mut lab,
+        Comando::RedeWifi {
+            roteador: Some(roteador.clone()),
+            ssid: Some("esp32sim".into()),
+            senha: Some("esp32sim-pass".into()),
         },
     )
     .unwrap();
+    let rl = Arc::new(RedeLaboratorio::nova());
+    rl.atualizar(&lab);
     assert_eq!(
         rl.config_wifi(&esp).as_deref(),
         Some("ssid=esp32sim,psk=esp32sim-pass")

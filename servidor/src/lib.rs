@@ -212,6 +212,12 @@ impl App {
             let (mensagem, dados) = self.executar_rede(valor).await?;
             return Ok(json!({ "mensagem": mensagem, "dados": dados }));
         }
+        let eh_wifi = acao_txt == "rede_wifi";
+        let mut valor = valor;
+        // `rede_wifi` com senha nula = rede aberta (no comando, ausente = manter a senha).
+        if eh_wifi && valor.get("senha").is_some_and(Value::is_null) {
+            valor["senha"] = json!("");
+        }
         let mut cmd: Comando =
             serde_json::from_value(valor).map_err(|e| format!("comando inválido: {e}"))?;
         let acao = cmd.nome();

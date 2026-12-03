@@ -164,7 +164,7 @@ pub fn lista() -> Vec<Value> {
             "Redes do laboratório (uma por roteador): modo, SSID, IP do roteador, membros com o IP concedido pelo DHCP, conexões NAT, portas publicadas (com a URL) e o modo Simulação.",
             json!({}), &[], true),
         ferramenta("rede_wifi", "Configurar Wi-Fi do roteador",
-            "SSID e senha do AP virtual do roteador. O firmware do ESP32 só conecta se o SSID/senha do sketch baterem. Senha vazia = rede aberta; senão WPA2 (8–63 caracteres). Vale para o ESP32 que carregar ou reiniciar depois. Padrão: SSID 'laboratorio', aberta.",
+            "SSID e senha do AP virtual do roteador. O firmware do ESP32 só conecta se o SSID/senha do sketch baterem. Senha vazia = rede aberta; senão WPA2 (8–63 caracteres). Vale para o ESP32 que carregar ou reiniciar depois. Padrão: SSID 'laboratorio', aberta. Fica no arquivo do laboratório e entra no desfazer.",
             json!({ "roteador": s("id do roteador (opcional se houver só um)"), "ssid": s("nome da rede"), "senha": s("senha WPA2 ou vazio") }),
             &[], false),
         ferramenta("rede_publicar", "Publicar porta do dispositivo",

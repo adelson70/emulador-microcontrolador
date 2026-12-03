@@ -217,7 +217,7 @@ servidor HTTP, PC virtual e celular entram como serviços e estações virtuais.
 | Ferramenta | Argumentos | Resposta |
 |---|---|---|
 | `rede_estado` | — | `redes` (roteador, modo, tempo, membros com `ip_concedido`), `publicacoes` (com `url`), `simulacao` |
-| `rede_wifi` | `roteador`, `ssid`, `senha` (vazia = aberta; WPA2 com 8 a 63 caracteres) | vale para o ESP32 que carregar ou reiniciar depois |
+| `rede_wifi` | `roteador`, `ssid`, `senha` (vazia ou `null` = aberta; ausente = mantém; WPA2 com 8 a 63 caracteres) | vale para o ESP32 que carregar ou reiniciar depois. É **comando do laboratório** desde 03/12/2026: fica no arquivo (`rede.wifi` do roteador, senha em texto: é só da rede emulada), entra no desfazer e move o cursor do agente até o roteador. `rede_publicar` continua fora do arquivo de propósito (abrir um projeto não abre porta no PC) |
 | `rede_publicar` | `dispositivo`, `porta` (80), `porta_pc` (0 = livre), `protocolo` (`tcp`/`udp`), `alcance` (`local`/`lan`), `remover` | `{porta_pc, url}`; `lan` só no modo Publicada |
 | `eventos` | `desde`, `limite` (1–1000, padrão 100), `protocolos`, `dispositivo` | `{eventos, ultimo_id, total, descartados, simulacao}`; passe `ultimo_id` como `desde` na próxima chamada |
 | `simulacao` | `ligar` (true/false), `protocolos` (filtro), `passos` (1–100), `ate_ms` (padrão 2000, máx. 60000) | `{ativa, filtro, retidos, entregues, passos}` |

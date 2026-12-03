@@ -68,6 +68,12 @@ pub enum Comando {
         dispositivo: String,
         codigo: String,
     },
+    /// SSID e senha do AP virtual de um roteador. `None` mantém o que está; senha `""` = aberta.
+    RedeWifi {
+        roteador: Option<String>,
+        ssid: Option<String>,
+        senha: Option<String>,
+    },
     DispositivoClonar {
         id: String,
         quantidade: Option<u32>,
@@ -251,6 +257,7 @@ impl Comando {
             Comando::DispositivoRemover { .. } => "dispositivo_remover",
             Comando::DispositivoClonar { .. } => "dispositivo_clonar",
             Comando::CodigoDefinir { .. } => "codigo_definir",
+            Comando::RedeWifi { .. } => "rede_wifi",
             Comando::PecaAdicionar { .. } => "peca_adicionar",
             Comando::PecaEditar { .. } => "peca_editar",
             Comando::PecaRemover { .. } => "peca_remover",
@@ -517,6 +524,57 @@ pub fn aplicar(lab: &mut Laboratorio, cmd: Comando) -> Result<Resposta, String> 
                 format!("código de {dispositivo} guardado ({bytes} bytes)"),
                 json!({ "dispositivo": dispositivo, "bytes": bytes }),
                 foco("atual", None, Alvo::Nenhum),
+                true,
+            )
+        }
+        Comando::RedeWifi {
+            roteador,
+            ssid,
+            senha,
+        } => {
+            let roteadores: Vec<String> = lab
+                .dispositivos
+                .iter()
+                .filter(|d| d.tipo == "roteador-wifi")
+                .map(|d| d.id.clone())
+                .collect();
+            let rid = match roteador {
+                Some(r) if roteadores.contains(&r) => r,
+                Some(r) => return Err(format!("'{r}' não é um roteador do laboratório")),
+                None => match roteadores.len() {
+                    1 => roteadores[0].clone(),
+                    0 => {
+                        return Err(
+                            "não há roteador no laboratório: adicione um roteador-wifi".into()
+                        )
+                    }
+                    _ => {
+                        return Err(format!(
+                            "há vários roteadores ({}): informe 'roteador'",
+                            roteadores.join(", ")
+                        ))
+                    }
+                },
+            };
+            let d = lab.dispositivo_mut(&rid).expect("roteador listado acima");
+            let atual = d.rede.wifi.clone().unwrap_or_default();
+            let novo = WifiRoteador {
+                ssid: ssid.unwrap_or(atual.ssid),
+                senha: senha.unwrap_or(atual.senha),
+            };
+            novo.validar()?;
+            let wpa2 = !novo.senha.is_empty();
+            let msg = format!(
+                "Wi-Fi de {rid}: SSID '{}' ({}). Vale para o ESP32 que carregar ou reiniciar depois",
+                novo.ssid,
+                if wpa2 { "WPA2" } else { "aberta" }
+            );
+            let dados = json!({ "roteador": rid, "ssid": novo.ssid, "wpa2": wpa2 });
+            d.rede.wifi = (novo != WifiRoteador::default()).then_some(novo);
+            ok(
+                msg,
+                dados,
+                foco("mapa", None, Alvo::Dispositivo { id: rid }),
                 true,
             )
         }

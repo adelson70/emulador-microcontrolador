@@ -50,21 +50,6 @@ impl Default for ConfigWifi {
 }
 
 impl ConfigWifi {
-    pub fn validar(&self) -> Result<(), String> {
-        let n = self.ssid.len();
-        if n == 0 || n > 32 {
-            return Err("o SSID precisa ter de 1 a 32 bytes".into());
-        }
-        if self.ssid.contains(',') || self.senha.contains(',') {
-            return Err("SSID e senha não podem ter vírgula".into());
-        }
-        let s = self.senha.len();
-        if s != 0 && !(8..=63).contains(&s) {
-            return Err("a senha WPA2 precisa ter de 8 a 63 caracteres (ou ficar vazia)".into());
-        }
-        Ok(())
-    }
-
     /// Configuração no formato do esp32sim (`ssid=..,psk=..`).
     pub fn texto_esp32sim(&self) -> String {
         if self.senha.is_empty() {
@@ -399,6 +384,29 @@ impl RedeLaboratorio {
                 },
             );
         }
+        // Wi-Fi de cada roteador vem do laboratório (`rede_wifi` é um comando do laboratório:
+        // desfaz e vai para o arquivo).
+        for d in lab
+            .dispositivos
+            .iter()
+            .filter(|d| d.tipo == "roteador-wifi")
+        {
+            let cfg = d
+                .rede
+                .wifi
+                .as_ref()
+                .map(|w| ConfigWifi {
+                    ssid: w.ssid.clone(),
+                    senha: w.senha.clone(),
+                })
+                .unwrap_or_default();
+            if i.wifi.get(&d.id) != Some(&cfg) {
+                if let Some(r) = i.redes.get_mut(&d.id) {
+                    r.rede.config.ssid = cfg.ssid.clone();
+                }
+                i.wifi.insert(d.id.clone(), cfg);
+            }
+        }
         // redes que sumiram
         let vivos: Vec<&String> = roteadores.iter().map(|(r, _, _)| r).collect();
         i.redes.retain(|id, _| vivos.contains(&id));
@@ -443,18 +451,6 @@ impl RedeLaboratorio {
         i.nomes = nomes;
         i.membros = membros;
         i.aplicar_publicacoes();
-    }
-
-    /// Configuração Wi-Fi do roteador (vale para os ESP32 que ligarem depois; quem já está
-    /// ligado continua no AP antigo até reiniciar a execução).
-    pub fn definir_wifi(&self, roteador: &str, cfg: ConfigWifi) -> Result<(), String> {
-        cfg.validar()?;
-        let mut i = self.interno.lock().unwrap();
-        if let Some(r) = i.redes.get_mut(roteador) {
-            r.rede.config.ssid = cfg.ssid.clone();
-        }
-        i.wifi.insert(roteador.to_string(), cfg);
-        Ok(())
     }
 
     pub fn wifi_de(&self, roteador: &str) -> ConfigWifi {
@@ -841,18 +837,12 @@ mod testes {
     }
 
     #[test]
-    fn wifi_valida_ssid_e_senha() {
-        assert!(ConfigWifi::default().validar().is_ok());
+    fn wifi_no_formato_do_esp32sim() {
+        assert_eq!(ConfigWifi::default().texto_esp32sim(), "ssid=laboratorio");
         let c = ConfigWifi {
             ssid: "esp32sim".into(),
             senha: "esp32sim-pass".into(),
         };
-        assert!(c.validar().is_ok());
         assert_eq!(c.texto_esp32sim(), "ssid=esp32sim,psk=esp32sim-pass");
-        let curta = ConfigWifi {
-            ssid: "x".into(),
-            senha: "123".into(),
-        };
-        assert!(curta.validar().is_err());
     }
 }
