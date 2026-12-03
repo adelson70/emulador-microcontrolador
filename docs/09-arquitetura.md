@@ -1,6 +1,6 @@
 # 09 — Arquitetura
 
-Estado real do workspace em 03/12/2026 (depois da integração 3) e, mais abaixo, o **plano** das
+Estado real do workspace em 03/12/2026 (depois da integração final: auditoria e docs/site) e, mais abaixo, o **plano** das
 pastas que ainda não existem. Atualizar junto com o código.
 
 ## O que já existe (03/12/2026)
@@ -18,19 +18,26 @@ emulador-microcontrolador/
 │                         exec.rs: sessões de execução por dispositivo, mensagem WS `execucao`,
 │                         esboço do editor gravado em <temp>/emulador-mcu/esbocos/;
 │                         rede_lab.rs: ações rede_estado/rede_wifi/rede_publicar/eventos/
-│                         simulacao, mensagem WS `rede` (100 ms), tarefa que anda a rede
+│                         simulacao, mensagem WS `rede` (100 ms), tarefa que anda a rede;
+│                         App::novo bloqueia a própria porta na rede do lab (EMU-SA-01);
+│                         testes/seguranca_rede.rs
 ├── execucao/             firmware rodando no laboratório: mcu.rs (trait McuLigado sobre
 │                         Microcontrolador), adaptadores esp32.rs, avr.rs, rp2040.rs; bancada.rs
 │                         (chip ↔ netlist ↔ eletrica + pecas, fila de eventos, sondas, captura
 │                         de tela); sessao.rs (uma thread por dispositivo, troca quadros com a
 │                         rede a cada 1 ms emulado); firmware.rs; rede_lab.rs (RedeLaboratorio:
-│                         uma rede::Rede por roteador Wi-Fi do Mapa)
+│                         uma rede::Rede por roteador Wi-Fi do Mapa;
+│                         bloquear_porta_do_pc / portas_pc_bloqueadas)
 ├── rede/                 rede virtual (D15), movida por Rede::avancar(instante_us): switch,
 │                         wifi (802.11 ↔ Ethernet), gateway (NAT com smoltcp, portas publicadas),
 │                         dhcp, dns, relay, pilha, servico, estacao (PC virtual), http, mqtt,
 │                         espnow, eventos (JSON para o modo Simulação), simulacao.rs (switch
 │                         retém quadros do filtro; passo a passo), ponte (feature `ponte`:
-│                         Npcap/AF_PACKET). Ligada à execução por execucao/src/rede_lab.rs
+│                         Npcap/AF_PACKET; wpcap.dll só de %SystemRoot%\System32). Ligada à
+│                         execução por execucao/src/rede_lab.rs. Segurança do NAT: o
+│                         destino_real (gateway.rs) recusa 127.x e as portas de
+│                         ConfigRede::portas_pc_bloqueadas (Rede::bloquear_porta_pc);
+│                         MAX_REMETENTES_UDP = 256 por porta UDP publicada
 ├── mcp/                  servidor MCP stdio (JSON-RPC), 42 ferramentas (13 de execução, 5 de rede
 │                         e Simulação)
 ├── importar/             importadores (D19): wokwi, fritzing (.fzz/.fz), simulide, arduino,
@@ -60,8 +67,11 @@ emulador-microcontrolador/
 │                         (barra de execução, Serial, Plotter, Lógica, Compilação, peças vivas),
 │                         editor.js (editor C/C++ próprio), simulacao.js (modo Simulação),
 │                         estilo.css; testes/ (roteiro no Obscura)
-├── exemplos/             laboratorio-iot.json, rede-wifi-apsta/, webserver/, mqtt/
-├── site/                 site do projeto (GitHub Pages, workflow site.yml)
+├── exemplos/             laboratorio-iot.json, rede-wifi-apsta/, webserver/, mqtt/,
+│                         uno-pisca-servo/ (Uno: LED no D13 + servo no D9)
+├── site/                 site do projeto (GitHub Pages, workflow site.yml); telas em site/img
+│                         tiradas com o Obscura (docs/progresso/docs-site/telas-site.mjs)
+├── docs/seguranca/       resultado das auditorias security-audit (auditoria-03-12-2026.md)
 ├── assets/               logo em SVG
 └── .github/workflows/    ci.yml (fmt, clippy, testes, desempenho: Windows, Linux x86_64 e arm64),
                           release.yml (executáveis por tag v*), site.yml
@@ -168,7 +178,7 @@ emulador-microcontrolador/
 │   └── desktop/              Tauri 2: src-tauri (Rust) + ui/ (TypeScript, wokwi-elements, Monaco;
 │                             telas Mapa e Bancada)
 ├── exemplos/               ✅ projetos prontos (Blink, WebServer, MQTT, DHT22…; hoje rede-wifi-apsta,
-│                           webserver e mqtt)
+│                           webserver, mqtt e uno-pisca-servo)
 ├── testes/                 testes de ouro (saída serial/trace esperados)
 └── docs/
 ```

@@ -7,7 +7,7 @@ pulso feito à mão (sem biblioteca). A serial mostra o ângulo a cada passo. No
 Pela interface:
 
 1. `emulador-mcu abrir exemplos/uno-pisca-servo/laboratorio.json`
-2. Na bancada do `uno`, aba **Código**: cole o conteúdo de `uno-pisca-servo.ino`. (O botão
+2. Na bancada do `uno` (id `arduino-1`), aba **Código**: cole o conteúdo de `uno-pisca-servo.ino`. (O botão
    **Importar** ainda recusa projetos de Uno; ver `docs/14`.)
 3. **Compilar** (baixa o arduino-cli e o núcleo `arduino:avr` na primeira vez) e **Executar**.
    O LED do D13 pisca, o servo gira, a serial mostra `angulo:…` e a aba **Lógica** mostra D13 e D9.

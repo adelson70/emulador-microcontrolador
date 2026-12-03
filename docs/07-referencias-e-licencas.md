@@ -42,7 +42,7 @@ R10). A coluna **Uso** diz o que podemos fazer com cada um sob a nossa licença 
 |---|---|
 | Núcleo ESP32 fiel, rede, BLE | esp32sim (dependência) |
 | Flash via esptool por socket, Thread/Matter | esp-emulator (ideias) |
-| Protoboard, peças ilustradas, UX de bancada | wokwi-elements (dependência) + Wokwi/Velxio (ideias) |
+| Protoboard, peças ilustradas, UX de bancada | SVG próprio; wokwi-elements (referência de desenho) + Wokwi/Velxio (ideias) |
 | Arduino Uno/Nano/Mega | avr8js (port) |
 | Raspberry Pi Pico | rp2040js (port) |
 | CLI para CI e agentes | esprite / wokwi-cli (ideias) |

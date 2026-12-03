@@ -115,7 +115,8 @@ live over MCP. Docs are in Brazilian Portuguese for now.*
   entra num ESP32 DevKit V1); exporta `diagram.json` do Wokwi e netlist do KiCad.
 - **Tudo local, sem WebAssembly.** A interface é servida pelo próprio executável em `127.0.0.1`,
   sem CDN nem conta. Feito para Windows e Linux; o CI (Windows, Linux x86_64 e arm64) está
-  escrito, mas ainda não rodou no GitHub. Até aqui, tudo foi verificado no Windows.
+  escrito, mas ainda não rodou no GitHub. Até aqui, tudo foi verificado no Windows. O firmware
+  emulado não alcança a API do app pelo NAT da rede virtual (corrigido na auditoria de 03/12/2026).
 
 ## O que ainda não funciona
 
@@ -130,6 +131,11 @@ live over MCP. Docs are in Brazilian Portuguese for now.*
   baixado).
 - Importar Velxio, ESP-IDF e KiCad; importar projeto de Uno/Pico/S3 (o importador recusa).
 - Desempenho: um ESP32 ocioso gasta ~3 % de um núcleo (meta < 1 %); 20 e 100 ESP32 não medidos.
+- Segurança: a API local ainda não tem segredo por sessão (EMU-SA-02). Num computador com
+  vários usuários, outro usuário pode comandar o app aberto. Use em máquina de um usuário só até
+  isso ser corrigido. Resultado da auditoria em [docs/seguranca](docs/seguranca/auditoria-03-12-2026.md).
+- Fora desta rodada (próximos): ESP8266, app desktop Tauri e instaladores, JIT/desempenho do
+  núcleo, gravar sessão e modo aula, rádio LoRa/nRF24/BLE.
 
 Lista completa e critérios de pronto no [roteiro](docs/08-roteiro.md).
 
@@ -159,6 +165,7 @@ em [docs/10](docs/10-dores-e-oportunidades.md).
 | [12 — Rede](docs/12-rede.md) | modos de rede, da rede isolada à ponte com a placa de rede do PC e hotspot real |
 | [13 — Laboratório e desempenho](docs/13-laboratorio-e-desempenho.md) | vários dispositivos com IP próprio, mundo real, regimes de tempo, metas e técnicas de desempenho |
 | [14 — MCP e agente ao vivo](docs/14-mcp-e-agente.md) | como ligar na IA, as 42 ferramentas, cursor do agente, execução do firmware, rede e Simulação, segurança |
+| [Segurança](docs/seguranca/auditoria-03-12-2026.md) | auditoria `security-audit` de 03/12/2026: achados, correções e pendências |
 
 Para contribuir, leia [CONTRIBUTING.md](CONTRIBUTING.md). Agentes de IA (Codex, Claude Code)
 seguem o [AGENTS.md](AGENTS.md).

@@ -381,6 +381,10 @@ de strapping e ADC2 (só do ESP32).
   aberto no navegador não consegue comandar o laboratório (nem por DNS rebinding). Testado:
   WebSocket com `Origin` de outro site → **403**; `Host` estranho → **403**.
 - `laboratorio_salvar`/`abrir` só trabalham com arquivos `.json` (a extensão é forçada).
+- O firmware emulado não alcança a API pelo NAT da rede virtual: o NAT recusa `127.x` e a porta do
+  próprio app (EMU-SA-01, corrigido em 03/12/2026; ver [seguranca](seguranca/auditoria-03-12-2026.md)).
+- **Pendente (EMU-SA-02):** a API não tem segredo por sessão. Em computador com vários usuários,
+  outro usuário pode comandar o app aberto; o MCP Remoto confia em quem ocupar a porta.
 
 ## Exemplo
 

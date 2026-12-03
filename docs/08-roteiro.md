@@ -328,9 +328,86 @@ Falta:
 **Marco v1.0:** fases 1–5 completas, auditoria de segurança feita, instaladores assinados (L9),
 Windows e Linux com os mesmos testes passando.
 
+## Auditoria de segurança ✅ *03/12/2026* (merge `d776ee3`, commits `e1e1d0e` e `9dd3dcf`)
+
+`security-audit` (Cloudflare, perfil quick) sobre `6b037e3`; resultado em
+[seguranca/auditoria-03-12-2026.md](seguranca/auditoria-03-12-2026.md), rodada fora do repo em
+`~/security-audit-skill/emulador-microcontrolador/run-1`.
+
+Pronto:
+
+- **EMU-SA-01 (alta), corrigido:** o firmware abria `10.0.N.2:<porta do app>`, o NAT levava ao
+  `127.0.0.1` do PC e a API aceitava (gravava arquivo em qualquer caminho). Agora o `destino_real`
+  do NAT (`rede/src/gateway.rs`) recusa `127.x` e as portas bloqueadas; `App::novo` bloqueia a
+  própria porta. Teste de ataque em `servidor/testes/seguranca_rede.rs`.
+- **EMU-SA-03 (baixa), corrigido:** teto de 256 remetentes por porta UDP publicada.
+- Npcap carregado só de `%SystemRoot%\System32` (feature `ponte`).
+
+Falta:
+
+- **EMU-SA-02 (média), pendente de ok do dono:** a API local não tem segredo; em computador com
+  vários usuários, outro usuário comanda o app. Proposta: segredo por sessão (`?chave=` → cookie
+  `HttpOnly; SameSite=Strict`; MCP Remoto lê o segredo de arquivo 0600). Muda CLI, interface, MCP e
+  os roteiros do Obscura. Resolve também o resíduo do EMU-SA-01 (segundo emulador em outra porta).
+- **EMU-SA-04:** validar no Linux com dois usuários (esboço em `/tmp/emulador-mcu`, pasta comum).
+- Adiados: bloqueio da Publicada em rede pública (prometido no [12](12-rede.md), não está no
+  código); limites de corpo/WebSocket do axum; injeção de prompt indireta pela serial no MCP.
+- Perfil quick: núcleos de CPU, peças, solver e laboratório não auditados; verificação não
+  independente (um agente só).
+
+## Docs, exemplos e site ✅ *03/12/2026* (merge `c394d2b`, commit `7124bc0`)
+
+README, [05](05-telas-e-fluxo.md) e [14](14-mcp-e-agente.md) alinhados ao código; R22 no
+[00](00-fonte-da-verdade.md); exemplo novo `exemplos/uno-pisca-servo` (Uno, LED no D13 + servo no
+D9; compilado e rodado pela CLI e pelo MCP); site com 4 telas novas tiradas com o Obscura do app
+rodando (`bancada-uno`, `simulacao-dhcp`, `logica-uno`, `esp32-serial`), sem imagem quebrada em
+1366 px e 390 px. Roteiros em `docs/progresso/docs-site/`.
+
+Falta: downloads do site e do README ainda na `v0.1.0` (nova versão depende de tag); site não
+visto num navegador real nem publicado; tema escuro do site não conferido.
+
+## Integração final ✅ *03/12/2026*
+
+Ramos `fase/auditoria` (`d776ee3`) e `fase/docs-site` (`c394d2b`) na `main`. Verificação:
+`cargo fmt --check`, `clippy --workspace --all-targets -D warnings` e `cargo test --workspace`
+limpos (Windows). Roteiro MCP de exemplo (`docs/progresso/integracao-final/roteiro-mcp.mjs`):
+`emulador-mcu mcp --porta 4950` sobe o app, 42 ferramentas listadas, ESP32 DevKit V1 + resistor +
+LED no GPIO2 montados pelo MCP, `firmware_carregar` (hello-classico), `executar`,
+`serial_esperar("Hello world!")`, `pausar`; o Obscura (porta 9950) acompanhou a página e viu os 3
+fios e "Hello world!" no painel Serial, sem erro no console — 13/13 ok.
+
+Pendente, por fase (detalhes nas seções acima):
+
+- **Fase 1:** CI nunca rodou no GitHub; Linux sem medição de desempenho; UART1/2; teste de ouro
+  WiFiClient; ocioso 3,35 % (meta < 1 %).
+- **Fase 2:** Tauri e instaladores (fora desta rodada); exportar PNG/SVG e lista de materiais;
+  compilar para ESP32/Pico não verificado (núcleos não baixados); ESP-IDF/Rust e
+  `projeto.json`/`.zip`; tema escuro.
+- **Fase 3:** ações de rede fora do `Comando` (sem desfazer nem arquivo); exemplos `webserver` e
+  `mqtt` nunca compilados; ESP-NOW e NAT para a internet com firmware real; ponte real; mDNS,
+  pcap, falhas, serial externa; uma rede por roteador; 20/100 dispositivos.
+- **Fase 4:** UART/1-Wire genéricos, L298N, motores, touch, peças declarativas; importador recusa
+  Uno/Pico/S3 e não guarda o código; Velxio, ESP-IDF, KiCad, EasyEDA.
+- **Fase 5:** C3 e C6 no laboratório (`criar_chip`), ADC por placa, LED RGB das DevKits, PR no
+  esp32sim.
+- **Fases 7 e 8:** TWI/SPI do AVR, Mega; PIO/DMA/ADC/I2C/SPI e segundo núcleo do RP2040, Pico W.
+- **Segurança:** EMU-SA-02 e EMU-SA-04 (acima).
+
+## Próximos — fora desta rodada por decisão do dono (economia, 03/12/2026)
+
+- **ESP8266** (Fase 6; trabalho parcial no ramo `fase/f6-esp8266`, não integrado).
+- **App desktop Tauri e instaladores** (Fase 2).
+- **Desempenho / JIT do núcleo** (Fase 5, [O1]).
+- **Gravar e reproduzir sessão; modo aula** (Fase 5, [O5] [O8]).
+- **Rádio: LoRa, nRF24 e BLE** (Fase 4, [B2] [B5]).
+
 ## Fase 6 — ESP8266
 
 `mcus/esp8266` (NodeMCU, Wemos D1 mini, ESP-01 com firmware AT) [B3] — depois da pesquisa L16.
+
+**Estado (03/12/2026):** fora da rodada de integração final por decisão do dono (economia). Há
+trabalho parcial **não commitado** no worktree `emu-wt/f6-esp8266` (ramo `fase/f6-esp8266`,
+`mcus/esp8266/`); não foi integrado.
 
 ## Fase 7 — AVR (Arduino Uno/Nano/Mega)
 
