@@ -16,9 +16,7 @@ Site: **https://adelson70.github.io/emulador-microcontrolador/** ·
 [Linux (.tar.gz)](https://github.com/adelson70/emulador-microcontrolador/releases/latest/download/emulador-mcu-linux-x86_64.tar.gz) ·
 [todas as versões](https://github.com/adelson70/emulador-microcontrolador/releases)
 
-**Atenção:** a versão publicada para baixar é a `v0.1.0`, anterior à execução de firmware no
-laboratório, à interface de execução e à rede ligada ao firmware. Para ter tudo o que este README
-descreve, compile do código (abaixo) até a próxima versão sair.
+A versão para baixar é a `v0.2.0` (prévia): tem tudo o que este README descreve.
 
 Os executáveis são gerados pelo GitHub Actions (`.github/workflows/release.yml`) ao enviar uma tag
 `v*`. O site fica em `site/` e é publicado pelo `.github/workflows/site.yml`.
@@ -120,7 +118,7 @@ live over MCP. Docs are in Brazilian Portuguese for now.*
 
 ## O que ainda não funciona
 
-- Instaladores (`.msi`, AppImage, `.deb`); por enquanto só o `.zip`/`.tar.gz` da `v0.1.0`.
+- Instaladores (`.msi`, AppImage, `.deb`); por enquanto só o `.zip`/`.tar.gz`.
 - Ponte com a placa de rede do PC (só compila; precisa de Npcap/admin) e acesso pela internet a
   partir do ESP32 com firmware real (não testado).
 - ESP32-C3 e C6 no laboratório (só na CLI `rodar`); ESP8266, Arduino Mega, Pico W.
