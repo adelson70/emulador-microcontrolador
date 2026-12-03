@@ -599,6 +599,26 @@ async fn raiz(
     }
 }
 
+/// `GET /api/prova?desafio=<64 hex>`: o app prova que conhece a chave da sessão sem revelá-la
+/// (EMU-SA-12). Não exige a chave: é o MCP Remoto conferindo quem ouve na porta antes de mandá-la.
+async fn api_prova(
+    State(app): State<Arc<App>>,
+    Query(q): Query<HashMap<String, String>>,
+    headers: HeaderMap,
+) -> Response {
+    if !origem_local(&headers, app.porta) {
+        return proibido();
+    }
+    match q.get("desafio") {
+        Some(d) if sessao::desafio_valido(d) => (
+            [(header::CACHE_CONTROL, "no-store")],
+            Json(json!({ "prova": sessao::prova(&app.chave, d) })),
+        )
+            .into_response(),
+        _ => (StatusCode::BAD_REQUEST, "desafio inválido").into_response(),
+    }
+}
+
 pub fn rotas(app: Arc<App>) -> Router {
     let protegidas = Router::new()
         .route("/api/estado", get(api_estado))
@@ -611,6 +631,7 @@ pub fn rotas(app: Arc<App>) -> Router {
         .route_layer(middleware::from_fn_with_state(app.clone(), exigir_chave));
     Router::new()
         .route("/", get(raiz))
+        .route("/api/prova", get(api_prova))
         .route(
             "/app.js",
             get(|| async {

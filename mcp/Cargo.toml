@@ -19,3 +19,7 @@ mcu-esp32 = { path = "../mcus/esp32" }
 [[test]]
 name = "execucao"
 path = "testes/execucao.rs"
+
+[[test]]
+name = "remoto"
+path = "testes/remoto.rs"

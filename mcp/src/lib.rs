@@ -43,38 +43,80 @@ impl Executor {
             Executor::Local(app) => app.executar(Ator::Agente, comando).await,
             Executor::Remoto { porta, pasta } => {
                 let chave = servidor::sessao::ler_chave(pasta.as_deref(), *porta)?;
+                conferir_servidor(*porta, &chave).await?;
                 post_comando(*porta, &chave, comando).await
             }
         }
     }
 }
 
-/// POST /api/comando no app local (HTTP/1.1 mínimo, sem dependências), com o segredo da sessão
-/// no `Authorization: Bearer` (EMU-SA-02).
-async fn post_comando(porta: u16, chave: &str, comando: Value) -> Result<Value, String> {
-    let corpo = json!({ "ator": "agente", "comando": comando }).to_string();
+/// Maior resposta HTTP aceita do app local.
+const MAX_RESPOSTA: u64 = 64 << 20;
+
+/// Requisição HTTP/1.1 mínima ao app local; devolve (status, corpo).
+async fn http_local(porta: u16, req: String) -> Result<(String, String), String> {
     let mut s = tokio::net::TcpStream::connect(("127.0.0.1", porta))
         .await
         .map_err(|e| format!("o emulador não está aberto na porta {porta}: {e}"))?;
-    let req = format!(
-        "POST /api/comando HTTP/1.1\r\nHost: 127.0.0.1:{porta}\r\nAuthorization: Bearer {chave}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{corpo}",
-        corpo.len()
-    );
     s.write_all(req.as_bytes())
         .await
         .map_err(|e| e.to_string())?;
     let mut resp = Vec::new();
-    s.read_to_end(&mut resp).await.map_err(|e| e.to_string())?;
+    s.take(MAX_RESPOSTA)
+        .read_to_end(&mut resp)
+        .await
+        .map_err(|e| e.to_string())?;
     let txt = String::from_utf8_lossy(&resp);
     let (cabecalho, corpo) = txt.split_once("\r\n\r\n").ok_or("resposta HTTP inválida")?;
-    match cabecalho.split(' ').nth(1) {
-        Some("401") => {
+    let status = cabecalho.split(' ').nth(1).unwrap_or("").to_string();
+    Ok((status, corpo.to_string()))
+}
+
+/// Confere que quem ouve em `127.0.0.1:<porta>` é o app desta sessão, antes de mandar a chave
+/// (EMU-SA-12): manda um desafio aleatório e exige o HMAC dele com a chave do arquivo. Um
+/// programa que ocupou a porta depois de o app morrer não conhece a chave e é recusado sem
+/// receber nada além do desafio.
+pub async fn conferir_servidor(porta: u16, chave: &str) -> Result<(), String> {
+    let desafio = servidor::sessao::gerar()?;
+    let req = format!(
+        "GET /api/prova?desafio={desafio} HTTP/1.1\r\nHost: 127.0.0.1:{porta}\r\nConnection: close\r\n\r\n"
+    );
+    let (status, corpo) = http_local(porta, req).await?;
+    let prova = serde_json::from_str::<Value>(corpo.trim())
+        .ok()
+        .and_then(|v| v["prova"].as_str().map(str::to_string));
+    match prova {
+        Some(p)
+            if status == "200"
+                && servidor::sessao::iguais(&p, &servidor::sessao::prova(chave, &desafio)) =>
+        {
+            Ok(())
+        }
+        _ => Err(format!(
+            "quem ouve em 127.0.0.1:{porta} não provou ser o emulador desta sessão (a chave do \
+             arquivo pode ser de uma sessão que já fechou); a chave não foi enviada. Feche o programa que ocupa a porta ou abra o emulador de novo com \
+             `emulador-mcu abrir --porta {porta}`"
+        )),
+    }
+}
+
+/// POST /api/comando no app local (HTTP/1.1 mínimo, sem dependências), com o segredo da sessão
+/// no `Authorization: Bearer` (EMU-SA-02). Chamar depois de [`conferir_servidor`].
+async fn post_comando(porta: u16, chave: &str, comando: Value) -> Result<Value, String> {
+    let corpo = json!({ "ator": "agente", "comando": comando }).to_string();
+    let req = format!(
+        "POST /api/comando HTTP/1.1\r\nHost: 127.0.0.1:{porta}\r\nAuthorization: Bearer {chave}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{corpo}",
+        corpo.len()
+    );
+    let (status, corpo) = http_local(porta, req).await?;
+    match status.as_str() {
+        "401" => {
             return Err(format!(
                 "o app na porta {porta} recusou a chave da sessão (401). Feche e abra o emulador \
                  de novo com `emulador-mcu abrir --porta {porta}`, com o mesmo usuário"
             ))
         }
-        Some("403") => return Err(format!("o app na porta {porta} recusou a origem (403)")),
+        "403" => return Err(format!("o app na porta {porta} recusou a origem (403)")),
         _ => {}
     }
     let v: Value =
@@ -219,7 +261,7 @@ mod testes {
     }
 
     /// EMU-SA-02: o MCP Remoto lê a chave do arquivo do usuário e passa; sem arquivo, erro
-    /// claro; chave velha, 401 explicado.
+    /// claro; chave velha, recusada pela prova do servidor sem enviar a chave.
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
     async fn remoto_le_a_chave_do_arquivo() {
         let listener = tokio::net::TcpListener::bind(("127.0.0.1", 0))
@@ -245,14 +287,14 @@ mod testes {
         let texto = r["result"]["content"][0]["text"].as_str().unwrap();
         assert!(texto.contains("chave da sessão"), "{texto}");
 
-        // Chave de outra sessão: 401 explicado.
+        // Chave de outra sessão: o app não prova conhecê-la e a chave nem é enviada (EMU-SA-12).
         servidor::sessao::gravar_chave(&pasta, porta, &servidor::sessao::gerar().unwrap()).unwrap();
         let r = tratar(&ex, chamar.clone()).await.unwrap();
         assert_eq!(r["result"]["isError"], true, "{r}");
         assert!(r["result"]["content"][0]["text"]
             .as_str()
             .unwrap()
-            .contains("401"));
+            .contains("não provou"));
 
         // Chave desta sessão no arquivo: funciona.
         servidor::sessao::gravar_chave(&pasta, porta, &chave).unwrap();

@@ -375,7 +375,7 @@ Falta:
 baixos (EMU-SA-05 a 10: publicação que sobrevivia à troca de laboratório, zip sem orçamento, tempo de
 gravação/roteiro sem teto, busca exponencial do roteiro, fila de atraso e servidores virtuais sem teto)
 corrigidos com teste. Precisam validar com duas contas: EMU-SA-11 (compilação no `/tmp`, já corrigida) e
-EMU-SA-12 (MCP Remoto sem prova do servidor, pendente).
+EMU-SA-12 (MCP Remoto sem prova do servidor; corrigido com desafio HMAC em `/api/prova`).
 
 ## Docs, exemplos e site ✅ *03/12/2026* (merge `c394d2b`, commit `7124bc0`)
 
@@ -417,8 +417,8 @@ Pendente, por fase (detalhes nas seções acima; revisto em 03/12/2026 no fim da
 - **Fase 5:** PR no esp32sim (D2). ~~C3 e C6 no laboratório~~, ~~ADC por placa~~, ~~LED RGB~~.
 - **Fases 6–8:** ESP8266 com SDK real; Pico W; JIT x86_64 (só o plano; o interpretador já passa as
   metas medidas, ver [13](13-laboratorio-e-desempenho.md)).
-- **Segurança:** testes só de Linux do EMU-SA-04 e os adiados das auditorias (acima); EMU-SA-12
-  (desafio no MCP Remoto). ~~Nova auditoria `quick` antes do release da v1.0~~ (run-2, 03/12/2026).
+- **Segurança:** testes só de Linux do EMU-SA-04 e os adiados das auditorias (acima); ~~EMU-SA-12
+  (desafio no MCP Remoto)~~. ~~Nova auditoria `quick` antes do release da v1.0~~ (run-2, 03/12/2026).
 
 ## Integração 2 ✅ *03/12/2026* (ramos parados por falta de disco)
 

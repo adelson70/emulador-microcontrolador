@@ -3422,6 +3422,7 @@ dependencies = [
  "serde",
  "serde_json",
  "sessao",
+ "sha2 0.10.9",
  "tokio",
 ]
 

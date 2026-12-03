@@ -31,7 +31,7 @@
 | EMU-SA-09 | baixa | Fila de quadros atrasados sem teto; `latencia_ms`/`variacao_ms` do arquivo entravam sem validar (overflow em debug, retenção em release). | **Corrigido** |
 | EMU-SA-10 | baixa | Servidor HTTP e broker MQTT virtuais guardavam requisições, publicações, retidas e filtros sem teto (firmware ou LAN na porta publicada). | **Corrigido** |
 | EMU-SA-11 | — | Compilação no `/tmp` comum (cópia do sketch e build do arduino-cli). Precisa de duas contas no mesmo Linux para confirmar. | **Precisa validar** — correção aplicada |
-| EMU-SA-12 | — | MCP Remoto manda a chave e os comandos a quem ocupar a porta depois de um fim anormal do app. Precisa de duas contas. | **Precisa validar** — pendente |
+| EMU-SA-12 | — | MCP Remoto manda a chave e os comandos a quem ocupar a porta depois de um fim anormal do app. A mecânica foi reproduzida com um ouvinte falso (a chave vazou); o bind por outra conta não foi testado. | **Precisa validar** — corrigido |
 
 ## O que foi corrigido
 
@@ -50,6 +50,10 @@
 - **EMU-SA-10:** `REGISTRO_MAX` = 256 requisições/publicações guardadas (as mais recentes),
   `RETIDAS_MAX` = 1024 tópicos retidos, `FILTROS_MAX` = 64 filtros por cliente.
 - **EMU-SA-11:** cópia do sketch e `TMPDIR`/`TMP`/`TEMP` do arduino-cli na pasta de dados do usuário.
+- **EMU-SA-12** (commit seguinte): `GET /api/prova` devolve HMAC-SHA256 da chave sobre um desafio
+  aleatório; o MCP Remoto e o `abrir` com porta ocupada só mandam a chave se a prova bater. Teste
+  `mcp/testes/remoto.rs::remoto_nao_manda_a_chave_a_quem_ocupou_a_porta` (falhou sem a conferência:
+  a chave chegou ao ouvinte falso).
 
 **Endurecimento (não é achado):** pino terminado em caractere multibyte não derruba mais os importadores
 Wokwi/Fritzing; id do dispositivo escapado na página do servidor HTTP virtual; CSV da lista de materiais
@@ -57,7 +61,6 @@ neutraliza células que começam com `= + - @`.
 
 ## O que ficou pendente ou aceito
 
-- **EMU-SA-12:** corrigir com desafio (nonce + HMAC da chave) antes de o MCP mandar o comando.
 - **EMU-SA-11:** passar a pasta de dados por `garantir_pasta_privada` (0700, dono) e reproduzir com dois
   usuários.
 - **Adiados pelo crítico final:** texto do firmware/arquivo que chega ao agente MCP (injeção de prompt

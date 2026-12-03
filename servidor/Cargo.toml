@@ -19,6 +19,8 @@ axum.workspace = true
 futures-util.workspace = true
 # Segredo da sessão da API local (EMU-SA-02): gerador aleatório do sistema operacional.
 getrandom = "0.3"
+# Prova de que o app conhece a chave antes de o MCP Remoto mandar o comando (EMU-SA-12).
+sha2 = "0.10"
 
 [target.'cfg(unix)'.dependencies]
 # Dono da pasta privada e do arquivo da chave (geteuid).

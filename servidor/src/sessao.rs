@@ -33,6 +33,35 @@ pub fn iguais(a: &str, b: &str) -> bool {
     a.iter().zip(b).fold(0u8, |acc, (x, y)| acc | (x ^ y)) == 0
 }
 
+/// Prova de posse da chave (EMU-SA-12): HMAC-SHA256 da chave sobre o desafio, em hexadecimal.
+///
+/// O MCP Remoto manda um desafio aleatório a `GET /api/prova` e só envia a chave e o comando se
+/// a resposta bater. Quem ocupou a porta depois de o app morrer não conhece a chave e não passa;
+/// o app verdadeiro não revela a chave (só um HMAC de um desafio).
+pub fn prova(chave: &str, desafio: &str) -> String {
+    use sha2::{Digest, Sha256};
+    const BLOCO: usize = 64;
+    let mut k = [0u8; BLOCO];
+    if chave.len() > BLOCO {
+        k[..32].copy_from_slice(&Sha256::digest(chave.as_bytes()));
+    } else {
+        k[..chave.len()].copy_from_slice(chave.as_bytes());
+    }
+    let mut dentro = Sha256::new();
+    dentro.update(k.map(|b| b ^ 0x36));
+    dentro.update(b"emulador-mcu/prova/v1:");
+    dentro.update(desafio.as_bytes());
+    let mut fora = Sha256::new();
+    fora.update(k.map(|b| b ^ 0x5c));
+    fora.update(dentro.finalize());
+    fora.finalize().iter().map(|x| format!("{x:02x}")).collect()
+}
+
+/// Desafio bem formado: 64 caracteres hexadecimais (o mesmo formato da chave).
+pub fn desafio_valido(d: &str) -> bool {
+    chave_bem_formada(d)
+}
+
 fn chave_bem_formada(c: &str) -> bool {
     c.len() == BYTES_CHAVE * 2 && c.bytes().all(|b| b.is_ascii_hexdigit())
 }

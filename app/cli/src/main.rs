@@ -464,8 +464,12 @@ async fn main() -> Result<()> {
                     eprintln!("já existe um emulador aberto em {url}");
                     if !sem_navegador {
                         // A chave da sessão aberta está no arquivo só do usuário (EMU-SA-02).
+                        // Só abre o navegador com a chave se quem ouve provar ser o app (EMU-SA-12).
                         match servidor::sessao::ler_chave(None, porta) {
-                            Ok(chave) => abrir_interface(porta, &chave),
+                            Ok(chave) => match mcp::conferir_servidor(porta, &chave).await {
+                                Ok(()) => abrir_interface(porta, &chave),
+                                Err(e) => eprintln!("{e}"),
+                            },
                             Err(e) => eprintln!("{e}"),
                         }
                     }

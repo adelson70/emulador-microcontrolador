@@ -454,17 +454,22 @@ de strapping e ADC2 (só do ESP32).
     abre uma página local `abrir-<porta>.html` (0600) que redireciona.
   - `/api/*` e `/ws` exigem o cookie **ou** `Authorization: Bearer <segredo>`, comparados em tempo
     constante; sem isso, **401**. Host/Origin continuam valendo (403).
-  - O **MCP Remoto** lê o arquivo a cada chamada e manda `Authorization: Bearer`. Sem acesso ao
+  - O **MCP Remoto** lê o arquivo a cada chamada e, antes de mandar a chave, confere quem ouve na
+    porta (EMU-SA-12, 03/12/2026): `GET /api/prova?desafio=<64 hex aleatórios>` (sem chave, só
+    Host/Origin locais) tem de devolver `{"prova": HMAC-SHA256(chave, "emulador-mcu/prova/v1:" +
+    desafio)}`. Se não bater, a ferramenta dá erro e nem a chave nem o comando saem. O
+    `emulador-mcu abrir` com a porta ocupada faz a mesma conferência antes de abrir o navegador com
+    a chave. Depois disso, manda `Authorization: Bearer`. Sem acesso ao
     arquivo (outro usuário, app fechado), a ferramenta devolve erro dizendo para abrir com
-    `emulador-mcu abrir --porta <porta>` com o mesmo usuário; chave velha dá 401 explicado. No MCP
+    `emulador-mcu abrir --porta <porta>` com o mesmo usuário; chave velha falha na prova (a chave não sai). No MCP
     local (app no mesmo processo) não há HTTP nem chave.
   - Roteiros de teste com Obscura leem o mesmo arquivo: página em `/?chave=`, comandos com Bearer.
   - Testes: `api_exige_o_segredo_da_sessao` e `servir_grava_a_chave_e_apaga_ao_sair`
-    (servidor), `remoto_le_a_chave_do_arquivo` (mcp), `sessao::testes::*`.
+    (servidor), `remoto_le_a_chave_do_arquivo` (mcp), `sessao::testes::*`; prova do servidor em
+    `mcp/testes/remoto.rs` (`remoto_nao_manda_a_chave_a_quem_ocupou_a_porta`).
   - Resíduos aceitos: cookie não separa portas, então um servidor de outro usuário em
-    `127.0.0.1:<outra porta>` que o dono abra no mesmo navegador recebe o cookie; e o MCP Remoto
-    ainda confia em quem ocupa a porta (manda a chave da sessão; se a porta for de outro, a chave
-    do arquivo já é de sessão morta, porque o dono do arquivo não está mais servindo nela).
+    `127.0.0.1:<outra porta>` que o dono abra no mesmo navegador recebe o cookie.
+    ~~O MCP Remoto confia em quem ocupa a porta~~ (corrigido com a prova acima).
 - `laboratorio_salvar`/`abrir` trabalham com `.json` e `.zip`; outra extensão vira `.json`.
 - O firmware emulado não alcança a API pelo NAT da rede virtual: o NAT recusa `127.x` e a porta do
   próprio app (EMU-SA-01, corrigido em 03/12/2026; ver [seguranca](seguranca/auditoria-03-12-2026.md)).
