@@ -1,0 +1,1 @@
+Error during build: Invalid FQBN: board arduino:avr:unoo not found

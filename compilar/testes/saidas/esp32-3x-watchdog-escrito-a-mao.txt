@@ -1,0 +1,8 @@
+# Escrito à mão no formato do g++ do núcleo ESP32 3.x (ver esp32-3x-timer-escrito-a-mao.txt).
+C:\Users\fulano\Documents\cao\cao.ino: In function 'void setup()':
+C:\Users\fulano\Documents\cao\cao.ino:7:27: error: cannot convert 'int' to 'const esp_task_wdt_config_t*'
+   esp_task_wdt_init(30, true);
+                           ^
+In file included from C:\Users\fulano\Documents\cao\cao.ino:1:
+C:\Users\fulano\AppData\Local\emulador-mcu\arduino\esp32-esp32-3.3.13\dados\packages\esp32\tools\esp32-arduino-libs\idf-release_v5.5\esp32/include/esp_system/include/esp_task_wdt.h:73:44: note:   initializing argument 1 of 'esp_err_t esp_task_wdt_init(const esp_task_wdt_config_t*)'
+Error during build: exit status 1

@@ -1,0 +1,9 @@
+# Escrito à mão no formato do g++ no Linux (os testes rodaram só no Windows).
+/home/fulano/sketch/caixa/caixa.ino:2:10: fatal error: Meu.h: No such file or directory
+ #include "Meu.h"
+          ^~~~~~~
+compilation terminated.
+
+Used platform Version Path
+arduino:avr   1.8.8   /home/fulano/.local/share/emulador-mcu/dados/packages/arduino/hardware/avr/1.8.8
+Error during build: exit status 1

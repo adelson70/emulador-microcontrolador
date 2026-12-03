@@ -6,6 +6,10 @@
 //! - `emulador-mcu rodar <firmware> [--placa devkit-v1] [--flash arquivo.bin] [--trace-gpio]` —
 //!   executa um firmware de ESP32 (imagem da flash, app `.bin` ou ELF) sem tela e mostra a UART0
 //!   no terminal (fase 1).
+//! - `emulador-mcu compilar <pasta> [--fqbn ...]` — compila um sketch Arduino com o arduino-cli
+//!   baixado sob demanda (fase 2).
+
+mod cmd_compilar;
 
 use anyhow::{Context, Result};
 use clap::{Parser, Subcommand};
@@ -89,6 +93,8 @@ enum Cmd {
         #[arg(long)]
         sem_baixar: bool,
     },
+    /// Compila um sketch Arduino (baixa o arduino-cli e o núcleo na primeira vez).
+    Compilar(cmd_compilar::Argumentos),
 }
 
 fn abrir_navegador(url: &str) {
@@ -344,6 +350,10 @@ async fn main() -> Result<()> {
                 sem_baixar,
             };
             tokio::task::spawn_blocking(move || rodar(opcoes)).await??;
+        }
+        Cmd::Compilar(argumentos) => {
+            // Download e compilação são trabalho bloqueante.
+            tokio::task::spawn_blocking(move || cmd_compilar::executar(argumentos)).await??;
         }
         Cmd::Abrir {
             arquivo,

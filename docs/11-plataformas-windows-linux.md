@@ -50,6 +50,31 @@ Todos os arquivos com `SHA256SUMS` e assinatura (ver L9 em [06](06-lacunas-e-pen
 | **Desempenho** | x86_64 interpretado até existir JIT x86_64 (O1 de [10](10-dores-e-oportunidades.md)) | idem em x86_64; arm64 já tem JIT do esp32sim |
 | **Atualização automática** | updater do Tauri (assinado) ou winget | AppImage: updater do Tauri; `.deb`/`.rpm`: repositório apt/dnf depois |
 
+## Downloads sob demanda do compilador (fase 2, crate `compilar`)
+
+Nada disto vai dentro do executável. Tudo cai na pasta de dados, na primeira vez que o usuário
+compila (`emulador-mcu compilar <pasta>`). Download com `curl` e extração com `tar` do sistema
+(no Windows, os de `System32`); SHA-256 conferido antes de gravar; arquivo errado é apagado.
+
+| Item | Versão | Tamanho | Onde fica |
+|---|---|---|---|
+| `arduino-cli` | 1.6.0 (hashes do `1.6.0-checksums.txt` da release) | ≈ 15 MB | `ferramentas/arduino-cli-1.6.0/` |
+| `mklittlefs` (LittleFS a partir de `data/`) | 4.1.0 (hashes calculados por nós; a release não publica) | ≈ 1 MB | `ferramentas/mklittlefs-4.1.0/` |
+| núcleo `arduino:avr` | 1.8.8 | ≈ 60 MB | `arduino/arduino-avr-1.8.8/` |
+| núcleo `esp32:esp32` | 3.3.13 (2.0.17 por projeto, `--nucleo-versao`) | **> 300 MB** | `arduino/esp32-esp32-3.3.13/` |
+| núcleo `rp2040:rp2040` | 6.4.0 | grande | `arduino/rp2040-rp2040-6.4.0/` |
+
+- Cada núcleo + versão tem pasta isolada (dados, downloads, bibliotecas, cache): o ESP32 2.x e o
+  3.x convivem e não tocam no Arduino IDE do usuário.
+- Pasta de dados: `$EMULADOR_DADOS_DIR`, senão `dados/` ao lado do executável (portátil), senão
+  `%LOCALAPPDATA%\emulador-mcu` (Windows) ou `$XDG_DATA_HOME`/`~/.local/share/emulador-mcu` (Linux).
+- `EMULADOR_ARDUINO_CLI=<caminho>` usa um `arduino-cli` já instalado e dispensa o download.
+- `--sem-baixar` recusa qualquer download (ambientes offline).
+- Antivírus: o Defender deixa a compilação lenta; o app só **sugere** a exclusão da pasta de dados,
+  nunca a cria.
+- Testes que baixam de verdade ficam desligados: `EMULADOR_TESTE_COMPILAR=1` (arduino-cli + AVR) e
+  `EMULADOR_TESTE_ESP32=1` (núcleo ESP32, > 300 MB, nunca rodado na fase 2).
+
 ## CI (GitHub Actions)
 
 Workflow `.github/workflows/ci.yml` (em todo pull request e em todo push na `main`; o
