@@ -22,6 +22,8 @@ commit**:
 | código de terceiros entrou | `docs/07` + cabeçalho do arquivo + `THIRD_PARTY_LICENSES` |
 | fase concluída | `docs/08` (data + commit) |
 | pastas, crates, traits | `docs/09` |
+| dor nova de usuário ou entrega que resolve uma | `docs/10` (com link de evidência) e o código [Xn] no `docs/08` |
+| algo específico de Windows ou Linux | `docs/11` |
 | microcontrolador/placa/peça nova | `mcus/<familia>/README.md` ou doc da peça |
 
 Docs em português do Brasil, frases curtas, sem marketing.
@@ -38,6 +40,8 @@ simulador do Wokwi). Código MIT/Apache de fora entra só com atribuição (ver 
   padrão em inglês (`Bus`, `Soc`, `netlist`).
 - Correção no núcleo do ESP32 vai primeiro como PR para o esp32sim (D2).
 - Teste de ouro para todo periférico ou peça nova (`testes/`).
+- Toda funcionalidade funciona em **Windows e Linux**; diferença de plataforma fica atrás de
+  módulo próprio e documentada no `docs/11`.
 - Builds pesados (release com LTO, Tauri) só com ok de quem está usando a máquina.
 
 ## Ferramentas

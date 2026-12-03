@@ -18,6 +18,11 @@ decisão do dono do projeto). Ao fechar, mover para "Resolvidas" com data e resu
 | L9 | **Assinatura do executável no Windows** (SmartScreen avisa em exe não assinado). | Antes da v1.0: certificado de código ou distribuir também por winget/scoop. | decisão |
 | L10 | **Tamanho da toolchain Arduino** (~500 MB) assusta iniciante. | Avaliar compilação opcional num servidor próprio (sem quebrar o "offline"). | decisão |
 | L11 | **ESP-NOW e vários ESP32 no mesmo ar.** A base tem `StationLink` compartilhado; falta confirmar dois chips no mesmo processo. | Fase 3. | medição |
+| L12 | **Protoboard no WebKitGTK** (Linux) × WebView2 (Windows): desempenho de SVG com muitas peças e fios pode diferir. | Fase 2: bancada com 50 peças e 100 fios a 60 fps nos dois. Se o Linux não aguentar, desenhar a bancada em canvas/WebGL. | medição |
+| L13 | **Porta COM virtual no Windows** (para Arduino IDE gravar no emulador) exige driver de kernel assinado. com0com tem problemas de assinatura no Windows 11. | Começar com TCP/RFC2217 (esptool e PlatformIO aceitam); pesquisar driver assinado de licença livre antes de prometer COM. | medição → decisão |
+| L14 | **Ponte para a LAN no Windows**: Wintun (licença e distribuição) e necessidade de admin. | Fase 3. | medição |
+| L15 | **Antivírus no Windows** deixa a compilação Arduino muito lenta e pode marcar o emulador (JIT gera código em tempo de execução). | Medir com Defender ligado; documentar exclusão opcional; assinar o executável (L9). | medição |
+| L16 | **ESP8266**: quanto do núcleo Xtensa LX7 do esp32sim serve ao LX106 e se o SDK (NONOS/RTOS/Arduino) usa periféricos muito diferentes. | Pesquisa antes da v2.x. | medição |
 
 ## Limites que não serão fechados (inerentes a emulador)
 

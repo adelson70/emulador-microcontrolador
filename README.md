@@ -27,7 +27,16 @@ Brazilian Portuguese for now.*
   dentro do ESP32 emulado.
 - **Código dentro do app.** Editor, botão *Compilar e rodar* (Arduino via `arduino-cli`) ou
   carregue um `.bin`/`.elf` pronto.
-- **Sem nuvem, sem assinatura.** Tudo roda na sua máquina.
+- **Sem nuvem, sem assinatura.** Tudo roda na sua máquina, inclusive a compilação.
+- **Windows e Linux de primeira classe.** Instalador `.exe`/`.msi`/portátil no Windows;
+  AppImage/`.deb`/`.rpm` no Linux. Sem Docker, sem Python, sem MSYS2.
+
+## Por que mais um emulador?
+
+Porque as dores de quem usa os atuais continuam sem resposta: offline só no plano pago, um
+microcontrolador por vez, nenhum emulador ESP32 aberto com binário para Windows, analógico fraco,
+flash que some ao reiniciar. O levantamento completo, com links para as issues mais votadas, está
+em [docs/10](docs/10-dores-e-oportunidades.md).
 
 ## Documentação
 
@@ -43,6 +52,8 @@ Brazilian Portuguese for now.*
 | [07 — Referências e licenças](docs/07-referencias-e-licencas.md) | projetos estudados, o que dá para reaproveitar e o que não |
 | [08 — Roteiro](docs/08-roteiro.md) | fases, entregas e critérios de pronto |
 | [09 — Arquitetura](docs/09-arquitetura.md) | pastas, crates, traits e o caminho de um sinal do código ao LED |
+| [10 — Dores e oportunidades](docs/10-dores-e-oportunidades.md) | o que incomoda quem usa Wokwi/Velxio/SimulIDE/etc. e as melhorias que ninguém faz |
+| [11 — Windows e Linux](docs/11-plataformas-windows-linux.md) | plataformas suportadas, pacotes, diferenças entre os sistemas e CI |
 
 Para contribuir, leia [CONTRIBUTING.md](CONTRIBUTING.md). Agentes de IA (Codex, Claude Code)
 seguem o [AGENTS.md](AGENTS.md).

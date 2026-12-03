@@ -1,0 +1,66 @@
+# 11 — Versões para Windows e Linux
+
+Pedido de 03/12/2026: versões para **Windows e Linux** ([00](00-fonte-da-verdade.md), R12). As duas
+são de primeira classe: mesma funcionalidade, mesmo CI, release no mesmo dia. macOS fica como
+"funciona porque Tauri e Rust suportam", sem garantia até ter quem teste.
+
+## Matriz de suporte
+
+| Plataforma | Arquitetura | Nível | Mínimo |
+|---|---|---|---|
+| Windows 10 (22H2) e 11 | x86_64 | **1ª classe** | WebView2 (já vem no 11; o instalador baixa no 10) |
+| Windows 11 | ARM64 | 2ª (compila no CI, sem teste manual) | idem |
+| Linux (Ubuntu 22.04+, Debian 12+, Fedora 39+, Mint 21+) | x86_64 | **1ª classe** | glibc 2.35, WebKitGTK 4.1 |
+| Linux | arm64 (Raspberry Pi 5, servidores ARM) | 2ª | idem |
+| WSL2 (Windows 11 com WSLg) | x86_64 | funciona como Linux | — |
+| macOS 13+ | arm64 / x86_64 | 3ª (sem garantia) | — |
+| CLI sem tela (`emulador-mcu`) | todas acima | 1ª classe em Windows/Linux x86_64 | Linux: binário estático (musl), roda em qualquer distro |
+
+> Distros mais antigas que Ubuntu 22.04 (ex.: 20.04) não rodam a versão com tela (WebKitGTK
+> 4.1). A **CLI estática** roda nelas.
+
+## Pacotes por plataforma
+
+| Plataforma | Formatos | Observações |
+|---|---|---|
+| Windows | **instalador `.exe` (NSIS)**, `.msi` (para TI/GPO), **`.zip` portátil** | Portátil = um `.exe` + pasta de dados ao lado (bom para laboratório de escola e pen drive). Distribuir também por `winget` e `scoop`. |
+| Linux | **AppImage** (roda em qualquer distro suportada), **`.deb`**, **`.rpm`** | Flatpak (Flathub) depois da v1.0. AUR mantido pela comunidade. |
+| Todas | `tar.gz`/`zip` da CLI | Para CI, servidor e Docker. |
+
+Todos os arquivos com `SHA256SUMS` e assinatura (ver L9 em [06](06-lacunas-e-pendencias.md)).
+
+## Diferenças que o código precisa tratar
+
+| Assunto | Windows | Linux |
+|---|---|---|
+| **Janela/WebView** | WebView2 (Chromium) | WebKitGTK — testar SVG e desempenho da protoboard nas duas, porque os motores são diferentes |
+| **Pasta de dados** (toolchains, ROMs, cache) | `%LOCALAPPDATA%\emulador-mcu\` | `~/.local/share/emulador-mcu/` (XDG) |
+| **Configurações** | `%APPDATA%\emulador-mcu\` | `~/.config/emulador-mcu/` |
+| **Modo portátil** | pasta `dados/` ao lado do `.exe` tem prioridade | idem ao lado do AppImage |
+| **Serial do MCU para ferramentas externas** | TCP e RFC2217 (`rfc2217://localhost:4000`, aceito pelo esptool e PlatformIO). COM virtual exige driver assinado → opcional, depois | **pty** (`/dev/pts/N` + link `~/.local/share/emulador-mcu/ttyESP0`): Arduino IDE, `screen`, `minicom`, `esptool` abrem direto |
+| **Rede padrão (NAT modo usuário)** | sockets do sistema, sem admin | idem |
+| **Redirecionamento de porta** | escutar só em `127.0.0.1` evita o alerta do Firewall do Windows; expor na LAN pede confirmação e dispara o alerta | sem alerta |
+| **Ponte para a LAN** (opcional) | adaptador virtual (Wintun, licença permissiva) — exige admin na instalação | TAP/bridge com `CAP_NET_ADMIN` (setcap no binário auxiliar) ou `pkexec` |
+| **Toolchain Arduino** | `arduino-cli` Windows; **lentidão por antivírus**: oferecer adicionar a pasta da toolchain às exclusões do Defender (com explicação, nunca automático); caminhos longos: manter pasta de dados curta | `arduino-cli` Linux; nada especial |
+| **Maiúsculas em `#include`** | sistema de arquivos não diferencia (`<arduino.h>` funciona) | diferencia (falha) → dica automática (E2 de [10](10-dores-e-oportunidades.md)) — e avisar no Windows também, para o projeto ser portátil |
+| **Fim de linha / caminhos no `projeto.json`** | salvar sempre com `/` e LF | idem |
+| **Desempenho** | x86_64 interpretado até existir JIT x86_64 (O1 de [10](10-dores-e-oportunidades.md)) | idem em x86_64; arm64 já tem JIT do esp32sim |
+| **Atualização automática** | updater do Tauri (assinado) ou winget | AppImage: updater do Tauri; `.deb`/`.rpm`: repositório apt/dnf depois |
+
+## CI (GitHub Actions)
+
+| Job | Runner | O que faz |
+|---|---|---|
+| `teste-windows` | `windows-latest` (x86_64) | `cargo test`, testes de ouro do ESP32, build do app |
+| `teste-linux` | `ubuntu-22.04` (x86_64) | idem + `clippy` + `fmt` (baseline glibc 2.35) |
+| `teste-linux-arm` | `ubuntu-24.04-arm` | `cargo test` + testes de ouro (valida o JIT AArch64) |
+| `release` | os três acima + `windows-11-arm` | pacotes da tabela acima, `SHA256SUMS`, rascunho de release |
+| `interface` | `ubuntu-22.04` | teste da interface pelo **Obscura** via CDP (nunca Chrome headless) |
+
+## Como desenvolvemos no dia a dia
+
+- Windows: `cargo.exe` do Windows (o WSL desta máquina é Ubuntu 20.04, velho demais para
+  WebKitGTK 4.1). Build com tela: `cargo tauri build`.
+- Linux: qualquer distro da matriz; para a CLI basta `cargo build`.
+- Builds release com LTO são pesados (minutos de CPU cheia): rodar com ok de quem usa a máquina,
+  ou deixar para o CI.

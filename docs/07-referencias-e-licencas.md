@@ -11,9 +11,12 @@ R10). A coluna **Uso** diz o que podemos fazer com cada um sob a nossa licença 
 | [wokwi-elements](https://github.com/wokwi/wokwi-elements) | MIT | TypeScript (Lit) | Web components SVG de placas e peças | **Dependência da interface** (D3). |
 | [avr8js](https://github.com/wokwi/avr8js) | MIT | TypeScript | CPU AVR + periféricos do ATmega328P | **Port para Rust** em `mcus/avr` (v2.x), com atribuição. |
 | [rp2040js](https://github.com/wokwi/rp2040js) | MIT | TypeScript | RP2040 (Pico) | **Port para Rust** em `mcus/rp2040` (v2.x), com atribuição. |
-| [Velxio](https://github.com/davidmonterocrespo24/velxio) | AGPLv3 + comercial | TypeScript | Simulador web self-hosted, 19 placas, protoboard, Wi-Fi com NAT, agente de IA | **Só ideias.** Código AGPL não entra. |
+| [Velxio](https://github.com/davidmonterocrespo24/velxio) | AGPLv3 + comercial | TypeScript + Python | Simulador web self-hosted, 40 placas em 5 famílias, 150+ peças, protoboard, Wi-Fi com NAT; ESP32 roda no servidor via QEMU (Docker); STM32 e Raspberry Pi só no plano pago | **Só ideias.** Código AGPL não entra. |
 | [QEMU da Espressif](https://github.com/espressif/qemu) | GPLv2 | C | ESP32/S3/C3 sem Wi-Fi (Ethernet emulada) | **Só como oráculo** para comparar comportamento de instruções. Código não entra. |
 | [Cirkit Designer](https://www.cirkitdesigner.com/blog/2026-05-05-esp32-s3-simulator) | Fechado | Rust → wasm | ESP32/S3 no navegador com circuito | **Só ideias.** |
+| [SimulIDE](https://simulide.com) | GPLv3 | C++/Qt | Simulador offline Windows/Linux/macOS; AVR/PIC/Arduino; ESP32 só experimental (GPIO/I2C) | **Só ideias** (bancada offline, componentes analógicos simples). |
+| [Tinkercad Circuits](https://www.tinkercad.com/circuits) | Fechado (Autodesk) | — | Arduino Uno no navegador, didático; sem ESP32 | **Só ideias de UX didática.** |
+| [Proteus VSM](https://www.labcenter.com) | Comercial | — | Simulação SPICE + MCU, só Windows; ESP32 depende de modelo de terceiros | **Só referência** de recursos analógicos. |
 | [esprite](https://github.com/rvben/esprite) | MIT | C++ | CLI de simulação ESP32 voltada a agentes de IA | Ideias para a CLI (`--esperar`, saída estruturada). |
 | [esp-rom-elfs](https://github.com/espressif/esp-rom-elfs) | Apache-2.0 | — | ROMs de máscara dos chips | **Baixadas no primeiro uso** (D10). |
 

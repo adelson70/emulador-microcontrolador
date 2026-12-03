@@ -1,68 +1,94 @@
 # 08 — Roteiro
 
 Fases em ordem. Cada uma tem entregas e um **critério de pronto** verificável. Ao concluir uma
-fase, marcar com data e commit.
+fase, marcar com data e commit. Códigos entre colchetes ([A1], [O3]…) são as dores e
+oportunidades de [10](10-dores-e-oportunidades.md) que a entrega resolve.
 
 ## Fase 0 — Documentação e arquitetura ✅ *03/12/2026*
 
-Docs 00–09, licença, AGENTS.md, repositório público em `adelson70/emulador-microcontrolador`.
+Docs 00–11, licença, AGENTS.md, repositório público em `adelson70/emulador-microcontrolador`.
 
 ## Fase 1 — ESP32 sem tela (prova de vida)
 
 - Workspace Cargo com `nucleo`, `mcus/esp32` (adaptador do esp32sim) e `app/cli`.
 - `emulador-mcu run --mcu esp32 --placa devkit-v1 --firmware x.bin` com serial no terminal.
 - Download das ROMs com SHA-256 (D10).
-- Medir L1, L2, L3 ([06](06-lacunas-e-pendencias.md)) e registrar.
+- Flash persistente em arquivo; tamanho de flash/PSRAM por placa [D1] [C4].
+- Relógio emulado único (D13) [C6].
+- CI em **Windows e Linux** x86_64 + Linux arm64 desde o primeiro commit de código (D12) [A4].
+- Medir L1, L2, L3, L15 ([06](06-lacunas-e-pendencias.md)) e registrar.
 - Testes de ouro: hello_world, Blink (trace de GPIO2), WiFiClient (HTTP 200).
 
-**Pronto quando:** os três testes de ouro passam no CI em Windows e Linux, e a tabela de
-periféricos do DevKit V1 está em `docs/mcus/esp32.md`.
+**Pronto quando:** os três testes de ouro passam no CI em Windows e Linux, a tabela de
+periféricos do DevKit V1 está em `docs/mcus/esp32.md` e o desempenho medido em x86_64 está
+registrado.
 
-## Fase 2 — Bancada (interface)
+## Fase 2 — Bancada (interface) e instaladores
 
 - App Tauri 2: tela inicial, bancada, protoboard, placa DevKit V1, fios.
-- Netlist + solver digital/resistivo (D6) + avisos.
-- Peças: LED, resistor, botão, potenciômetro, buzzer, LED RGB.
-- Editor Monaco, monitor serial, plotter.
-- Compilar Arduino com `arduino-cli` baixado sob demanda (D9).
-- Salvar/abrir `projeto.json`.
+- Netlist + solver digital/resistivo + transistor como chave (D6) [C1].
+- **Assistente de montagem** (avisos elétricos) [O3]; bounce no botão [C5].
+- Peças: LED, resistor, botão, potenciômetro, buzzer, LED RGB, transistor NPN/MOSFET.
+- Editor Monaco, uma aba por UART, plotter, aba Lógica [F2] [F3].
+- Compilar Arduino com `arduino-cli` baixado sob demanda, **versão do core por projeto**, dicas
+  de migração 2.x→3.x e de include com caixa errada [A2] [E1] [E2] [E3].
+- Abrir projetos ESP-IDF/PlatformIO/Rust [E4].
+- Pasta `data/` → imagem LittleFS/SPIFFS [D2].
+- Salvar/abrir `projeto.json` e `.zip`; exportar PNG/SVG + **lista de materiais** [G2] [G3] [O7].
+- Interface em pt-BR [A6].
+- **Instaladores:** Windows `.exe`/`.msi`/`.zip` portátil; Linux AppImage/`.deb`/`.rpm` [A3]
+  ([11](11-plataformas-windows-linux.md)).
 
 **Pronto quando:** o roteiro "5 minutos" da [visão](01-visao-e-objetivos.md) funciona num PC
-Windows limpo.
+Windows limpo **e** num Ubuntu 22.04 limpo, instalando pelo pacote, sem Docker/Python/MSYS2.
 
-## Fase 3 — Rede
+## Fase 3 — Rede e vários dispositivos
 
-- Painel de rede, redirecionamento de porta, pcap.
+- Painel de rede: APs configuráveis, SoftAP, redirecionamento de porta, pcap [B4].
+- **Injeção de falhas**: derrubar Wi-Fi, perda/latência, sensor desconectado [O4].
 - Exemplos: WebServer (abre no navegador), MQTT, HTTPS, NTP.
-- Dois ESP32 no mesmo projeto (MQTT entre eles; ESP-NOW).
+- **Vários MCUs no mesmo projeto**, mesmo ar e fios entre eles; ESP-NOW [B1] [B6].
+- Serial externa: pty no Linux, TCP/RFC2217 no Windows; gravar com `esptool` no emulador [O2].
+- Ponte opcional para a LAN [O6].
+- Servidor **MCP** para agentes de IA [O9].
 
-**Pronto quando:** os exemplos rodam e o servidor web do ESP32 abre em `localhost`.
+**Pronto quando:** os exemplos rodam, o servidor web do ESP32 abre em `localhost` e dois ESP32
+trocam mensagens por ESP-NOW — em Windows e Linux.
 
-## Fase 4 — Peças e BLE
+## Fase 4 — Peças, BLE e comunidade
 
-- DHT22, HC-SR04, SSD1306, LCD 16x2 I2C, NeoPixel, servo, relé, LDR, NTC, MPU6050, cartão SD.
-- Peças externas em `.wasm` (D7).
-- BLE (L5).
-- Importar `diagram.json` do Wokwi.
+- DHT22, HC-SR04, SSD1306, LCD 16x2 I2C, NeoPixel, servo, relé, LDR, NTC, MPU6050, cartão SD,
+  L298N, motor DC, motor de passo, touch [C2] [C3] [D3].
+- Peças declarativas (JSON/SVG), nativas e `.wasm`; editor visual de pinos (D7) [G1].
+- BLE (L5) [B2]; rádio virtual genérico (LoRa, nRF24) [B5].
+- Importar `diagram.json` do Wokwi; exportar netlist KiCad [O12].
 
-## Fase 5 — Família ESP32
+## Fase 5 — Família ESP32 e desempenho
 
-ESP32-S3, C3, C6 com suas DevKits (a base já emula; é adaptador + desenho da placa).
+- ESP32-S3, C3, C6 com suas DevKits (a base já emula; é adaptador + desenho da placa).
+- **JIT x86_64** contribuído ao esp32sim, se a medição da fase 1 mostrar que precisa [O1].
+- Gravar e reproduzir sessão [O5]; modo aula com correção automática [O8].
 
-**Marco v1.0:** fases 1–5 completas, auditoria de segurança feita, instalador assinado (L9).
+**Marco v1.0:** fases 1–5 completas, auditoria de segurança feita, instaladores assinados (L9),
+Windows e Linux com os mesmos testes passando.
 
-## Fase 6 — AVR (Arduino Uno/Nano/Mega)
+## Fase 6 — ESP8266
+
+`mcus/esp8266` (NodeMCU, Wemos D1 mini, ESP-01 com firmware AT) [B3] — depois da pesquisa L16.
+
+## Fase 7 — AVR (Arduino Uno/Nano/Mega)
 
 Port do avr8js para Rust em `mcus/avr`; compilar com `arduino-cli` + `arduino:avr`.
 
-## Fase 7 — RP2040 (Pico / Pico W)
+## Fase 8 — RP2040 (Pico / Pico W)
 
 Port do rp2040js em `mcus/rp2040`.
 
-## Fase 8 — Navegador
+## Fase 9 — Navegador
 
-Núcleo em WebAssembly + mesma interface servida como site estático.
+Núcleo em WebAssembly + mesma interface servida como site estático (celular/tablet) [G4].
 
 ## Depois
 
-STM32 (L7), depuração por GDB, gravação de vídeo da bancada, modo aula.
+STM32 (L7), depuração por GDB [F1], autocompletar com clangd [E5], hardware-in-the-loop [O10],
+estimativa de consumo [O11], gravação de vídeo da bancada.

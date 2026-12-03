@@ -28,6 +28,14 @@ Pedido seguinte:
 
 > "repo sera do adelson70 deixar sempre bem documentado"
 
+### 03/12/2026 — dores, melhorias e plataformas
+
+> "quero que voce mapeie mais ainda documente sobre dores de quem usa e melhorias que podem ser
+> feitas e nao sao feitas versao para win e linux"
+
+Resultado: [10 — Dores e oportunidades](10-dores-e-oportunidades.md) e
+[11 — Versões para Windows e Linux](11-plataformas-windows-linux.md).
+
 ## Requisitos que saem daí
 
 | # | Requisito | Origem |
@@ -43,6 +51,8 @@ Pedido seguinte:
 | R9 | Fazer o que se faria numa placa real (no limite do que um emulador consegue; ver [06](06-lacunas-e-pendencias.md)) | "poder fazer tudo aquilo que poderia fazer num real" |
 | R10 | Reunir o que os emuladores existentes oferecem | "reunir tudo desses tudo que eles oferecem" |
 | R11 | **Sempre bem documentado** | "deixar sempre bem documentado" |
+| R12 | Versões para **Windows e Linux**, as duas de primeira classe | "versao para win e linux" |
+| R13 | Resolver as **dores de quem usa** os emuladores atuais e fazer as **melhorias que ninguém faz** | "dores de quem usa e melhorias que podem ser feitas e nao sao feitas" |
 
 ## Como R3 e R4 convivem
 
@@ -53,5 +63,5 @@ executável. Ver [03](03-decisoes-tecnicas.md#d1--um-executável-com-um-crate-po
 ## Como R10 é cumprido sem problema de licença
 
 "Reunir" significa **reaproveitar código cuja licença permite** (MIT/Apache) e **reimplementar
-ideias** do que tem licença incompatível ou código fechado. Não se copia código de Velxio (AGPL),
+ideias** do que tem licença incompatível ou código fechado. Não se copia código de Velxio (AGPL), SimulIDE (GPL),
 QEMU (GPL) nem do simulador do Wokwi (fechado). Tabela completa em [07](07-referencias-e-licencas.md).

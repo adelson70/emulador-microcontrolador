@@ -182,6 +182,39 @@ o ESP-IDF estiver instalado, usa a cópia dele.
 
 ---
 
+## D12 — Windows e Linux de primeira classe
+
+*03/12/2026*
+
+**Decisão.** Windows x86_64 e Linux x86_64 têm o mesmo nível: CI com testes de ouro nos dois,
+pacotes nos dois (Windows: `.exe` NSIS, `.msi`, `.zip` portátil; Linux: AppImage, `.deb`,
+`.rpm`), release no mesmo dia. arm64 em segundo nível; macOS sem garantia. Detalhes em
+[11](11-plataformas-windows-linux.md).
+
+**Por quê.** Pedido explícito (R12) e a dor A4 de [10](10-dores-e-oportunidades.md): nenhum
+emulador ESP32 aberto publica binário para Windows, que é o sistema da maioria dos alunos e
+laboratórios.
+
+**Consequências.** Serial externa por pty no Linux e TCP/RFC2217 no Windows (COM virtual só
+depois, por exigir driver); pasta de dados por plataforma e modo portátil; JIT x86_64 vira
+prioridade (O1).
+
+---
+
+## D13 — Tempo emulado único e determinismo
+
+*03/12/2026*
+
+**Decisão.** Um só relógio emulado governa CPU, periféricos, RTC, peças, rede virtual e NTP
+virtual. Com as mesmas entradas, a execução é idêntica (base para testes de ouro, gravação e
+reprodução — O5 de [10](10-dores-e-oportunidades.md)). Quando o emulador anda mais devagar que o
+real, a barra mostra o fator ("0,6× tempo real"); a rede real (NAT) é o único ponto não
+determinístico e pode ser gravada para reprodução.
+
+**Por quê.** Dor C6 (RTC no tempo do PC e simulação em outro ritmo) e confiança nos testes.
+
+---
+
 ## D11 — Ferramentas de trabalho
 
 *03/12/2026*
