@@ -87,6 +87,12 @@ Workflow `.github/workflows/ci.yml` (em todo pull request e em todo push na `mai
 | `teste (windows-x86_64)` | `windows-latest` (x86_64) | `fmt`, `clippy -D warnings`, `cargo test --workspace` com `EMULADOR_EXIGIR_ROM=1` |
 | `teste (linux-x86_64)` | `ubuntu-22.04` (x86_64) | idem (baseline glibc 2.35) |
 | `teste (linux-arm64)` | `ubuntu-24.04-arm` | idem; valida o JIT AArch64 do esp32sim |
+
+Os jobs `teste` no Linux instalam antes o WebKitGTK 4.1 e o que o Tauri pede
+(`libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev libssl-dev`): o
+workspace inclui o `app/desktop`, e `clippy`/`test --workspace` compilam ele. O job `desempenho`
+só compila `-p desempenho` e não precisa disso.
+
 | `desempenho (...)` | os mesmos três | `desempenho medir` em release; publica `resultado-desempenho.json` como artefato e falha se algum cenário piorar mais de 10% contra o perfil `ci-<so>-<arquitetura>` de [`desempenho/linha-de-base.json`](desempenho/linha-de-base.json) ([13](13-laboratorio-e-desempenho.md), seção 6) |
 | `release` | os três acima + `windows-11-arm` | pacotes da tabela acima, `SHA256SUMS`, rascunho de release (`release.yml`) |
 | `interface` | `ubuntu-22.04` | teste da interface pelo **Obscura** via CDP (nunca Chrome headless); a fazer |
@@ -124,10 +130,34 @@ fechado (Windows não): teste que cria "remetentes distintos" em sequência prec
 sockets abertos (`rede/testes/rede.rs`, `udp_publicado_limita_remetentes_distintos`; falhou no
 `release.yml` da v0.2.0 com 257 em vez de 256; corrigido em b2dbdf7 e conferido no Linux do WSL).
 
+## App com janela (`app/desktop`, Tauri 2)
+
+Executável `emulador-mcu-desktop [arquivo.json] [--porta N]`. Sobe o servidor do laboratório em
+`127.0.0.1` (porta 4810; se estiver ocupada e `--porta` não foi dado, qualquer porta livre) e abre
+a janela já com a chave da sessão. Nada passa por navegador externo nem pela linha de comando.
+
+| Assunto | Windows | Linux |
+|---|---|---|
+| WebView | WebView2. O instalador baixa o bootstrapper se faltar (Windows 10) | WebKitGTK 4.1 (`libwebkit2gtk-4.1-0`) |
+| Console | sem janela de console em release (`windows_subsystem`); em debug, aparece | — |
+| Pacotes (`release.yml`, job `desktop`) | `.msi` (WiX) e `-setup.exe` (NSIS, por usuário, sem admin; pt-BR e inglês) | AppImage, `.deb`, `.rpm` |
+| Build no CI | `cargo tauri build --bundles msi,nsis` | `apt-get install libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev libssl-dev patchelf file` e `cargo tauri build --bundles appimage,deb,rpm` |
+| Dados da WebView (cookies, armazenamento local) | `%LOCALAPPDATA%\io.github.adelson70.emulador-mcu\` | `~/.local/share/io.github.adelson70.emulador-mcu/` |
+| Arquivo da chave (MCP Remoto) | o mesmo da CLI (`sessao-<porta>.chave`); apagado ao fechar a janela | idem |
+
+- O workspace inclui `app/desktop`: no Linux, `cargo build/test --workspace` precisa dos pacotes
+  `-dev` acima. Sem eles, use `--exclude emulador-mcu-desktop`.
+- Ícones: `app/desktop/icons/` sai de `assets/logo.svg` com
+  `cargo run --manifest-path app/desktop/ferramentas/icones/Cargo.toml` (resvg; nada desenhado à
+  mão). Mudou o logo, rode de novo.
+- Assinatura de código (Authenticode no Windows, GPG no Linux) ainda não: precisa de certificado
+  (L9 de [06](06-lacunas-e-pendencias.md)). Sem ela, o SmartScreen avisa na primeira execução.
+
 ## Como desenvolvemos no dia a dia
 
 - Windows: `cargo.exe` do Windows (o WSL desta máquina é Ubuntu 20.04, velho demais para
-  WebKitGTK 4.1). Build com tela: `cargo tauri build`.
+  WebKitGTK 4.1). App com janela em debug: `cargo build -p emulador-mcu-desktop`. Instaladores:
+  `cargo install tauri-cli --version "^2"` e, em `app/desktop`, `cargo tauri build`.
 - Linux: qualquer distro da matriz; para a CLI basta `cargo build`.
 - Builds release com LTO são pesados (minutos de CPU cheia): rodar com ok de quem usa a máquina,
   ou deixar para o CI.

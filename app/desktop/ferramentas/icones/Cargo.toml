@@ -1,0 +1,15 @@
+# Gera os ícones do app com janela a partir de assets/logo.svg (resvg). Fora do workspace: só
+# roda quando o logo muda, e não pesa no build de todo dia.
+#   cargo run --manifest-path app/desktop/ferramentas/icones/Cargo.toml
+[package]
+name = "gerar-icones"
+version = "0.1.0"
+edition = "2021"
+license = "MIT OR Apache-2.0"
+publish = false
+
+[workspace]
+
+[dependencies]
+resvg = "0.45"
+ico = "0.4"

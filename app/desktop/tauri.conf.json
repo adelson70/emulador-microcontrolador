@@ -1,0 +1,44 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "Emulador de microcontroladores",
+  "mainBinaryName": "emulador-mcu-desktop",
+  "identifier": "io.github.adelson70.emulador-mcu",
+  "build": {
+    "frontendDist": "pagina"
+  },
+  "app": {
+    "windows": [],
+    "security": {
+      "csp": "default-src 'self'"
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": "all",
+    "publisher": "adelson70",
+    "copyright": "MIT OR Apache-2.0",
+    "license": "MIT OR Apache-2.0",
+    "category": "DeveloperTool",
+    "shortDescription": "Emulador de microcontroladores com protoboard, rede e MCP",
+    "longDescription": "Laboratório de microcontroladores (ESP32, AVR, RP2040) com protoboard, rede e MCP para agentes de IA. Tudo local.",
+    "homepage": "https://github.com/adelson70/emulador-microcontrolador",
+    "icon": [
+      "icons/32x32.png",
+      "icons/128x128.png",
+      "icons/128x128@2x.png",
+      "icons/icon.png",
+      "icons/icon.ico"
+    ],
+    "windows": {
+      "webviewInstallMode": { "type": "downloadBootstrapper" },
+      "nsis": {
+        "languages": ["PortugueseBR", "English"],
+        "installMode": "currentUser"
+      }
+    },
+    "linux": {
+      "deb": { "depends": [] },
+      "rpm": { "depends": [] }
+    }
+  }
+}

@@ -1,0 +1,23 @@
+[package]
+name = "emulador-mcu-desktop"
+description = "App com janela (Tauri 2): o laboratório numa janela própria, sem navegador externo"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "emulador-mcu-desktop"
+path = "src/main.rs"
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+servidor = { path = "../../servidor" }
+laboratorio = { path = "../../laboratorio" }
+# Janela com a WebView do sistema (WebView2 no Windows, WebKitGTK 4.1 no Linux). D3.
+tauri = { version = "2", features = [] }
+# Diálogos nativos de abrir/salvar e de erro, chamados só do lado Rust (o JS não tem acesso).
+tauri-plugin-dialog = "2"
+tokio.workspace = true
+serde_json.workspace = true
