@@ -319,8 +319,11 @@ do formato.
 `.cpp`, `.h`) e o `sketch.yaml` do Arduino CLI (`default_fqbn`, `profiles` com `fqbn` e
 `libraries`; o perfil escolhido é o `default_profile`). Bibliotecas = as do `sketch.yaml` + os
 `#include <...>` que não são do núcleo do ESP32. Não descreve circuito: cria um ESP32 vazio e informa
-a placa em `dados.placa`. Placa de outra família (AVR, RP2040, ESP8266) é **recusada** com erro
-claro até as fases 6 a 8, sem mudar o laboratório.
+a placa em `dados.placa`. Placa de outra família (AVR, RP2040, ESP8266, ESP32-S2/S3/C3/C6) é
+**recusada** com erro claro, sem mudar o laboratório. Atenção: o laboratório já roda Arduino Uno,
+Raspberry Pi Pico e ESP32-S3, mas o importador ainda não foi atualizado (`importar/src/placas.rs`
+marca essas famílias como não suportadas). Até lá, crie o dispositivo com `dispositivo_adicionar`
+e cole o código no editor.
 
 **PlatformIO** (pasta ou `platformio.ini`): ambiente escolhido por `[platformio] default_envs` (ou
 o primeiro `[env:...]`, com aviso se houver vários), com `[env]` comum, `extends`, linhas de
@@ -328,7 +331,8 @@ continuação e `${secao.chave}`. Lê `platform`, `board`, `framework` e `lib_de
 `src/` e `include/` (até 3 níveis). Mesma regra de placa e de ESP32 vazio do Arduino.
 
 **Código:** o firmware é lido e resumido em `dados.codigo` (arquivo, linhas, bytes), mas **não é
-guardado**: o modelo ainda não tem lugar para ele (fase 1).
+guardado no laboratório**: o modelo ainda não tem lugar para ele. A interface põe o código
+importado no editor do dispositivo novo e o guarda só no navegador (`localStorage`).
 
 **Velxio: pendente.** Não achei documentação pública do formato de projeto (a pasta `docs/` do
 repositório deles não descreve o JSON de projeto) e o código tem licença AGPL/comercial, que não
@@ -336,7 +340,7 @@ podemos copiar nem usar como referência. Pedir `formato: velxio` devolve esse m
 houver formato documentado, entra com arquivos de teste próprios.
 
 **Pendentes:** ESP-IDF, KiCad (importar), EasyEDA; peça genérica para o que não tem equivalente;
-código guardado no projeto (fase 1). O botão Importar/Exportar na interface existe desde a
+código guardado no arquivo do laboratório; aceitar Uno, Pico e S3 no importador. O botão Importar/Exportar na interface existe desde a
 integração 3 (o código importado vai para o editor).
 
 ## Exportar (`laboratorio_exportar`, D19)
@@ -383,6 +387,15 @@ de strapping e ADC2 (só do ESP32).
 `exemplos/laboratorio-iot.json`: roteador + Internet + broker MQTT + 4 ESP32 (clonados, IPs
 10.0.2.16–19), cada um com LED verde + resistor 220 Ω no GPIO2 e DHT22 no GPIO4, sem avisos.
 Gerado inteiro pelo MCP (roteiro de teste com 24 chamadas).
+
+Outros exemplos, cada um com um `README.md` de passo a passo pelo MCP:
+
+| Pasta | O que mostra | Verificado |
+|---|---|---|
+| `exemplos/rede-wifi-apsta` | ESP32 com firmware real (`wifi-apsta` do esp32sim) pega IP por DHCP e pinga o roteador; modo Simulação com o DHCP passo a passo | sim (teste `rede_execucao.rs` e telas do site) |
+| `exemplos/uno-pisca-servo` | Arduino Uno com LED no D13 e servo no D9; `compilar` + `executar` + `serial_esperar("angulo")` | sim (compilado com `codigo` pelo MCP e pela CLI; tela principal do site) |
+| `exemplos/webserver` | sketch WebServer na porta 80, aberto no navegador do PC por `rede_publicar` | não: o núcleo ESP32 do arduino-cli não foi baixado, o sketch nunca compilou |
+| `exemplos/mqtt` | sketch MQTT falando com o broker virtual | não: mesmo motivo |
 
 ## Próximo no MCP
 

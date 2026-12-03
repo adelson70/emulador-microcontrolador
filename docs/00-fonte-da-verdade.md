@@ -70,6 +70,24 @@ Resultado: [13 — Laboratório e desempenho](13-laboratorio-e-desempenho.md) e 
 Resultado: código do laboratório + servidor + MCP + interface com cursor do agente
 ([14](14-mcp-e-agente.md)); D17, D18, D19 em [03](03-decisoes-tecnicas.md).
 
+### 03/12/2026 — fazer tudo, com um agente por fase
+
+> "preciso que faça tudo! um agente orquestrador e um agente para cada fase e micro fase!"
+
+Resultado: o roteiro ([08](08-roteiro.md)) passou a ser executado de uma vez. Um agente
+orquestrador divide o trabalho; cada fase e micro fase tem o seu agente, num ramo próprio
+(`fase/<nome>`) e num worktree separado. Cada agente escreve o que fez, como testar e o que falta
+em `docs/progresso/<fase>.md`. Um integrador junta os ramos na `main` e consolida `docs/08` e
+`docs/09` a partir desses arquivos. Nenhum agente faz push, tag ou merge por conta própria.
+
+Junto veio a orientação para a leitura de código:
+
+> "leitura de codigo da pra usar graphify"
+
+Resultado: os agentes consultam o grafo do **graphify** (`graphify query`, `explain`, `path`)
+antes de abrir arquivos, e abrem só os trechos que o grafo aponta (já previsto no
+[AGENTS.md](../AGENTS.md)).
+
 ## Requisitos que saem daí
 
 | # | Requisito | Origem |
@@ -95,6 +113,7 @@ Resultado: código do laboratório + servidor + MCP + interface com cursor do ag
 | R20 | **Sem WebAssembly; tudo local** | "n vai ter webassembly sera tudo local" |
 | R21 | **Importar de mais serviços** (não só Wokwi) | "importar de mais serviços" |
 | R13 | Resolver as **dores de quem usa** os emuladores atuais e fazer as **melhorias que ninguém faz** | "dores de quem usa e melhorias que podem ser feitas e nao sao feitas" |
+| R22 | **Fazer o roteiro inteiro**, com um **agente orquestrador** e **um agente por fase e micro fase** | "preciso que faça tudo! um agente orquestrador e um agente para cada fase e micro fase!" |
 
 ## Como R3 e R4 convivem
 

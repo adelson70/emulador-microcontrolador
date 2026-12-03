@@ -1,22 +1,13 @@
 # emulador-microcontrolador
 
 Emulador de microcontroladores **open source**, escrito em **Rust**, num **único executável**:
-abra o programa, escolha o microcontrolador (começando pelo **ESP32**), monte o circuito numa
-**protoboard virtual**, coloque o seu código e rode — com **rede de verdade** (Wi-Fi virtual com
-saída para a internet), monitor serial e componentes (LED, botão, sensores, displays…).
+abra o programa, escolha o microcontrolador (ESP32, Arduino Uno ou Raspberry Pi Pico), monte o
+circuito numa **protoboard virtual**, coloque o seu código e rode — com **rede virtual** (Wi-Fi
+com DHCP), monitor serial e componentes (LED, botão, sensores, displays…).
 
-> **Estado (03/12/2026):** laboratório ao vivo + **MCP para agentes de IA** (42 ferramentas)
-> funcionando; **firmware rodando no laboratório** (ESP32, ESP32-S3, Arduino Uno e Raspberry Pi
-> Pico) com o circuito resolvido pelo solver elétrico e as peças (LED, botão, DHT22, SSD1306,
-> LCD…) reagindo aos pinos; **interface de execução** na Bancada (Firmware…, Compilar, Executar,
-> Pausar, velocidade; Serial, Plotter, Lógica e Compilação; peças vivas; editor de código
-> próprio; Importar/Exportar), com o cursor do agente clicando nos mesmos botões; **rede virtual
-> ligada à execução** (um ESP32 com firmware real pega IP por DHCP e pinga o roteador) e **modo
-> Simulação** passo a passo no estilo Packet Tracer; ESP32-C3 e C6 na CLI e no Mapa (ainda sem
-> rodar no laboratório); importação de Wokwi, Fritzing, SimulIDE, Arduino IDE e PlatformIO e
-> exportação para Wokwi e KiCad; `emulador-mcu rodar` (família ESP32, ATmega328P, RP2040) e
-> `emulador-mcu compilar`; CI em Windows, Linux x86_64 e arm64. Veja o
-> [roteiro](docs/08-roteiro.md).
+> **Estado (03/12/2026):** prévia em desenvolvimento. O laboratório, o MCP e a execução de
+> firmware funcionam; instaladores, ponte com a placa de rede do PC e vários recursos da v1.0
+> ainda não. O que funciona e o que falta estão abaixo e no [roteiro](docs/08-roteiro.md).
 
 ## Baixar
 
@@ -25,52 +16,122 @@ Site: **https://adelson70.github.io/emulador-microcontrolador/** ·
 [Linux (.tar.gz)](https://github.com/adelson70/emulador-microcontrolador/releases/latest/download/emulador-mcu-linux-x86_64.tar.gz) ·
 [todas as versões](https://github.com/adelson70/emulador-microcontrolador/releases)
 
+**Atenção:** a versão publicada para baixar é a `v0.1.0`, anterior à execução de firmware no
+laboratório, à interface de execução e à rede ligada ao firmware. Para ter tudo o que este README
+descreve, compile do código (abaixo) até a próxima versão sair.
+
 Os executáveis são gerados pelo GitHub Actions (`.github/workflows/release.yml`) ao enviar uma tag
 `v*`. O site fica em `site/` e é publicado pelo `.github/workflows/site.yml`.
 
-## Usar agora
+## Compilar do código
+
+Precisa do Rust estável (`rustup`). Nada de Docker, Python ou MSYS2.
 
 ```bash
-cargo build --release
-./target/release/emulador-mcu abrir exemplos/laboratorio-iot.json   # abre a interface
-claude mcp add emulador -- /caminho/emulador-mcu mcp                # liga na sua IA
+git clone https://github.com/adelson70/emulador-microcontrolador
+cd emulador-microcontrolador
+cargo build --release -p emulador-mcu
+# o executável fica em target/release/emulador-mcu (no Windows, emulador-mcu.exe)
 ```
 
-Depois peça à IA, por exemplo: *"monte um laboratório com 3 ESP32 num roteador com broker MQTT,
-cada um com um LED e resistor no GPIO2 e um DHT22 no GPIO4"* — e acompanhe o cursor dela
-montando. Detalhes em [docs/14](docs/14-mcp-e-agente.md).
+## Como usar
 
-*Open-source microcontroller emulator in Rust: one executable, pick the MCU (ESP32 first),
-wire parts on a virtual breadboard, run your firmware with real networking. Docs are in
-Brazilian Portuguese for now.*
+Um executável, quatro comandos (`emulador-mcu --help` lista as opções):
 
-## O que vai fazer
+| Comando | Para quê |
+|---|---|
+| `emulador-mcu abrir [lab.json]` | abre o laboratório no navegador, em `127.0.0.1:4810` (`--porta`, `--sem-navegador`) |
+| `emulador-mcu rodar <firmware>` | roda um firmware sem tela e mostra a UART0 no terminal |
+| `emulador-mcu compilar <pasta>` | compila um sketch Arduino (baixa o arduino-cli e o núcleo na primeira vez) |
+| `emulador-mcu mcp` | servidor MCP (stdio) para agentes de IA |
 
-- **Um executável, vários microcontroladores.** Cada família fica na sua pasta (`mcus/esp32`,
-  `mcus/avr`, `mcus/rp2040`…), mas tudo é compilado num programa só; o MCU é escolhido na tela
-  inicial ou com `--mcu`.
-- **Firmware de verdade.** O ESP32 roda a ROM, o bootloader e o seu app sem alteração (o mesmo
-  `.bin` que iria para a placa). Arduino, ESP-IDF, MicroPython e Rust (`esp-hal`) funcionam
-  igual.
-- **Protoboard virtual.** Arraste a placa e os componentes, ligue os fios; o circuito vira uma
-  netlist que conversa com os pinos emulados.
-- **Rede de laboratório e rede real.** Do Wi-Fi virtual isolado até a **ponte com a placa de
-  rede do PC**: o ESP32 emulado pega IP do seu roteador e qualquer um na rede acessa, como uma
-  placa física ([docs/12](docs/12-rede.md)).
-- **Laboratório com dezenas de microcontroladores**, cada um com seu IP, conversando entre si, com
-  placas físicas da sua rede e com a internet — rápido o bastante para rodar em tempo real
-  ([docs/13](docs/13-laboratorio-e-desempenho.md)).
-- **Mapa e modo Simulação** inspirados no Packet Tracer: vários dispositivos, pacotes MQTT/HTTP e
-  transações I2C animados passo a passo.
-- **Código dentro do app.** Editor, botão *Compilar e rodar* (Arduino via `arduino-cli`) ou
-  carregue um `.bin`/`.elf` pronto.
-- **Sem nuvem, sem assinatura, sem WebAssembly.** Tudo roda no executável local, inclusive a
-  compilação.
-- **Agente de IA ao vivo (MCP).** Claude, Codex e outros montam o laboratório e você vê o cursor
-  deles trabalhando.
-- **Importa de outros serviços:** Wokwi, Velxio, Fritzing, SimulIDE, Arduino IDE, PlatformIO…
-- **Windows e Linux de primeira classe.** Instalador `.exe`/`.msi`/portátil no Windows;
-  AppImage/`.deb`/`.rpm` no Linux. Sem Docker, sem Python, sem MSYS2.
+**Abrir** um exemplo e mexer com o mouse:
+
+```bash
+emulador-mcu abrir exemplos/laboratorio-iot.json
+```
+
+Exemplos prontos em [`exemplos/`](exemplos), cada um com um `README.md`: `uno-pisca-servo`
+(Arduino Uno com LED e servo), `rede-wifi-apsta` (ESP32 com firmware real na rede e modo
+Simulação), `laboratorio-iot.json` (4 ESP32 com DHT22 e MQTT, só montagem), `webserver` e `mqtt`
+(sketches ainda não compilados).
+
+**Rodar** sem tela (o ESP32 baixa as ROMs da Espressif, ~5 MB, na primeira vez e confere o
+SHA-256):
+
+```bash
+emulador-mcu rodar app.bin --bootloader bootloader.bin --particoes particoes.bin   # ESP32
+emulador-mcu rodar pisca.hex --chip atmega328p --segundos 2 --trace-gpio           # Arduino Uno
+emulador-mcu rodar app.uf2 --chip rp2040                                           # Pico
+emulador-mcu rodar app.bin --chip esp32c3 --bootloader b.bin --particoes p.bin     # C3/C6
+```
+
+**Compilar** um sketch (núcleo por projeto; `--nucleo-versao 2.0.17` fixa outra versão):
+
+```bash
+emulador-mcu compilar meu-sketch --fqbn arduino:avr:uno
+emulador-mcu compilar meu-sketch --fqbn esp32:esp32:esp32 --littlefs   # também a imagem de data/
+```
+
+**Ligar na sua IA** (Claude Code, Codex, Cursor…):
+
+```bash
+claude mcp add emulador -- /caminho/emulador-mcu mcp
+```
+
+Depois peça, por exemplo: *"monte um Arduino Uno com um LED no D13, compile um pisca-pisca e
+rode"* — e acompanhe o cursor do agente montando e clicando em Executar. As 42 ferramentas estão
+em [docs/14](docs/14-mcp-e-agente.md).
+
+*Open-source microcontroller emulator in Rust: one executable, pick the MCU, wire parts on a
+virtual breadboard, run your firmware with a virtual network, and let an AI agent build the lab
+live over MCP. Docs are in Brazilian Portuguese for now.*
+
+## O que já funciona
+
+- **Laboratório ao vivo.** Mapa com ESP32, Arduino Uno, Raspberry Pi Pico, roteador, switch,
+  broker MQTT, servidor HTTP, PC, celular e nuvens; cada roteador tem sub-rede e DHCP; clonar um
+  dispositivo N vezes dá MAC e IP próprios. Bancada com protoboard de 830 furos e 18 peças.
+- **Firmware na bancada.** ESP32 (DevKit V1 e S3), Arduino Uno (ATmega328P) e Raspberry Pi Pico
+  (RP2040) rodam o firmware de verdade, cada um numa thread. O solver elétrico resolve LED,
+  resistor, botão com rebote, potenciômetro, LDR e NTC; as peças com protocolo (DHT22, SSD1306,
+  LCD I2C, HC-SR04, servo, relé, NeoPixel…) seguem os tempos do datasheet.
+- **Interface de execução.** Barra com Firmware…, Compilar, Executar, Pausar, Reiniciar e
+  velocidade; painéis Serial, Plotter, Lógica (exporta VCD) e Compilação; editor de código
+  próprio; peças vivas (LED com brilho, servo no ângulo, LCD com o texto).
+- **Compilar.** Sketch Arduino pelo editor ou pela CLI, com o `arduino-cli` baixado sob demanda e
+  dicas de erro em pt-BR. Verificado para o Uno; para ESP32 e Pico não (núcleos não baixados).
+- **Rede virtual ligada ao firmware.** Um ESP32 com firmware real associa ao roteador do Mapa,
+  pega IP por DHCP e pinga o gateway. Uma porta do PC pode ser publicada para um dispositivo do
+  laboratório (modo Publicada).
+- **Modo Simulação** no estilo Packet Tracer: os pacotes do filtro param no switch e andam um
+  passo por vez, animados no Mapa, com o detalhe de cada um.
+- **Avisos elétricos** antes de queimar: LED sem resistor, curto, pino de strapping, pino só de
+  entrada, ADC2 com Wi-Fi, ECHO de 5 V no GPIO e outros.
+- **Agente de IA ao vivo (MCP).** 42 ferramentas: montar, ligar fios, carregar firmware, compilar,
+  executar, ler a serial, mexer nas peças, rede e Simulação. O cursor do agente aparece na tela e
+  clica nos mesmos botões que você. Tudo pode ser desfeito (Ctrl+Z).
+- **Importar e exportar.** Importa Wokwi, Fritzing, SimulIDE, Arduino IDE e PlatformIO (o circuito
+  entra num ESP32 DevKit V1); exporta `diagram.json` do Wokwi e netlist do KiCad.
+- **Tudo local, sem WebAssembly.** A interface é servida pelo próprio executável em `127.0.0.1`,
+  sem CDN nem conta. Feito para Windows e Linux; o CI (Windows, Linux x86_64 e arm64) está
+  escrito, mas ainda não rodou no GitHub. Até aqui, tudo foi verificado no Windows.
+
+## O que ainda não funciona
+
+- Instaladores (`.msi`, AppImage, `.deb`); por enquanto só o `.zip`/`.tar.gz` da `v0.1.0`.
+- Ponte com a placa de rede do PC (só compila; precisa de Npcap/admin) e acesso pela internet a
+  partir do ESP32 com firmware real (não testado).
+- ESP32-C3 e C6 no laboratório (só na CLI `rodar`); ESP8266, Arduino Mega, Pico W.
+- I2C/SPI de hardware do ESP32 e TWI/SPI do AVR não saem nos pinos: SSD1306 e LCD só por
+  software; DHT22 com firmware real no ESP32 não funciona ainda.
+- ESP-NOW entre ESP32 com firmware real; BLE; mDNS; pcap.
+- Os exemplos `webserver` e `mqtt` nunca foram compilados (núcleo ESP32 do arduino-cli não
+  baixado).
+- Importar Velxio, ESP-IDF e KiCad; importar projeto de Uno/Pico/S3 (o importador recusa).
+- Desempenho: um ESP32 ocioso gasta ~3 % de um núcleo (meta < 1 %); 20 e 100 ESP32 não medidos.
+
+Lista completa e critérios de pronto no [roteiro](docs/08-roteiro.md).
 
 ## Por que mais um emulador?
 
