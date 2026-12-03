@@ -126,6 +126,8 @@ macro_rules! com_maquina {
     };
 }
 
+mod rede;
+
 /// Um ESP32 emulado: ROM, flash, CPU, UART e GPIO.
 pub struct Esp32 {
     chip: Chip,

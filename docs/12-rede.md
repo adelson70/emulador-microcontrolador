@@ -21,6 +21,73 @@ isso é um objeto que se arrasta e liga: a **nuvem "Rede do PC"**.
 Regra de ouro: **o padrão nunca expõe nada.** Os modos 3, 4 e 5 são ligados por dispositivo, com
 aviso explícito, e o painel de rede mostra sempre o que está exposto (IP, portas, MAC).
 
+## Como o esp32sim expõe a rede (pesquisa de 03/12/2026)
+
+Lido no clone do esp32sim (commit fixado em `mcus/esp32/Cargo.toml`, `docs/networking-plan.md`):
+
+| Pergunta | Resposta |
+|---|---|
+| Wi-Fi emulado? | **Sim**, no nível 802.11: o firmware ESP-IDF sem alteração escaneia, associa (aberto ou WPA2-PSK) a um AP virtual **dentro** da máquina e conversa em quadros Ethernet II (`esp-soc/src/wifi.rs`). |
+| OpenETH (OpenCores)? | **Não.** Está listado como alternativa descartada: pediria mudar o `sdkconfig` e o binário deixaria de ser o da placa. |
+| SLIRP? | **Não.** O NAT é próprio, em Rust (`esp-soc/src/nat.rs`), sem libslirp. |
+| Rede interna | `esp-soc/src/net.rs`: sub-rede fixa 10.0.2.0/24 (gateway .2, DNS .3, estação .15) com ARP, DHCP, ICMP, DNS e SNTP. |
+| NAT | `Nat` termina o TCP no emulador e refaz a conexão por sockets do PC (`NatTransport`); UDP por socket por fluxo; `--hostfwd` publica porta do PC para o chip. Sem multicast/mDNS e sem presença real na LAN. |
+| Gancho para o hospedeiro | **Modo relé** (`Soc::set_ethernet_relay`, `take_ethernet_frames`, `receive_ethernet_frame`): o chip entrega e recebe quadros Ethernet crus (14 a 1518 bytes, fila de 64). É por aqui que o crate `rede` se liga. |
+| ESP-NOW | Só marco no roteiro do esp32sim (#305/#306). **Não há emissão do quadro de ação no rádio emulado ainda.** |
+
+Decisão: o esp32sim continua dono do 802.11 (associação, WPA2, beacons) e entrega Ethernet; a
+rede do laboratório (switch, DHCP, NAT, MQTT, HTTP, ESP-NOW, eventos) é nossa, no crate `rede`,
+para que vários dispositivos e serviços compartilhem uma rede só. O gancho no lado do ESP32 é
+`mcus/esp32/src/rede.rs` (`Esp32::rede_ligar`, `rede_quadros_enviados`, `rede_receber_quadro`).
+
+## Estado da implementação (crate `rede`, fase f3-rede)
+
+Código em [`rede/`](../rede). Tudo anda por um relógio de simulação em microssegundos
+(`Rede::avancar`), sem threads de rede próprias (só threads curtas para `connect` e DNS do PC).
+
+| Peça | Módulo | Estado |
+|---|---|---|
+| Switch/AP virtual: aprende MAC, unicast, broadcast, porta derrubável (falha de rede) | `switch.rs` | feito, testado |
+| API de quadros Ethernet por MAC (`conectar`, `enviar`, `receber`) e 802.11 de dados (`enviar_80211`, `receber_80211`) | `rede.rs`, `wifi.rs` | feito, testado |
+| DHCP de verdade (Discover/Offer/Request/Ack/Nak/Release), sub-rede `10.0.N`, roteador `.2`, clientes do `.15`; reserva de IP por MAC = IP do Mapa | `dhcp.rs` | feito, testado com cliente DHCP do smoltcp |
+| DNS: nomes locais (dispositivos, serviços, nome do DHCP) + encaminhado ao resolvedor do PC | `dns.rs`, `gateway.rs` | feito (só A; AAAA volta vazio) |
+| NAT TCP (SYN para qualquer IP/porta vira conexão do PC) e UDP, pilha smoltcp com "qualquer IP" | `gateway.rs`, `relay.rs` | feito, testado com servidor local e 2 x 150 KB de eco |
+| Modo Isolada (sem NAT, sem DNS do PC, sem publicar) | `rede.rs` | feito, testado |
+| Modo Publicada: porta do PC -> dispositivo (TCP e UDP), `127.0.0.1` ou `0.0.0.0` | `gateway.rs` | feito; TCP e UDP em loopback testados; **`0.0.0.0` só por teste manual** (`--ignored`, alerta do firewall) |
+| ESP-NOW entre MACs do laboratório (peer, broadcast, canal, 250 bytes, caixa de entrada) + quadro de ação 802.11 | `espnow.rs` | feito, testado |
+| Broker MQTT 3.1.1 virtual (`broker-mqtt`): `+`/`#`, retidas, vontade, QoS 0/1/2 de quem publica | `mqtt.rs` | feito, testado por TCP entre duas estações |
+| Servidor HTTP virtual (`servidor-http`): rotas fixas ou tratador, POST com corpo | `http.rs` | feito, testado |
+| PC virtual (`Estacao`): DHCP, UDP, TCP | `estacao.rs` | feito (sem navegador: isso é da interface) |
+| Registro de eventos (protocolo, origem, destino, instante, resumo), em JSON | `eventos.rs` | feito, testado |
+| Modo Ponte (placa real) | `ponte.rs`, feature `ponte` | **só compila** (Windows/Npcap e Linux/AF_PACKET); não foi executado |
+| Gancho no ESP32 emulado | `mcus/esp32/src/rede.rs` | feito; teste só liga o relé (sem firmware associando) |
+
+### Convenções que a implementação fixou
+
+- **Roteador = PC.** Como no QEMU, `10.0.N.2` dentro do laboratório é o `127.0.0.1` do PC:
+  o dispositivo que abre `10.0.2.2:8080` fala com o que escuta em `localhost:8080`. Dá para
+  desligar (`ConfigRede::pc_acessivel`).
+- **Servidores de serviço** (HTTP, MQTT) têm MAC e IP fixos (o IP do Mapa) e nome no DNS.
+- **Publicar exige modo.** Isolada: nada. NAT: só `127.0.0.1`. Publicada: também `0.0.0.0`
+  (`Alcance::Lan`). Sair de Publicada fecha as portas da LAN; ir para Isolada fecha todas.
+- **Eventos** são registrados na entrada do switch (um por quadro, não um por cópia do
+  broadcast), com o texto do protocolo ("DHCP Offer", "GET /", "PUBLISH sala/temp").
+- **ICMP** para fora: a pilha do roteador aceita "qualquer IP", então ele deve responder ao ping
+  de qualquer destino (o eco não vai à internet). Não testado.
+- **Conexão NAT aceita antes de conectar:** o roteador completa o handshake com o dispositivo e
+  só então conecta ao destino; se o destino não responde, o dispositivo deve receber RST depois
+  (e não um erro de conexão imediato). Pelo código; não testado.
+
+### Pendências desta área
+
+- Ponte executada de verdade (cabo primeiro), MAC-NAT para Wi-Fi do PC, detecção de rede
+  pública/802.1X, binário auxiliar com `setcap` no Linux.
+- Anúncio mDNS (`meu-esp32.local`) no modo Publicada; multicast em geral.
+- Perda, latência e jitter por porta (hoje só liga/desliga a porta).
+- Captura pcap do tráfego (o registro de eventos existe; o arquivo `.pcap` não).
+- ESP-NOW com firmware real: depende do esp32sim emitir o quadro de ação.
+- IPv6.
+
 ## Modo 4 — ponte com a placa de rede do PC
 
 ### Como funciona
