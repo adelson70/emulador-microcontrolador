@@ -21,12 +21,17 @@ emulador-microcontrolador/
 │   └── rp2040/               (fase 7) port do rp2040js
 ├── circuito/               netlist, solver digital + resistivo, avisos elétricos
 ├── pecas/                  peças nativas (uma por arquivo) + host de peças .wasm
-├── rede/                   painel de rede, redirecionamento de porta, pcap, vários dispositivos
+├── rede/                   modos Isolada/NAT/Publicada/Ponte/Hotspot (D15), roteador e switch
+│   │                         virtuais, redirecionamento de porta, mDNS, pcap, falhas, MAC-NAT
+│   └── auxiliar/             binário mínimo com privilégio (raw socket/TAP/Npcap) que só troca
+│                             quadros com a placa de rede do PC; o app fala com ele por socket local
+├── simulacao/              modo Simulação (D14): fila de eventos, passo a passo, filtros
 ├── compilador/             integração arduino-cli / idf.py / pio / cargo, download sob demanda
 ├── projeto/                formato projeto.json (versão, migrações) + importador Wokwi
 ├── app/
 │   ├── cli/                  binário emulador-mcu (sem tela)
-│   └── desktop/              Tauri 2: src-tauri (Rust) + ui/ (TypeScript, wokwi-elements, Monaco)
+│   └── desktop/              Tauri 2: src-tauri (Rust) + ui/ (TypeScript, wokwi-elements, Monaco;
+│                             telas Mapa e Bancada)
 ├── exemplos/               projetos prontos (Blink, WebServer, MQTT, DHT22…)
 ├── testes/                 testes de ouro (saída serial/trace esperados)
 └── docs/

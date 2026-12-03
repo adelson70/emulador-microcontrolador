@@ -13,6 +13,14 @@ quando houver Figma, os links de nós, tokens e PNGs entram aqui (e os PNGs em `
    LEDs e estados (rodando/pausado/erro).
 4. **Tema claro e escuro** desde a primeira versão (bancada clara × bancada escura).
 
+## Referência de organização: Packet Tracer (D14)
+
+Segue a **organização** do Packet Tracer (Mapa × Bancada, Tempo real × Simulação, paleta embaixo,
+janela do dispositivo com abas) com **visual próprio e moderno**: menos bordas, menos barras de
+ferramentas, ícones próprios de traço simples. No Mapa, cada dispositivo é um cartão com a foto
+estilizada da placa, o nome e o IP; links Wi-Fi tracejados, cabos contínuos; o pacote em
+Simulação é um losango colorido por protocolo (MQTT, HTTP, DNS, DHCP, I2C…), não um envelope.
+
 ## Paleta inicial (provisória)
 
 | Uso | Claro | Escuro |

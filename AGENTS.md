@@ -24,6 +24,7 @@ commit**:
 | pastas, crates, traits | `docs/09` |
 | dor nova de usuário ou entrega que resolve uma | `docs/10` (com link de evidência) e o código [Xn] no `docs/08` |
 | algo específico de Windows ou Linux | `docs/11` |
+| rede (modos, ponte, hotspot, segurança) | `docs/12` |
 | microcontrolador/placa/peça nova | `mcus/<familia>/README.md` ou doc da peça |
 
 Docs em português do Brasil, frases curtas, sem marketing.

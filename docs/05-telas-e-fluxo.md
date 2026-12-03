@@ -4,6 +4,7 @@
 
 ```
 Abrir app ─► Tela inicial ─► Escolher MCU/placa ─► Bancada (projeto novo)
+                                                      │  + 2º dispositivo ─► Mapa ⇄ Bancada
                 │                                     │
                 ├─► Abrir projeto (.json) ───────────►┤
                 └─► Exemplo (Blink, Web Server…) ────►┤
@@ -52,13 +53,47 @@ Abrir app ─► Tela inicial ─► Escolher MCU/placa ─► Bancada (projeto 
   (temperatura, distância), LEDs com brilho proporcional ao PWM.
 - **Propriedades:** cor do LED, valor do resistor, endereço I2C, etc.
 
+### 2b. Mapa (vários dispositivos — D14)
+
+Aparece quando o projeto tem mais de um dispositivo ou uma nuvem de rede. Alterna com a Bancada
+pelo botão **Mapa ⇄ Bancada** (como Lógica ⇄ Física no Packet Tracer).
+
+```
+┌───────────────────────────────────────────────────────────────────────────┐
+│ ▶ Tempo real │ ⧗ Simulação │  Mapa ⇄ Bancada │ Rede: NAT ▾ │ 0:42,0 · 1,0×  │
+├───────────────────────────────────────────────────────────┬───────────────┤
+│                                                           │ Eventos       │
+│   ┌──────────┐   ┄┄Wi-Fi┄┄   ┌──────────┐                 │ (Simulação)   │
+│   │ ESP32 #1 │──────────────▶│ Roteador │────☁ Internet   │ 0:41,2 DHCP   │
+│   │ 10.0.2.15│   ◆MQTT       │ virtual  │                 │ 0:41,9 MQTT ◆ │
+│   └──────────┘               └────┬─────┘────☁ Rede do PC │ 0:42,0 I2C    │
+│   ┌──────────┐   ┄┄Wi-Fi┄┄        │          (ponte)      │ ⏮ ⏯ ⏭  filtro │
+│   │ ESP32 #2 │────────────────────┘                       │ ☑MQTT ☑HTTP   │
+│   └──────────┘    ┌──────────────┐                        │ ☐DHCP ☑I2C    │
+│                   │ PC virtual 🌐│ (navegador, cliente MQTT)│               │
+│                   └──────────────┘                        │               │
+├───────────────────────────────────────────────────────────┴───────────────┤
+│ Dispositivos: [Placas] [Rede] [Servidores] [Nuvens] [PCs/celular]          │
+└───────────────────────────────────────────────────────────────────────────┘
+```
+
+- **Dois cliques** num dispositivo abre a **janela do dispositivo** com abas: Placa (a bancada
+  dele), Configuração (Wi-Fi, flash, modo de rede), Código, Serial, Arquivos.
+- **Nuvem "Rede do PC"**: arrastar e ligar um dispositivo a ela coloca-o na rede real (modos
+  Publicada/Ponte, [12](12-rede.md)). Ela mostra a placa de rede usada e o IP que o dispositivo
+  recebeu.
+- **Modo Simulação**: o relógio para; cada evento (pacote, transação de barramento, borda de GPIO)
+  entra na lista; ⏭ avança um evento e o pacote ◆ anda pelo link, colorido por protocolo; clicar
+  num evento mostra o conteúdo (camadas do pacote, bytes do I2C). Com a ponte ligada, a LAN real
+  continua andando — os pacotes dela ficam em espera e há aviso (L21).
+
 ### 3. Painéis inferiores
 
 | Aba | Conteúdo |
 |---|---|
 | Serial | saída da UART0, envio de texto, baud, limpar, salvar log |
 | Plotter | gráfico de números impressos na serial (formato do Arduino IDE) |
-| Rede | SSID virtual, IP do ESP32, redirecionamentos de porta, tráfego ao vivo, "gravar pcap" |
+| Rede | modo de rede (Isolada/NAT/Publicada/Ponte/Hotspot), SSID virtual, IP, **o que está exposto na LAN**, redirecionamentos, tráfego ao vivo, "gravar pcap" |
 | Avisos | problemas elétricos (LED sem resistor, curto, pino só-entrada…) com link para a peça |
 | Lógica | analisador lógico dos GPIO marcados (exporta VCD) |
 

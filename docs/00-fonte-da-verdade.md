@@ -36,6 +36,19 @@ Pedido seguinte:
 Resultado: [10 — Dores e oportunidades](10-dores-e-oportunidades.md) e
 [11 — Versões para Windows e Linux](11-plataformas-windows-linux.md).
 
+### 03/12/2026 — interface estilo Packet Tracer e rede real
+
+> "a UI oq acha de ser parecida com o packet tracer?"
+
+Resposta: sim nos **conceitos** (vista Lógica/Física, modo Tempo real/Simulação, janela do
+dispositivo com abas, dispositivos de apoio, atividades com correção), com visual próprio. Ver
+D14 em [03](03-decisoes-tecnicas.md).
+
+> "e ter isso de rede tb usar a placa do computador para virtualizar a rede e ate quem estiver na
+> rede poder acessar ser bem laboratorial mas proximo da realidade total"
+
+Resultado: [12 — Rede](12-rede.md) e D15.
+
 ## Requisitos que saem daí
 
 | # | Requisito | Origem |
@@ -52,6 +65,8 @@ Resultado: [10 — Dores e oportunidades](10-dores-e-oportunidades.md) e
 | R10 | Reunir o que os emuladores existentes oferecem | "reunir tudo desses tudo que eles oferecem" |
 | R11 | **Sempre bem documentado** | "deixar sempre bem documentado" |
 | R12 | Versões para **Windows e Linux**, as duas de primeira classe | "versao para win e linux" |
+| R14 | Interface inspirada no **Cisco Packet Tracer** (conceitos, não aparência) | "parecida com o packet tracer" |
+| R15 | Rede **laboratorial e próxima da realidade**: usar a **placa de rede do PC**, dispositivos emulados acessíveis por **qualquer um na rede** | "usar a placa do computador para virtualizar a rede e ate quem estiver na rede poder acessar" |
 | R13 | Resolver as **dores de quem usa** os emuladores atuais e fazer as **melhorias que ninguém faz** | "dores de quem usa e melhorias que podem ser feitas e nao sao feitas" |
 
 ## Como R3 e R4 convivem

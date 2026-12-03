@@ -146,8 +146,8 @@ de um funcionam no outro.
   OTA). Configurável no painel de rede.
 - **Vários dispositivos no mesmo projeto** (ex.: dois ESP32 conversando por ESP-NOW ou MQTT) ficam
   no mesmo ar virtual.
-- **Depois:** ponte para a rede local real (TAP no Linux, adaptador virtual no Windows) para o
-  ESP32 aparecer na LAN com IP próprio. Exige privilégio — opcional.
+- **Ponte para a rede real, portas publicadas na LAN e hotspot real:** ampliado em D15 e
+  [12](12-rede.md).
 - **Captura:** todo quadro 802.11/Ethernet pode ir para `.pcap` (abre no Wireshark).
 
 ---
@@ -212,6 +212,46 @@ real, a barra mostra o fator ("0,6× tempo real"); a rede real (NAT) é o único
 determinístico e pode ser gravada para reprodução.
 
 **Por quê.** Dor C6 (RTC no tempo do PC e simulação em outro ritmo) e confiança nos testes.
+
+---
+
+## D14 — Interface com os conceitos do Packet Tracer
+
+*03/12/2026* — pedido R14.
+
+**Decisão.** A interface adota a organização do Cisco Packet Tracer, com visual próprio (nada de
+ícones, arte ou layout copiados):
+
+| Packet Tracer | Aqui |
+|---|---|
+| Vista Lógica / Física | **Mapa** (dispositivos e rede) / **Bancada** (protoboard de um dispositivo) |
+| Modo Tempo real / Simulação | **Tempo real** / **Simulação**: relógio pausado, lista de eventos (pacote Wi-Fi, MQTT, HTTP, transação I2C/SPI, borda de GPIO), passo a passo, animação do pacote no Mapa, filtro por protocolo |
+| Janela do dispositivo (Physical, Config, CLI, Desktop) | Abas **Placa**, **Configuração**, **Código**, **Serial**, **Arquivos** |
+| Paleta de dispositivos por categoria | Paleta de peças e dispositivos, com busca |
+| PCs virtuais com navegador | **Dispositivos de apoio**: PC virtual com navegador, broker MQTT, servidor HTTP, roteador/AP, switch, celular, nuvens "Internet" e "Rede do PC" |
+| Activity Wizard | **Modo aula** com correção automática (O8) |
+
+**Complexidade progressiva.** Projeto com uma placa abre direto na Bancada; o Mapa aparece ao
+adicionar o segundo dispositivo ou uma nuvem de rede; Simulação é um botão.
+
+**Por quê.** O modelo é conhecido de quem estuda redes, encaixa com vários dispositivos (B1) e o
+modo Simulação é possível porque a emulação é determinística (D13) — nenhum emulador de
+microcontrolador mostra o pacote MQTT ou a transação I2C passo a passo.
+
+---
+
+## D15 — Rede em cinco modos, até a placa de rede do PC
+
+*03/12/2026* — pedido R15. Detalhes em [12](12-rede.md).
+
+**Decisão.** Modos por dispositivo: **Isolada**, **NAT** (padrão), **Publicada** (portas em todas
+as interfaces + mDNS), **Ponte** (MAC e IP próprios na LAN real, pela placa de rede do PC — Npcap
+no Windows, raw socket/TAP no Linux, MAC-NAT quando a placa é Wi-Fi) e **Hotspot real**
+(experimental: a placa Wi-Fi do PC vira o SoftAP do ESP32). O que exige privilégio fica num
+binário auxiliar mínimo. Expor na rede é sempre opt-in, bloqueado em rede pública.
+
+**Por quê.** Atende "quem estiver na rede poder acessar" sem quebrar o padrão seguro e sem admin.
+O Npcap não é redistribuível sem licença OEM: o app detecta e orienta a instalação, não embute.
 
 ---
 

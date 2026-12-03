@@ -22,9 +22,11 @@ Brazilian Portuguese for now.*
   igual.
 - **Protoboard virtual.** Arraste a placa e os componentes, ligue os fios; o circuito vira uma
   netlist que conversa com os pinos emulados.
-- **Rede.** O ESP32 enxerga um ponto de acesso virtual, pega IP por DHCP e chega à internet pelo
-  seu PC (HTTP, HTTPS, MQTT, NTP). Também dá para abrir no navegador um servidor web que roda
-  dentro do ESP32 emulado.
+- **Rede de laboratório e rede real.** Do Wi-Fi virtual isolado até a **ponte com a placa de
+  rede do PC**: o ESP32 emulado pega IP do seu roteador e qualquer um na rede acessa, como uma
+  placa física ([docs/12](docs/12-rede.md)).
+- **Mapa e modo Simulação** inspirados no Packet Tracer: vários dispositivos, pacotes MQTT/HTTP e
+  transações I2C animados passo a passo.
 - **Código dentro do app.** Editor, botão *Compilar e rodar* (Arduino via `arduino-cli`) ou
   carregue um `.bin`/`.elf` pronto.
 - **Sem nuvem, sem assinatura.** Tudo roda na sua máquina, inclusive a compilação.
@@ -54,6 +56,7 @@ em [docs/10](docs/10-dores-e-oportunidades.md).
 | [09 — Arquitetura](docs/09-arquitetura.md) | pastas, crates, traits e o caminho de um sinal do código ao LED |
 | [10 — Dores e oportunidades](docs/10-dores-e-oportunidades.md) | o que incomoda quem usa Wokwi/Velxio/SimulIDE/etc. e as melhorias que ninguém faz |
 | [11 — Windows e Linux](docs/11-plataformas-windows-linux.md) | plataformas suportadas, pacotes, diferenças entre os sistemas e CI |
+| [12 — Rede](docs/12-rede.md) | modos de rede, da rede isolada à ponte com a placa de rede do PC e hotspot real |
 
 Para contribuir, leia [CONTRIBUTING.md](CONTRIBUTING.md). Agentes de IA (Codex, Claude Code)
 seguem o [AGENTS.md](AGENTS.md).

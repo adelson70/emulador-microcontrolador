@@ -40,7 +40,9 @@ Todos os arquivos com `SHA256SUMS` e assinatura (ver L9 em [06](06-lacunas-e-pen
 | **Serial do MCU para ferramentas externas** | TCP e RFC2217 (`rfc2217://localhost:4000`, aceito pelo esptool e PlatformIO). COM virtual exige driver assinado → opcional, depois | **pty** (`/dev/pts/N` + link `~/.local/share/emulador-mcu/ttyESP0`): Arduino IDE, `screen`, `minicom`, `esptool` abrem direto |
 | **Rede padrão (NAT modo usuário)** | sockets do sistema, sem admin | idem |
 | **Redirecionamento de porta** | escutar só em `127.0.0.1` evita o alerta do Firewall do Windows; expor na LAN pede confirmação e dispara o alerta | sem alerta |
-| **Ponte para a LAN** (opcional) | adaptador virtual (Wintun, licença permissiva) — exige admin na instalação | TAP/bridge com `CAP_NET_ADMIN` (setcap no binário auxiliar) ou `pkexec` |
+| **Ponte para a LAN** (D15, [12](12-rede.md)) | **Npcap** instalado pelo usuário (não redistribuível); MAC-NAT em Wi-Fi | raw socket/TAP no binário auxiliar com `setcap`; MAC-NAT em Wi-Fi |
+| **Portas publicadas na LAN** | alerta do firewall na primeira vez; bloqueado se a rede for "Pública" | sem alerta; respeita firewalld/ufw se ativos |
+| **Hotspot real** (experimental) | API de Hotspot Móvel (WinRT) | `hostapd`/NetworkManager em placa com modo AP |
 | **Toolchain Arduino** | `arduino-cli` Windows; **lentidão por antivírus**: oferecer adicionar a pasta da toolchain às exclusões do Defender (com explicação, nunca automático); caminhos longos: manter pasta de dados curta | `arduino-cli` Linux; nada especial |
 | **Maiúsculas em `#include`** | sistema de arquivos não diferencia (`<arduino.h>` funciona) | diferencia (falha) → dica automática (E2 de [10](10-dores-e-oportunidades.md)) — e avisar no Windows também, para o projeto ser portátil |
 | **Fim de linha / caminhos no `projeto.json`** | salvar sempre com `/` e LF | idem |

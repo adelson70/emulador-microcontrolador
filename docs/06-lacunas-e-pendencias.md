@@ -20,7 +20,12 @@ decisão do dono do projeto). Ao fechar, mover para "Resolvidas" com data e resu
 | L11 | **ESP-NOW e vários ESP32 no mesmo ar.** A base tem `StationLink` compartilhado; falta confirmar dois chips no mesmo processo. | Fase 3. | medição |
 | L12 | **Protoboard no WebKitGTK** (Linux) × WebView2 (Windows): desempenho de SVG com muitas peças e fios pode diferir. | Fase 2: bancada com 50 peças e 100 fios a 60 fps nos dois. Se o Linux não aguentar, desenhar a bancada em canvas/WebGL. | medição |
 | L13 | **Porta COM virtual no Windows** (para Arduino IDE gravar no emulador) exige driver de kernel assinado. com0com tem problemas de assinatura no Windows 11. | Começar com TCP/RFC2217 (esptool e PlatformIO aceitam); pesquisar driver assinado de licença livre antes de prometer COM. | medição → decisão |
-| L14 | **Ponte para a LAN no Windows**: Wintun (licença e distribuição) e necessidade de admin. | Fase 3. | medição |
+| L14 | ~~Ponte para a LAN no Windows via Wintun~~ — Wintun é camada 3 e não serve para ponte L2. Substituída por L17. | — | — |
+| L17 | **Npcap no Windows**: injeção de quadros com MAC alheio funciona em placas comuns? Instalação "sem admin" dele basta? Licença: não redistribuível sem OEM (o app só orienta). | Fase 3: protótipo de ponte com cabo e com Wi-Fi. | medição |
+| L18 | **MAC-NAT em Wi-Fi**: DHCP do roteador com MAC do PC e *client-id* do ESP32 — quantos roteadores domésticos dão IP separado? | Testar em 3–4 roteadores comuns (TP-Link, Intelbras, roteador de operadora). | medição |
+| L19 | **Hotspot real**: API de Hotspot Móvel do Windows aceita SSID/senha arbitrários e conexão sem internet? Quais placas Wi-Fi no Linux fazem AP + cliente ao mesmo tempo? | Fase 5+. | medição |
+| L20 | **Ponte BLE** com o adaptador do PC (Windows tem API de periférico GATT; Linux via BlueZ). | Fase 4+. | medição |
+| L21 | **Modo Simulação** com rede real: pacotes da ponte não são determinísticos — pausar o relógio com a LAN real ligada exige *buffer* e aviso. | Fase 3. | decisão |
 | L15 | **Antivírus no Windows** deixa a compilação Arduino muito lenta e pode marcar o emulador (JIT gera código em tempo de execução). | Medir com Defender ligado; documentar exclusão opcional; assinar o executável (L9). | medição |
 | L16 | **ESP8266**: quanto do núcleo Xtensa LX7 do esp32sim serve ao LX106 e se o SDK (NONOS/RTOS/Arduino) usa periféricos muito diferentes. | Pesquisa antes da v2.x. | medição |
 

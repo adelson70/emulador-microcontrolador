@@ -6,7 +6,7 @@ oportunidades de [10](10-dores-e-oportunidades.md) que a entrega resolve.
 
 ## Fase 0 — Documentação e arquitetura ✅ *03/12/2026*
 
-Docs 00–11, licença, AGENTS.md, repositório público em `adelson70/emulador-microcontrolador`.
+Docs 00–12, licença, AGENTS.md, repositório público em `adelson70/emulador-microcontrolador`.
 
 ## Fase 1 — ESP32 sem tela (prova de vida)
 
@@ -44,16 +44,20 @@ Windows limpo **e** num Ubuntu 22.04 limpo, instalando pelo pacote, sem Docker/P
 
 ## Fase 3 — Rede e vários dispositivos
 
+- **Mapa** e **modo Simulação** no estilo Packet Tracer (D14): lista de eventos, passo a passo,
+  pacotes animados; dispositivos de apoio (PC virtual com navegador, broker MQTT, roteador).
+- Modos de rede Isolada, NAT, **Publicada** (LAN acessa via IP do PC/mDNS) e **Ponte** com a placa
+  de rede do PC — cabo primeiro, depois Wi-Fi com MAC-NAT (D15, [12](12-rede.md)) [O6].
 - Painel de rede: APs configuráveis, SoftAP, redirecionamento de porta, pcap [B4].
 - **Injeção de falhas**: derrubar Wi-Fi, perda/latência, sensor desconectado [O4].
 - Exemplos: WebServer (abre no navegador), MQTT, HTTPS, NTP.
 - **Vários MCUs no mesmo projeto**, mesmo ar e fios entre eles; ESP-NOW [B1] [B6].
 - Serial externa: pty no Linux, TCP/RFC2217 no Windows; gravar com `esptool` no emulador [O2].
-- Ponte opcional para a LAN [O6].
 - Servidor **MCP** para agentes de IA [O9].
 
 **Pronto quando:** os exemplos rodam, o servidor web do ESP32 abre em `localhost` e dois ESP32
-trocam mensagens por ESP-NOW — em Windows e Linux.
+trocam mensagens por ESP-NOW — em Windows e Linux; um celular na mesma rede abre o servidor web
+do ESP32 emulado em modo Ponte; o modo Simulação mostra o MQTT passo a passo.
 
 ## Fase 4 — Peças, BLE e comunidade
 
@@ -61,6 +65,7 @@ trocam mensagens por ESP-NOW — em Windows e Linux.
   L298N, motor DC, motor de passo, touch [C2] [C3] [D3].
 - Peças declarativas (JSON/SVG), nativas e `.wasm`; editor visual de pinos (D7) [G1].
 - BLE (L5) [B2]; rádio virtual genérico (LoRa, nRF24) [B5].
+- Scan com as redes Wi-Fi reais do PC; ponte BLE com o adaptador do PC [O14] [O15].
 - Importar `diagram.json` do Wokwi; exportar netlist KiCad [O12].
 
 ## Fase 5 — Família ESP32 e desempenho
@@ -68,6 +73,7 @@ trocam mensagens por ESP-NOW — em Windows e Linux.
 - ESP32-S3, C3, C6 com suas DevKits (a base já emula; é adaptador + desenho da placa).
 - **JIT x86_64** contribuído ao esp32sim, se a medição da fase 1 mostrar que precisa [O1].
 - Gravar e reproduzir sessão [O5]; modo aula com correção automática [O8].
+- Hotspot real (experimental) [O13].
 
 **Marco v1.0:** fases 1–5 completas, auditoria de segurança feita, instaladores assinados (L9),
 Windows e Linux com os mesmos testes passando.

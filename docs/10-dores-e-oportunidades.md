@@ -99,6 +99,10 @@ Coisas que nenhum dos emuladores levantados oferece hoje (gratuitamente, ou de j
 | O10 | **Hardware-in-the-loop.** ESP32 emulado conversando com um sensor real via adaptador USB (I2C/SPI/UART), ou placa real conversando com peças virtuais. | Testar firmware novo com o sensor de verdade sem gravar a placa a cada mudança. | depois |
 | O11 | **Estimativa de consumo** aproximada por modo (ativo, modem sleep, deep sleep) a partir do tempo em cada estado. | Projeto a bateria precisa de ordem de grandeza, mesmo aproximada. | depois |
 | O12 | **Importar do Wokwi** (`diagram.json`) e **exportar netlist** (KiCad). | Migração fácil e caminho para a placa de circuito impresso. | 4 |
+| O13 | **Hotspot real**: a placa Wi-Fi do PC vira o SoftAP do ESP32 emulado; o celular conecta e usa o portal de configuração (WiFiManager) de verdade ([12](12-rede.md)). | Testar o fluxo de provisionamento, que é onde mais se erra em IoT, sem placa. | 5+ |
+| O14 | **Scan com redes reais**: `WiFi.scanNetworks()` mostra as redes que o PC enxerga, com RSSI real. | Realismo e teste de lógica de escolha de rede. | 4 |
+| O15 | **Ponte BLE**: o app do celular (nRF Connect, app próprio) enxerga o ESP32 emulado. | Desenvolver app mobile + firmware sem placa. | 4+ |
+| O16 | **Modo Simulação estilo Packet Tracer**: pacotes de rede e transações I2C/SPI animados, passo a passo (D14). | Ensinar IoT e depurar protocolo vendo o que acontece. | 3 |
 
 ## Fontes
 
