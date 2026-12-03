@@ -34,7 +34,7 @@ pub fn executar(o: Opcoes) -> Result<()> {
     }
     if !o.so_esp32.is_empty() {
         bail!(
-            "{} só vale para ESP32 (--chip esp32 ou esp32s3)",
+            "{} só vale para a família ESP32 (--chip esp32, esp32s3, esp32c3 ou esp32c6)",
             o.so_esp32.join(", ")
         );
     }

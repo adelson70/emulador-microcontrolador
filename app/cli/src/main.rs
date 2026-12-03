@@ -69,8 +69,8 @@ enum Cmd {
         /// s3-devkitc-1 ou s3-devkitc-1-n16r8. Padrão: devkit-v1.
         #[arg(long)]
         placa: Option<String>,
-        /// Chip: esp32, esp32s3, atmega328p (Arduino Uno) ou rp2040 (Pico). Sem --placa, escolhe
-        /// a placa padrão do chip.
+        /// Chip: esp32, esp32s3, esp32c3, esp32c6, atmega328p (Arduino Uno) ou rp2040 (Pico).
+        /// Sem --placa, escolhe a placa padrão do chip.
         #[arg(long)]
         chip: Option<String>,
         /// Arquivo que guarda a flash entre execuções: o que o firmware grava (NVS, SPIFFS)
@@ -84,7 +84,7 @@ enum Cmd {
         /// Tempo emulado, em segundos.
         #[arg(long, default_value_t = 5.0)]
         segundos: f64,
-        /// Bootloader do build (vai para 0x1000 no esp32, 0x0 no esp32s3).
+        /// Bootloader do build (vai para 0x1000 no esp32, 0x0 no esp32s3, esp32c3 e esp32c6).
         #[arg(long, requires = "particoes")]
         bootloader: Option<PathBuf>,
         /// Tabela de partições do build (vai para 0x8000).

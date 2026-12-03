@@ -6,8 +6,9 @@ automatizado ali mexendo e criando o laboratório, precisa ser em tempo real, ap
 agente ali e ele vai criando as coisas"*.
 
 **Estado: implementado** (laboratório, rede, peças, fios, avisos, salvar/abrir, desfazer, cursor ao
-vivo, importar, exportar e, desde a fase 3, **execução do firmware** no laboratório: ESP32, Arduino
-Uno e Raspberry Pi Pico, com as peças reagindo aos pinos).
+vivo, importar, exportar e, desde a fase 3, **execução do firmware** no laboratório: ESP32,
+ESP32-S3, Arduino Uno e Raspberry Pi Pico, com as peças reagindo aos pinos; a interface desenha a
+execução e o agente aparece clicando nos botões dela; rede ligada à execução e modo Simulação).
 
 ## Como funciona
 
@@ -92,7 +93,8 @@ pino 'GPIO99' (veja catalogo → placa_esp32_devkit_v1)"*), para o agente se cor
 
 ## Executar (fase 3)
 
-Cada microcontrolador do laboratório (`esp32-devkit-v1`, `arduino-uno`, `raspberry-pi-pico`) roda
+Cada microcontrolador do laboratório (`esp32-devkit-v1`, `esp32-s3-devkitc-1`, `arduino-uno`,
+`raspberry-pi-pico`) roda
 numa **thread própria**, com o relógio emulado (D13). Os pinos da placa ligam à bancada pela
 netlist do laboratório: o solver (`eletrica`) resolve LED, resistor, botão (com rebote),
 potenciômetro, LDR e NTC; as peças com protocolo (DHT22, SSD1306, LCD I2C, HC-SR04, relé, servo,
@@ -112,10 +114,10 @@ Fluxo do agente:
 | Ferramenta | Argumentos | Resposta |
 |---|---|---|
 | `firmware_carregar` | `dispositivo`, `caminho` (arquivo ou pasta de build), `base64`, `bootloader`+`particoes` (ESP32), `nome` | estado da execução (`pausado`) |
-| `compilar` | `pasta`, `fqbn`, `dispositivo`, `nucleo_versao`, `bibliotecas`, `sem_baixar` | `sucesso`, `saida`, `artefatos`, `uso`; com `dispositivo` também grava o firmware |
+| `compilar` | `pasta` **ou** `codigo` (texto do `.ino`), `fqbn`, `dispositivo`, `nucleo_versao`, `bibliotecas`, `sem_baixar` | `sucesso`, `saida`, `artefatos`, `uso`; com `dispositivo` também grava o firmware. `codigo` é gravado em `<temp>/emulador-mcu/esbocos/esboco_<disp>/` (nome saneado, até 1 MB); sem `pasta` nem `codigo` é erro |
 | `executar` | `dispositivo`, `velocidade`, `por_segundos`, `esperar` | estado da execução |
 | `pausar`, `reiniciar` | `dispositivo` | estado; `reiniciar` deixa pausado |
-| `serial_ler` | `dispositivo`, `tudo` | `{texto}` desde a última leitura (até 1 MB guardado) |
+| `serial_ler` | `dispositivo`, `tudo`, `desde` | `{texto}` desde a última leitura (até 1 MB guardado); com `desde` (posição em bytes) lê dali **sem mexer no cursor** da última leitura e devolve também `fim` (a interface usa isto para não roubar a leitura do agente) |
 | `serial_escrever` | `dispositivo`, `texto`, `porta` | `{bytes}` |
 | `serial_esperar` | `dispositivo`, `texto`, `timeout` (s, padrão 10) | `{encontrado, texto}`; erro com a serial recente se vencer o prazo, se pausar ou se o chip parar |
 | `pino_ler` | `dispositivo`, `pino` | `{nivel, tensao_v, modo}` como o circuito resolveu |
@@ -136,6 +138,10 @@ vários, o erro lista os ids.
 | Raspberry Pi Pico | `.uf2` ou `.bin` | `.uf2` ou `.bin` |
 
 O ESP32 precisa da ROM de máscara (D10): o app procura na pasta de dados e baixa se faltar.
+ESP32-S3 aceita os mesmos formatos (boot direto no app incluso). As placas `esp32-c3-devkitm-1` e
+`esp32-c6-devkitc-1` já entram no Mapa e na bancada, com pinagem e avisos, mas **ainda não rodam
+firmware no laboratório** (`execucao/src/firmware.rs` só cria `esp32`/`esp32s3`; a CLI `rodar
+--chip esp32c3|esp32c6` roda).
 
 ### Estado da execução (`execucao_estado` e mensagem `execucao`)
 
@@ -168,7 +174,20 @@ dispositivo):
 O estado inicial (`{"tipo":"estado"}`) e o resultado de `laboratorio_estado` trazem a chave
 `execucao` com o estado de cada dispositivo que tem firmware. Mexer no laboratório (peça, fio…)
 com o firmware rodando refaz a netlist sem reiniciar o chip; remover o dispositivo encerra a
-execução dele. A interface ainda não desenha o estado da execução (a tela é de outra fase).
+execução dele. A interface desenha esse estado (`app/ui/execucao.js`, ver [05](05-telas-e-fluxo.md)).
+
+As ações de execução que mudam algo (`firmware_carregar`, `compilar`, `executar`, `pausar`,
+`reiniciar`, `serial_escrever`, `pino_definir`, `peca_ajustar`) também geram a mensagem `evento`,
+como as de montagem: o agente espera o `ack` da animação. O `foco` vai para a bancada do
+dispositivo e traz `alvo`:
+
+| `foco.alvo.tipo` | `id` | A interface |
+|---|---|---|
+| `controle` | nome da ação (`executar`, `pausar`…; `serial_escrever` aponta o campo da serial) | o cursor do agente vai até o botão da barra e clica |
+| `peca` | id da peça (`peca_ajustar`) | aponta a peça |
+| `pino` | nome do pino (`pino_definir`) | aponta o pino da placa |
+
+Leituras (`serial_ler`, `pino_ler`, `execucao_estado`…) não geram evento.
 
 ### Limites conhecidos
 
@@ -317,7 +336,8 @@ podemos copiar nem usar como referência. Pedir `formato: velxio` devolve esse m
 houver formato documentado, entra com arquivos de teste próprios.
 
 **Pendentes:** ESP-IDF, KiCad (importar), EasyEDA; peça genérica para o que não tem equivalente;
-código guardado no projeto (fase 1); botão Importar/Exportar na interface.
+código guardado no projeto (fase 1). O botão Importar/Exportar na interface existe desde a
+integração 3 (o código importado vai para o editor).
 
 ## Exportar (`laboratorio_exportar`, D19)
 
@@ -341,7 +361,9 @@ evento na interface. Código em `importar/src/exportar.rs`.
 
 ## Avisos elétricos que o agente (e o usuário) recebem
 
-Curto 3V3/VIN–GND · 3V3 e VIN no mesmo nó · GPIO12 em alto (strapping, não dá boot) · LED sem
+Curto 3V3/VIN–GND · 3V3 e VIN no mesmo nó · pino de strapping no nível errado (por chip: GPIO12
+no ESP32; GPIO45/0/46 no S3; GPIO9/8/2 no C3; GPIO9/8 no C6) · pino já usado pela placa (USB
+nativo, console; info) · LED sem
 resistor · LED invertido · pinos da mesma peça em curto (mesma coluna) · saída em GPIO34–39 (só
 entrada) · ADC2 com Wi-Fi · SSD1306 fora de SDA 21/SCL 22 · ECHO do HC-SR04 (5 V) direto no GPIO
 · pino solto · pino que só chega a uma trilha sem alimentação · microcontrolador sem rede · fontes
@@ -364,6 +386,6 @@ Gerado inteiro pelo MCP (roteiro de teste com 24 chamadas).
 
 ## Próximo no MCP
 
-O botão Importar/Exportar na interface e a tela que desenha a execução (LED aceso, display,
-serial ao vivo) com as mensagens `execucao` do WebSocket. Na rede: virar `rede_*`, `eventos` e
-`simulacao` em variantes de `Comando` (com `desfazer` e gravação no arquivo).
+Na rede: virar `rede_*`, `eventos` e `simulacao` em variantes de `Comando` (com `desfazer` e
+gravação no arquivo). C3 e C6 rodando firmware no laboratório (`criar_por_chip`) e o mapa de ADC
+por placa (`execucao/src/bancada.rs`).
