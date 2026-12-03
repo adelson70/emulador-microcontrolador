@@ -135,7 +135,13 @@ struct Interno {
     /// Portas do PC que nenhum roteador alcança (a API do app: o firmware não comanda o
     /// emulador). Ver docs/seguranca/auditoria-03-12-2026.md, EMU-SA-01.
     portas_pc_bloqueadas: Vec<u16>,
+    /// Quadros de todas as redes para o `.pcap` (`rede_captura`).
+    captura: rede::pcap::Captura,
+    captura_ligada: bool,
 }
+
+/// Quanto a captura guarda no máximo (todas as redes juntas); passando, os mais antigos saem.
+pub const LIMITE_CAPTURA: usize = 32 * 1024 * 1024;
 
 /// A rede de todo o laboratório. Compartilhada (`Arc`) entre o servidor e as sessões.
 #[derive(Default)]
@@ -214,6 +220,13 @@ impl Interno {
 
     /// Passa os eventos novos de cada rede para o registro do laboratório.
     fn coletar(&mut self) {
+        if self.captura_ligada {
+            for r in self.redes.values_mut() {
+                for (t, q) in r.rede.retirar_captura() {
+                    self.captura.anotar(t, &q);
+                }
+            }
+        }
         let mut novos = Vec::new();
         for (id, r) in self.redes.iter_mut() {
             for ev in r.rede.retirar_eventos() {
@@ -246,6 +259,9 @@ impl Interno {
         cfg.mac_roteador = [0x02, 0x53, 0x49, 0x4d, 0x00, base[2]];
         cfg.ssid = wifi.ssid;
         let mut rede = Rede::nova(cfg);
+        if self.captura_ligada {
+            rede.capturar(Some(LIMITE_CAPTURA));
+        }
         let mut portas = BTreeMap::new();
         for (id, m) in membros {
             match m.tipo.as_str() {
@@ -535,6 +551,41 @@ impl RedeLaboratorio {
             r.rede.avancar(agora);
         }
         i.coletar();
+    }
+
+    /// Liga (começa do zero) ou desliga a captura dos quadros de todas as redes. Desligada, o
+    /// que foi capturado continua guardado para exportar.
+    pub fn captura_ligar(&self, ligar: bool) {
+        let mut i = self.interno.lock().unwrap();
+        i.coletar();
+        if ligar {
+            i.captura = rede::pcap::Captura::nova(LIMITE_CAPTURA);
+        }
+        i.captura_ligada = ligar;
+        for r in i.redes.values_mut() {
+            r.rede.capturar(ligar.then_some(LIMITE_CAPTURA));
+        }
+    }
+
+    /// `{ligada, quadros, bytes, descartados}` da captura.
+    pub fn captura_json(&self) -> Value {
+        let mut i = self.interno.lock().unwrap();
+        i.coletar();
+        json!({
+            "ligada": i.captura_ligada,
+            "quadros": i.captura.len(),
+            "bytes": i.captura.bytes(),
+            "descartados": i.captura.descartados(),
+        })
+    }
+
+    /// O `.pcap` do que foi capturado, em ordem de tempo (as redes são juntadas).
+    pub fn captura_pcap(&self) -> Vec<u8> {
+        let mut i = self.interno.lock().unwrap();
+        i.coletar();
+        let mut q: Vec<&(u64, Vec<u8>)> = i.captura.quadros().collect();
+        q.sort_by_key(|(t, _)| *t);
+        rede::pcap::pcap_de(q.into_iter().map(|(t, x)| (*t, x.as_slice())))
     }
 
     /// Acesso direto à `Rede` de um roteador (testes, PC virtual).

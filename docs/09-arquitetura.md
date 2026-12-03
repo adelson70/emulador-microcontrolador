@@ -35,7 +35,7 @@ emulador-microcontrolador/
 ├── rede/                 rede virtual (D15), movida por Rede::avancar(instante_us): switch,
 │                         wifi (802.11 ↔ Ethernet), gateway (NAT com smoltcp, portas publicadas),
 │                         dhcp, dns, relay, pilha, servico, estacao (PC virtual), http, mqtt,
-│                         espnow, eventos (JSON para o modo Simulação), simulacao.rs (switch
+│                         espnow, eventos (JSON para o modo Simulação), pcap (captura .pcap), simulacao.rs (switch
 │                         retém quadros do filtro; passo a passo), ponte (feature `ponte`:
 │                         Npcap/AF_PACKET; wpcap.dll só de %SystemRoot%\System32). Ligada à
 │                         execução por execucao/src/rede_lab.rs. Segurança do NAT: o
@@ -183,7 +183,7 @@ emulador-microcontrolador/
 ├── pecas/                  ✅ peças nativas (uma por arquivo) + carregador de peças declarativas (JSON/SVG)
 ├── rede/                   ✅ modos Isolada/NAT/Publicada/Ponte/Hotspot (D15), roteador e switch
 │   │                         virtuais, redirecionamento de porta, mDNS, pcap, falhas, MAC-NAT
-│   │                         (✅ até Publicada + ponte em feature; falta mDNS, pcap, falhas, MAC-NAT)
+│   │                         (✅ até Publicada + ponte em feature + pcap.rs; falta mDNS, falhas, MAC-NAT)
 │   └── auxiliar/             binário mínimo com privilégio (raw socket/TAP/Npcap) que só troca
 │                             quadros com a placa de rede do PC; o app fala com ele por socket local
 ├── simulacao/              modo Simulação (D14): fila de eventos, passo a passo, filtros

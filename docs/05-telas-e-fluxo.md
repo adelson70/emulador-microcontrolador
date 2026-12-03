@@ -122,7 +122,7 @@ e eventos de barramento (I2C) e de GPIO na lista.
 | Plotter | gráfico de números impressos na serial (formato do Arduino IDE) | implementado |
 | Lógica | traço dos pinos ligados ao circuito, janela de 2 a 30 s, exporta VCD | implementado (amostra até 10 por segundo) |
 | Compilação | saída do arduino-cli, flash/RAM, dicas em pt-BR | implementado |
-| Rede | modo de rede, SSID virtual, IP, **o que está exposto na LAN**, redirecionamentos, tráfego ao vivo, "gravar pcap" | planejado; hoje os eventos e as portas publicadas ficam no painel lateral de rede (2b) |
+| Rede | modo de rede, SSID virtual, IP, **o que está exposto na LAN**, redirecionamentos, tráfego ao vivo, "gravar pcap" | planejado; hoje os eventos, as portas publicadas e a captura (**● Capturar** / **Baixar .pcap**, integração 3) ficam no painel lateral de rede (2b) |
 | Avisos | problemas elétricos com link para a peça | fica na aba lateral **Atividade**, não embaixo |
 
 ### 4. Configurações

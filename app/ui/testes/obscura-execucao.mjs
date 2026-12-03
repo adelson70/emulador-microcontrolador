@@ -338,6 +338,27 @@ await foto('mega-uart1');
 await page.selectOption('#serial-porta', '0');
 await page.click('#btn-pausar').catch(() => {});
 
+// ------------------------------------------------------------ captura da rede (.pcap)
+// Roteador + PC virtual: o DHCP do PC entra na captura ligada pelo botão do painel de eventos.
+await page.click('#btn-mapa');
+const rot = (await agente('dispositivo_adicionar', { tipo: 'roteador-wifi' })).id;
+const pcv = (await agente('dispositivo_adicionar', { tipo: 'pc-virtual' })).id;
+await page.click('#sim-captura');
+await page.waitForFunction(() => /Parar/.test(document.querySelector('#sim-captura').textContent), null, { timeout: 5000 }).catch(() => {});
+ok('botão Capturar liga a captura', /Parar/.test(await page.textContent('#sim-captura')));
+await agente('rede_conectar', { a: pcv, b: rot }).catch((e) => console.log('rede_conectar:', String(e)));
+await page.waitForFunction(async () => {
+  const r = await fetch('/api/comando', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ator: 'usuario', comando: { acao: 'rede_captura' } }) });
+  const j = await r.json();
+  return j.ok && j.resultado.dados.quadros >= 4;
+}, null, { timeout: 20000, polling: 500 }).catch(() => {});
+await page.click('#sim-pcap');
+await dormir(500);
+const pcap = await page.evaluate(() => { const u = window.__ultimoDownload; return u ? { nome: u.nome, magic: Array.from(u.texto.slice(0, 4)), tam: u.texto.length } : null; });
+ok('Baixar .pcap traz o DHCP do PC virtual', !!pcap && pcap.nome === 'rede.pcap' && pcap.magic.join(',') === '212,195,178,161' && pcap.tam > 24 + 4 * 300, JSON.stringify(pcap));
+await page.click('#sim-captura');
+await foto('captura-pcap');
+
 // ------------------------------------------------------------ fim
 await page.click('#btn-mapa');
 await dormir(400);

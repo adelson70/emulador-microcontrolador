@@ -254,7 +254,7 @@ Falta:
 - **Não verificado**: ponte com placa real (só compila; precisa de admin/Npcap) e MAC-NAT do
   Wi-Fi; publicar em `0.0.0.0` (teste `#[ignore]`); `rede` no Linux (só `cargo check`); NAT para a
   internet pública; 20/100 dispositivos; ping para fora e RST tardio de NAT.
-- Faltam mDNS, perda/latência/jitter por porta, pcap, IPv6, detecção de rede pública, 802.1X,
+- Faltam mDNS, perda/latência/jitter por porta, ~~pcap~~ (feito na integração 3), IPv6, detecção de rede pública, 802.1X,
   binário auxiliar com `setcap`; serial externa (pty/RFC2217); clonar/gravar em lote, roteiros de
   cenário, regimes sincronizado/tempo real; exemplos WebServer/MQTT/HTTPS/NTP.
 - ESP32: a direção do pino é inferida pelos eventos (falta `Esp32::gpio_estado` em `mcu-esp32`);
@@ -399,7 +399,7 @@ Pendente, por fase (detalhes nas seções acima; revisto em 03/12/2026 no fim da
 - **Fase 3:** ~~ações de rede fora do `Comando`~~ (`rede_wifi` virou comando do laboratório;
   `rede_publicar` fica fora do arquivo de propósito); exemplos `webserver` e
   `mqtt` nunca compilados (mesmo núcleo esp32); ESP-NOW e NAT para a internet com firmware real;
-  ponte real (Npcap/raw socket, precisa de verificação em hardware); mDNS, pcap, falhas, serial
+  ponte real (Npcap/raw socket, precisa de verificação em hardware); mDNS, ~~pcap~~, falhas, serial
   externa; uma rede por roteador; 20/100 dispositivos medidos.
 - **Fase 4:** Velxio (sem formato público), ESP-IDF, KiCad e EasyEDA como origem; Arduino do núcleo
   do Fritzing sem nomes de pino. ~~Importador recusa Uno/Pico/S3~~, ~~código do sketch no

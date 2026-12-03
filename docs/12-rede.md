@@ -113,7 +113,10 @@ Código em [`rede/`](../rede). Tudo anda por um relógio de simulação em micro
   pública/802.1X, binário auxiliar com `setcap` no Linux.
 - Anúncio mDNS (`meu-esp32.local`) no modo Publicada; multicast em geral.
 - Perda, latência e jitter por porta (hoje só liga/desliga a porta).
-- Captura pcap do tráfego (o registro de eventos existe; o arquivo `.pcap` não).
+- ~~Captura pcap do tráfego~~ — feita em 03/12/2026 (`rede/src/pcap.rs`, `rede_captura`, botões no
+  painel de eventos): quadros Ethernet de todas as redes do laboratório, juntos em ordem de tempo,
+  link-type Ethernet, instante = relógio da rede emulada; desligada por padrão e limitada a 32 MiB.
+  O que passa pela ponte real só entra do lado virtual (o quadro que o roteador vê).
 - ESP-NOW com firmware real: depende do esp32sim emitir o quadro de ação (o laboratório já
   liga os ESP32 na mesma rede; falta o quadro sair do chip).
 - Gravar SSID, senha e portas publicadas no arquivo do laboratório (variantes de `Comando`).

@@ -372,3 +372,51 @@ fn exemplos_de_rede_montam_a_rede_do_laboratorio() {
         assert!(rl.config_wifi("esp32-1").is_some(), "{pasta}");
     }
 }
+
+/// `rede_captura`: com a captura ligada, o DHCP do PC virtual vai para o `.pcap` (Ethernet, em
+/// ordem de tempo); desligada, nada novo entra, mas o que já foi capturado fica.
+#[test]
+fn captura_da_rede_vira_pcap() {
+    let mut lab = Laboratorio::novo("rede");
+    let roteador = adicionar(&mut lab, "roteador-wifi");
+    let pc = adicionar(&mut lab, "pc-virtual");
+    ligar(&mut lab, &pc, &roteador);
+    let rl = RedeLaboratorio::nova();
+    rl.atualizar(&lab);
+    assert_eq!(rl.captura_json()["ligada"], false);
+    rl.captura_ligar(true);
+    for _ in 0..1000 {
+        rl.avancar_todas(5_000);
+        if rl
+            .com_rede(&roteador, |r| r.estacao(IdEstacao(0)).ip())
+            .flatten()
+            .is_some()
+        {
+            break;
+        }
+    }
+    let info = rl.captura_json();
+    let n = info["quadros"].as_u64().unwrap();
+    assert!(n >= 4, "DHCP tem ao menos 4 quadros: {info}");
+    let p = rl.captura_pcap();
+    assert_eq!(&p[..4], &[0xd4, 0xc3, 0xb2, 0xa1]);
+    assert_eq!(u32::from_le_bytes(p[20..24].try_into().unwrap()), 1);
+    // primeiro quadro: DHCP Discover em broadcast
+    let tam = u32::from_le_bytes(p[32..36].try_into().unwrap()) as usize;
+    let quadro = &p[40..40 + tam];
+    assert_eq!(&quadro[..6], &[0xff; 6]);
+    // instantes em ordem
+    let mut pos = 24;
+    let mut antes = 0u64;
+    while pos < p.len() {
+        let s = u32::from_le_bytes(p[pos..pos + 4].try_into().unwrap()) as u64;
+        let us = u32::from_le_bytes(p[pos + 4..pos + 8].try_into().unwrap()) as u64;
+        let t = s * 1_000_000 + us;
+        assert!(t >= antes);
+        antes = t;
+        pos += 16 + u32::from_le_bytes(p[pos + 8..pos + 12].try_into().unwrap()) as usize;
+    }
+    rl.captura_ligar(false);
+    rl.avancar_todas(2_000_000);
+    assert_eq!(rl.captura_json()["quadros"].as_u64().unwrap(), n);
+}

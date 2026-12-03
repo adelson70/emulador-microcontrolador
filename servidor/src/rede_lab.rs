@@ -18,7 +18,13 @@ use std::sync::Arc;
 use std::time::Duration;
 
 /// Ações tratadas aqui.
-pub(crate) const ACOES: &[&str] = &["rede_estado", "rede_publicar", "eventos", "simulacao"];
+pub(crate) const ACOES: &[&str] = &[
+    "rede_estado",
+    "rede_captura",
+    "rede_publicar",
+    "eventos",
+    "simulacao",
+];
 
 /// De quanto em quanto tempo o relógio do PC move a rede sem sessão.
 const TIQUE: Duration = Duration::from_millis(5);
@@ -187,6 +193,50 @@ impl App {
                     ),
                     dados,
                 ))
+            }
+            "rede_captura" => {
+                // Liga/desliga a captura e, com `exportar` ou `caminho`, devolve o `.pcap`.
+                if let Some(l) = v.get("ligar").and_then(Value::as_bool) {
+                    let r2 = rede.clone();
+                    crate::exec::bloqueante(move || {
+                        r2.captura_ligar(l);
+                        Ok(())
+                    })
+                    .await?;
+                }
+                let mut dados = rede.captura_json();
+                let caminho = texto(&v, "caminho").filter(|c| !c.trim().is_empty());
+                let exportar = v.get("exportar").and_then(Value::as_bool) == Some(true);
+                let mut msg = format!(
+                    "captura {}: {} quadro(s), {} KiB",
+                    if dados["ligada"] == true {
+                        "ligada"
+                    } else {
+                        "desligada"
+                    },
+                    dados["quadros"],
+                    dados["bytes"].as_u64().unwrap_or(0).div_ceil(1024)
+                );
+                if exportar || caminho.is_some() {
+                    let pcap = rede.captura_pcap();
+                    if let Some(c) = caminho {
+                        let mut destino = std::path::PathBuf::from(c);
+                        if destino.is_dir() {
+                            destino.push("rede.pcap");
+                        } else if destino.extension().and_then(|e| e.to_str()) != Some("pcap") {
+                            destino.set_extension("pcap");
+                        }
+                        tokio::fs::write(&destino, &pcap).await.map_err(|e| {
+                            format!("não consegui gravar {}: {e}", destino.display())
+                        })?;
+                        msg += &format!(". Gravado em {} (abre no Wireshark)", destino.display());
+                        dados["arquivo"] = json!(destino);
+                    }
+                    if exportar {
+                        dados["base64"] = json!(execucao::base64::codificar(&pcap));
+                    }
+                }
+                Ok((msg, dados))
             }
             "simulacao" => self.simulacao(v).await,
             outro => Err(format!("comando de rede desconhecido: {outro}")),

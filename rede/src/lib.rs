@@ -19,6 +19,7 @@ pub mod eventos;
 pub mod gateway;
 pub mod http;
 pub mod mqtt;
+pub mod pcap;
 pub mod pilha;
 pub mod ponte;
 pub mod quadro;

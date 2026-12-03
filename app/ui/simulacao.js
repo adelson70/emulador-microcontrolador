@@ -24,6 +24,7 @@
 
   const css = `
   #sim-botao, #sim-controles button { white-space: nowrap; }
+  #sim-captura.ligado { background: #C62828; border-color: #C62828; color: #fff; }
   #sim-botao.ligado { background: var(--info); border-color: var(--info); color: #fff; font-weight: 600; }
   #sim-painel h3 { display: flex; align-items: center; gap: 6px; }
   #sim-controles { display: flex; gap: 6px; flex-wrap: wrap; margin: 4px 0 6px; }
@@ -84,6 +85,8 @@
   const bPasso = el('button', { title: 'Entrega o próximo pacote (anda o tempo até aparecer um)' }, controles, 'Passo');
   const bDez = el('button', { title: 'Dez passos' }, controles, '10 passos');
   const bLimpar = el('button', { title: 'Limpa a lista (só na tela)' }, controles, 'limpar');
+  const bCaptura = el('button', { id: 'sim-captura', title: 'Grava os quadros de todas as redes para abrir no Wireshark (começa do zero)' }, controles, '● Capturar');
+  const bPcap = el('button', { id: 'sim-pcap', title: 'Baixa a captura em .pcap' }, controles, 'Baixar .pcap');
   const filtroEl = el('div', { id: 'sim-filtro' }, painel);
   const caixas = {};
   for (const p of PROTOCOLOS) {
@@ -237,6 +240,33 @@
   bPasso.addEventListener('click', () => passos(1));
   bDez.addEventListener('click', () => passos(10));
   bLimpar.addEventListener('click', () => { s.ao_vivo = []; detalhe.hidden = true; desenhar(); });
+  let capturando = false;
+  function desenharCaptura() {
+    bCaptura.textContent = capturando ? '■ Parar captura' : '● Capturar';
+    bCaptura.classList.toggle('ligado', capturando);
+  }
+  bCaptura.addEventListener('click', async () => {
+    try {
+      const r = await pedir({ acao: 'rede_captura', ligar: !capturando });
+      capturando = !!r.dados.ligada;
+      avisar(r.mensagem);
+    } catch (e) { avisar(e.message); }
+    desenharCaptura();
+  });
+  bPcap.addEventListener('click', async () => {
+    try {
+      const r = await pedir({ acao: 'rede_captura', exportar: true });
+      if (!r.dados.quadros) { avisar('a captura está vazia: ligue "● Capturar" e rode o firmware'); return; }
+      const bin = Uint8Array.from(atob(r.dados.base64), (c) => c.charCodeAt(0));
+      const url = URL.createObjectURL(new Blob([bin], { type: 'application/vnd.tcpdump.pcap' }));
+      const a = el('a', { href: url, download: 'rede.pcap' }, document.body);
+      window.__ultimoDownload = { nome: 'rede.pcap', texto: bin };
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 5000);
+      avisar(`rede.pcap: ${r.dados.quadros} quadro(s)`);
+    } catch (e) { avisar(e.message); }
+  });
   // Várias caixas marcadas em seguida viram um pedido só (a ordem das respostas não importa).
   let esperaFiltro = null;
   filtroEl.addEventListener('change', () => {

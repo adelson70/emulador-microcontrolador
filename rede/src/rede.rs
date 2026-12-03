@@ -130,6 +130,8 @@ pub struct Rede {
     portas: BTreeMap<Porta, InfoPorta>,
     espnow: EspNow,
     eventos: Registro,
+    /// Quadros brutos para o `.pcap` (só quando ligada).
+    captura: Option<crate::pcap::Captura>,
     ponte: Option<Box<dyn PortaExterna>>,
     agora_us: u64,
     seq80211: u16,
@@ -161,6 +163,7 @@ impl Rede {
             portas: BTreeMap::new(),
             espnow: EspNow::novo(),
             eventos,
+            captura: None,
             ponte: None,
             agora_us: 0,
             seq80211: 0,
@@ -262,7 +265,23 @@ impl Rede {
         self.switch.receber(porta)
     }
 
+    /// Liga (`Some(limite em bytes)`) ou desliga (`None`) a captura dos quadros brutos.
+    pub fn capturar(&mut self, limite: Option<usize>) {
+        self.captura = limite.map(crate::pcap::Captura::nova);
+    }
+
+    /// Quadros capturados desde a última retirada: `(instante_us, quadro)`.
+    pub fn retirar_captura(&mut self) -> Vec<(u64, Vec<u8>)> {
+        self.captura
+            .as_mut()
+            .map(crate::pcap::Captura::retirar)
+            .unwrap_or_default()
+    }
+
     fn registrar_evento(&mut self, quadro: &[u8], agora_us: u64) -> Option<EventoPacote> {
+        if let Some(c) = self.captura.as_mut() {
+            c.anotar(agora_us, quadro);
+        }
         let ev = classificar(quadro, agora_us)?;
         self.eventos.registrar(ev.clone());
         Some(ev)
