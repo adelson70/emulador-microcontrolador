@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 30 30" width="30" height="30">
+  <rect x="2" y="12" width="26" height="12" rx="2" fill="#333"/>
+  <line id="alavanca-desligada" x1="15" y1="14" x2="7" y2="3" stroke="#bbb" stroke-width="3"/>
+  <line id="alavanca-ligada" x1="15" y1="14" x2="23" y2="3" stroke="#bbb" stroke-width="3" opacity="0"/>
+  <line x1="8" y1="24" x2="8" y2="30" stroke="#888" stroke-width="1"/>
+  <line x1="22" y1="24" x2="22" y2="30" stroke="#888" stroke-width="1"/>
+</svg>
