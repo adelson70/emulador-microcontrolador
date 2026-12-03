@@ -1,6 +1,6 @@
 //! O ESP8266 pelo trait comum `nucleo::Microcontrolador` (o que laboratório e CLI usam).
 
-use crate::{imagem, Esp8266, Estado as EstadoLocal, CICLOS_POR_SEGUNDO, DESLOCAMENTO_APP_ARDUINO};
+use crate::{imagem, Esp8266, Estado as EstadoLocal, CICLOS_POR_SEGUNDO};
 use nucleo::{
     Erro, Estado, EventoPino, Firmware, FormatoFirmware, InfoMcu, Instante, Microcontrolador,
     Nivel, PinoId, Relogio,
@@ -53,7 +53,7 @@ impl Microcontrolador for Esp8266 {
                     .into(),
             ));
         }
-        if dados.get(DESLOCAMENTO_APP_ARDUINO) == Some(&imagem::MAGIC) {
+        if crate::tem_app_arduino(dados) {
             self.carregar_imagem_flash(dados).map_err(erro)?;
             Ok(FormatoFirmware::ImagemFlash)
         } else {

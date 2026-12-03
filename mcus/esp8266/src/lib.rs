@@ -170,6 +170,14 @@ impl From<ErroElf> for ErroMcu {
     }
 }
 
+/// O arquivo tem o layout do núcleo Arduino: uma imagem `0xE9` válida também em `0x1000`?
+pub fn tem_app_arduino(bytes: &[u8]) -> bool {
+    bytes.first() == Some(&imagem::MAGIC)
+        && bytes
+            .get(DESLOCAMENTO_APP_ARDUINO..)
+            .is_some_and(|resto| Imagem::ler(resto).is_ok())
+}
+
 /// Como o chip dá boot (repetido a cada reset).
 #[derive(Clone, Debug, Default)]
 enum Boot {
@@ -339,7 +347,7 @@ impl Esp8266 {
                 tem,
             });
         }
-        let inicio = if bytes.get(DESLOCAMENTO_APP_ARDUINO) == Some(&imagem::MAGIC) {
+        let inicio = if tem_app_arduino(bytes) {
             DESLOCAMENTO_APP_ARDUINO
         } else {
             0
