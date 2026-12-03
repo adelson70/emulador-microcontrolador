@@ -952,7 +952,7 @@ function dialogoImportar() {
     for (const f of ['auto', 'wokwi', 'fritzing', 'simulide', 'arduino', 'platformio']) { const o = document.createElement('option'); o.value = f; o.textContent = f; s.appendChild(o); }
     const p = document.createElement('p');
     p.className = 'dica';
-    p.textContent = 'Adiciona um ESP32 novo com a bancada importada; o que já existe fica. Ctrl+Z desfaz.';
+    p.textContent = 'Adiciona um microcontrolador novo (a placa do projeto) com a bancada importada; o que já existe fica. Ctrl+Z desfaz.';
     corpo.appendChild(p);
   }, async (corpo) => {
     const arq = corpo.querySelector('#imp-arquivo').files[0];

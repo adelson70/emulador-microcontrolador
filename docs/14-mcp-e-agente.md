@@ -79,7 +79,7 @@ O processo do `mcp` tem de rodar com o mesmo usuário do app.
 | | `catalogo` | tipos de dispositivos e peças, pinos, furos, formato dos pontos, coordenadas, cores |
 | | `circuito_verificar` | avisos elétricos de um dispositivo ou de todos |
 | Laboratório | `laboratorio_novo`, `laboratorio_renomear`, `laboratorio_salvar`, `laboratorio_abrir`, `desfazer` | arquivo `.json`; depois de salvo, toda mudança é gravada sozinha |
-| Importar | `laboratorio_importar` | projeto do Wokwi, Fritzing, SimulIDE, Arduino IDE ou PlatformIO vira um ESP32 **novo** (ver abaixo) |
+| Importar | `laboratorio_importar` | projeto do Wokwi, Fritzing, SimulIDE, Arduino IDE ou PlatformIO vira um microcontrolador **novo** da placa do projeto (ver abaixo) |
 | Exportar | `laboratorio_exportar` | a bancada de um ESP32 como `diagram.json` do Wokwi ou netlist `.net` do KiCad; não altera o laboratório |
 | Mapa | `dispositivo_adicionar`, `dispositivo_editar`, `dispositivo_remover`, `dispositivo_clonar` | ESP32 (DevKit V1, S3, C3, C6), Arduino Uno e Mega, Raspberry Pi Pico, roteador, switch, broker MQTT, servidor HTTP, PC, celular, nuvens; clonar N com MAC/IP próprios |
 | Rede | `rede_conectar`, `rede_desconectar`, `rede_configurar` | Wi-Fi/cabo; DHCP por roteador (10.0.2.x, 10.0.3.x…); switch transparente; IP fixo; modo isolada/nat/publicada/ponte |
@@ -284,8 +284,11 @@ Arduino; arquivo pela extensão (`.json`, `.fzz`/`.fz`, `.sim1`/`.simu`, `.ino`/
 `platformio.ini`); `conteudo` pelo começo do texto (`{` Wokwi, `<` Fritzing ou SimulIDE, `[`
 PlatformIO; sketch só com `formato: arduino`).
 
-- **Adiciona, não substitui.** Cria um ESP32 novo (nome = pasta ou arquivo do projeto) com a
-  bancada importada; o que já existe fica. Entra no desfazer como uma ação só. Se der erro no meio,
+- **Adiciona, não substitui.** Cria um microcontrolador novo (nome = pasta ou arquivo do projeto)
+  com a bancada importada. A placa segue o projeto: ESP32 DevKit V1, ESP32-S3/C3/C6, Arduino
+  Uno (Nano vira Uno), Mega ou Pi Pico (Pico W vira Pico); no Wokwi, `GND.1` = `GND`, `GND.2` =
+  `GND2` (o N-ésimo, se a placa tiver); Fritzing e SimulIDE continuam criando ESP32 DevKit V1.
+  Placa sem equivalente (ESP8266, S2/H2/P4, Leonardo) é recusada; o que já existe fica. Entra no desfazer como uma ação só. Se der erro no meio,
   o laboratório não muda.
 - Tudo é criado por `peca_adicionar` e `fio_ligar` (`laboratorio::aplicar`): a validação é a mesma
   da interface e do agente.

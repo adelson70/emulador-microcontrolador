@@ -280,12 +280,20 @@ board = uno
     }
 
     #[test]
-    fn placa_de_outra_familia_e_recusada_sem_mudar_o_laboratorio() {
+    fn placa_sem_equivalente_e_recusada_sem_mudar_o_laboratorio() {
+        let ini = "[env:d1]\nplatform = espressif8266\nboard = nodemcuv2\nframework = arduino\n";
+        let mut lab = Laboratorio::novo("t");
+        let e = importar(&mut lab, ini, &[], None).unwrap_err();
+        assert!(e.contains("ESP8266"), "{e}");
+        assert!(lab.dispositivos.is_empty());
+    }
+
+    #[test]
+    fn placa_avr_vira_arduino_uno() {
         let ini = INI.replace("default_envs = placa", "default_envs = uno");
         let mut lab = Laboratorio::novo("t");
-        let e = importar(&mut lab, &ini, &[], None).unwrap_err();
-        assert!(e.contains("AVR"), "{e}");
-        assert!(lab.dispositivos.is_empty());
+        let r = importar(&mut lab, &ini, &[], None).unwrap();
+        assert_eq!(lab.dispositivo(&r.dispositivo).unwrap().tipo, "arduino-uno");
     }
 
     #[test]

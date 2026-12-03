@@ -32,7 +32,7 @@ pub enum Comando {
     LaboratorioAbrir {
         caminho: String,
     },
-    /// Importa um projeto de outro serviço (Wokwi, Fritzing) como um ESP32 novo (D19). Tratado
+    /// Importa um projeto de outro serviço (Wokwi, Fritzing) como um microcontrolador novo (D19). Tratado
     /// pelo servidor com o crate `importar`.
     LaboratorioImportar {
         formato: Option<String>,

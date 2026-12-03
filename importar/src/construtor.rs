@@ -19,7 +19,16 @@ pub fn avisar(avisos: &mut Vec<String>, m: String) {
 
 /// Cria um ESP32 DevKit V1 novo e devolve o id.
 pub fn criar_esp(lab: &mut Laboratorio, nome: Option<&str>) -> Result<String, String> {
-    let mut d = json!({"acao": "dispositivo_adicionar", "tipo": "esp32-devkit-v1"});
+    criar_placa(lab, "esp32-devkit-v1", nome)
+}
+
+/// Cria um microcontrolador do catálogo (`arduino-uno`, `esp32-s3-devkitc-1`…) e devolve o id.
+pub fn criar_placa(
+    lab: &mut Laboratorio,
+    tipo: &str,
+    nome: Option<&str>,
+) -> Result<String, String> {
+    let mut d = json!({"acao": "dispositivo_adicionar", "tipo": tipo});
     if let Some(n) = nome.filter(|n| !n.trim().is_empty()) {
         d["nome"] = json!(n);
     }
@@ -107,8 +116,8 @@ pub fn resumo_codigo(codigo: &[(String, String)]) -> Vec<ArquivoCodigo> {
 
 /// Importação de um projeto que é só código (Arduino IDE, PlatformIO): cria um ESP32 vazio
 /// (sem peças nem fios) e informa placa, framework, bibliotecas e arquivos de código.
-/// Placa de outra família (AVR, ESP8266, RP2040, ESP32-S3…) é recusada com erro claro: o
-/// laboratório ainda não tem esses chips (fases 6 a 8) e ligar o código a outro chip enganaria.
+/// Placa sem equivalente no catálogo (ESP8266, ESP32-S2/H2/P4, Leonardo…) é recusada com erro
+/// claro: ligar o código a outro chip enganaria.
 #[allow(clippy::too_many_arguments)]
 pub fn projeto_de_codigo(
     lab: &mut Laboratorio,
@@ -124,8 +133,8 @@ pub fn projeto_de_codigo(
     match &placa {
         Some(p) if !p.suportada => {
             return Err(format!(
-                "a placa '{}' ({}) ainda não existe no catálogo do emulador (hoje só o ESP32 DevKit V1; \
-                 as outras famílias entram nas fases 6 a 8). {} arquivo(s) de código lido(s); nada foi importado.",
+                "a placa '{}' ({}) não existe no catálogo do emulador (há ESP32 DevKit V1, ESP32-S3/C3/C6, \
+                 Arduino Uno e Mega e Raspberry Pi Pico). {} arquivo(s) de código lido(s); nada foi importado.",
                 p.id,
                 p.familia,
                 codigo.len()
@@ -147,9 +156,13 @@ pub fn projeto_de_codigo(
     }
     avisar(
         &mut avisos,
-        "projeto só de código: o ESP32 foi criado sem peças nem fios; monte a bancada com peca_adicionar e fio_ligar".into(),
+        "projeto só de código: o microcontrolador foi criado sem peças nem fios; monte a bancada com peca_adicionar e fio_ligar".into(),
     );
-    let disp = criar_esp(lab, nome)?;
+    let tipo = placa
+        .as_ref()
+        .and_then(|p| p.dispositivo)
+        .unwrap_or("esp32-devkit-v1");
+    let disp = criar_placa(lab, tipo, nome)?;
     Ok(crate::Relatorio {
         formato,
         dispositivo: disp,

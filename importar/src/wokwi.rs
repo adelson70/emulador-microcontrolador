@@ -16,11 +16,35 @@ use laboratorio::{aplicar, Comando, Laboratorio};
 use serde_json::{json, Map, Value};
 use std::collections::{BTreeMap, HashMap};
 
-/// Placas do Wokwi tratadas como o nosso ESP32 DevKit V1 (30 pinos).
-pub const PLACAS_ESP32: &[&str] = &[
-    "wokwi-esp32-devkit-v1",
-    "board-esp32-devkit-v1",
-    "board-esp32-devkit-c-v4",
+/// Placa do Wokwi → dispositivo do catálogo e, se for aproximação, o aviso.
+pub const PLACAS: &[(&str, &str, Option<&str>)] = &[
+    ("wokwi-esp32-devkit-v1", "esp32-devkit-v1", None),
+    (
+        "board-esp32-devkit-v1",
+        "esp32-devkit-v1",
+        Some("ESP32 DevKit V1 (30 pinos)"),
+    ),
+    (
+        "board-esp32-devkit-c-v4",
+        "esp32-devkit-v1",
+        Some("ESP32 DevKit V1 (30 pinos)"),
+    ),
+    ("board-esp32-s3-devkitc-1", "esp32-s3-devkitc-1", None),
+    ("board-esp32-c3-devkitm-1", "esp32-c3-devkitm-1", None),
+    ("board-esp32-c6-devkitc-1", "esp32-c6-devkitc-1", None),
+    ("wokwi-arduino-uno", "arduino-uno", None),
+    (
+        "wokwi-arduino-nano",
+        "arduino-uno",
+        Some("Arduino Uno (mesmo ATmega328P)"),
+    ),
+    ("wokwi-arduino-mega", "arduino-mega", None),
+    ("wokwi-pi-pico", "raspberry-pi-pico", None),
+    (
+        "board-pi-pico-w",
+        "raspberry-pi-pico",
+        Some("Raspberry Pi Pico (sem o Wi-Fi do Pico W)"),
+    ),
 ];
 
 /// Protoboards do Wokwi (viram a protoboard da bancada).
@@ -373,6 +397,41 @@ fn pino_esp(p: &str) -> Option<&'static str> {
     normalizar_pino_placa(p)
 }
 
+/// Pino da placa do Wokwi → pino da placa do catálogo. O Wokwi numera repetidos com `.N`
+/// (`GND.1`, `GND.2`, `3V3.2`); aqui `.1` é o primeiro (`GND`) e `.N` o N-ésimo se existir
+/// (`GND2`, `GND_2`), senão o primeiro.
+fn pino_da_placa(tipo: &str, p: &str) -> Option<&'static str> {
+    if tipo == "esp32-devkit-v1" {
+        return pino_esp(p);
+    }
+    let placa = laboratorio::catalogo::placa_de(tipo)?;
+    let p = p.trim();
+    let existe = |n: &str| placa.normalizar(n).filter(|x| *x == n);
+    if let Some(x) = existe(p) {
+        return Some(x);
+    }
+    if !p.eq_ignore_ascii_case("3.3V") {
+        if let Some((base, n)) = p.rsplit_once('.') {
+            if n.chars().all(|c| c.is_ascii_digit()) && !n.is_empty() {
+                let base = if base.eq_ignore_ascii_case("3.3V") {
+                    "3V3"
+                } else {
+                    base
+                };
+                if n != "1" {
+                    for c in [format!("{base}{n}"), format!("{base}_{n}")] {
+                        if let Some(x) = existe(&c) {
+                            return Some(x);
+                        }
+                    }
+                }
+                return placa.normalizar(base);
+            }
+        }
+    }
+    placa.normalizar(p)
+}
+
 enum PinoBb {
     Terminal { coluna: u32, linha: char },
     Trilha { lado: char, sinal: char, n: u32 },
@@ -455,6 +514,7 @@ pub fn importar(
     let mut nao_importadas = vec![];
     let mut ignoradas: HashMap<String, String> = HashMap::new();
     let mut placa: Option<String> = None;
+    let mut tipo_placa: &'static str = "esp32-devkit-v1";
     let mut protoboard: Option<String> = None;
     let mut convertidas: Vec<(String, String, Conversao, i32)> = vec![];
     for p in partes {
@@ -470,20 +530,21 @@ pub fn importar(
             .and_then(Value::as_object)
             .cloned()
             .unwrap_or_default();
-        if PLACAS_ESP32.contains(&tipo) {
+        if let Some((_, nosso, aprox)) = PLACAS.iter().find(|(w, _, _)| *w == tipo) {
             if placa.is_none() {
                 placa = Some(id.to_string());
-                if tipo != "wokwi-esp32-devkit-v1" {
+                tipo_placa = nosso;
+                if let Some(como) = aprox {
                     avisar(
                         &mut avisos,
-                        format!("placa {tipo} tratada como ESP32 DevKit V1 (30 pinos): ligações a pinos que ela não tem ficam de fora"),
+                        format!("placa {tipo} tratada como {como}: ligações a pinos que ela não tem ficam de fora"),
                     );
                 }
             } else {
                 nao_importadas.push(format!("{id} ({tipo}, segunda placa)"));
                 ignoradas.insert(
                     id.into(),
-                    "só a primeira placa vira o ESP32 importado".into(),
+                    "só a primeira placa vira o microcontrolador importado".into(),
                 );
             }
             continue;
@@ -511,7 +572,7 @@ pub fn importar(
     if placa.is_none() {
         avisar(
             &mut avisos,
-            "o diagram.json não tem placa ESP32 (wokwi-esp32-devkit-v1 ou board-esp32-devkit-c-v4); foi criado um ESP32 DevKit V1 vazio".into(),
+            "o diagram.json não tem placa conhecida (ESP32, ESP32-S3/C3/C6, Arduino Uno/Nano/Mega, Pi Pico); foi criado um ESP32 DevKit V1 vazio".into(),
         );
     }
 
@@ -559,14 +620,15 @@ pub fn importar(
             return None;
         }
         if Some(dono) == placa.as_deref() {
-            return match pino_esp(pino) {
+            return match pino_da_placa(tipo_placa, pino) {
                 Some(p) => Some(Ponto::Placa(p)),
                 None => {
+                    let nome_placa = laboratorio::catalogo::tipo_dispositivo(tipo_placa)
+                        .map(|t| t.nome)
+                        .unwrap_or(tipo_placa);
                     avisar(
                         avisos,
-                        format!(
-                            "o ESP32 DevKit V1 não tem o pino '{pino}' ({s}); ligação ignorada"
-                        ),
+                        format!("o {nome_placa} não tem o pino '{pino}' ({s}); ligação ignorada"),
                     );
                     None
                 }
@@ -683,8 +745,8 @@ pub fn importar(
         fios.push((pa, pb, cor_fio(cor)));
     }
 
-    // 5. Cria o ESP32, as peças, os fios internos e os fios.
-    let mut d = json!({"acao": "dispositivo_adicionar", "tipo": "esp32-devkit-v1"});
+    // 5. Cria o microcontrolador, as peças, os fios internos e os fios.
+    let mut d = json!({"acao": "dispositivo_adicionar", "tipo": tipo_placa});
     if let Some(n) = nome.filter(|n| !n.trim().is_empty()) {
         d["nome"] = json!(n);
     }
@@ -824,6 +886,50 @@ mod testes {
             })
         ));
         assert!(ler_pino_bb("xyz").is_none());
+    }
+
+    #[test]
+    fn pinos_das_outras_placas_do_wokwi() {
+        assert_eq!(pino_da_placa("arduino-uno", "13"), Some("D13"));
+        assert_eq!(pino_da_placa("arduino-uno", "GND.1"), Some("GND"));
+        assert_eq!(pino_da_placa("arduino-uno", "GND.2"), Some("GND2"));
+        assert_eq!(pino_da_placa("arduino-uno", "A0"), Some("A0"));
+        assert_eq!(pino_da_placa("arduino-uno", "3.3V"), Some("3V3"));
+        assert_eq!(pino_da_placa("raspberry-pi-pico", "GP15"), Some("GP15"));
+        assert_eq!(pino_da_placa("raspberry-pi-pico", "GND.7"), Some("GND7"));
+        assert_eq!(pino_da_placa("esp32-s3-devkitc-1", "4"), Some("GPIO4"));
+        assert_eq!(pino_da_placa("arduino-mega", "53"), Some("D53"));
+        assert_eq!(pino_da_placa("arduino-uno", "XYZ"), None);
+    }
+
+    #[test]
+    fn diagrama_do_uno_vira_arduino_uno_com_led_no_13() {
+        let diagrama = r#"{"version":1,"parts":[
+            {"type":"wokwi-arduino-uno","id":"uno","top":0,"left":0,"attrs":{}},
+            {"type":"wokwi-led","id":"led1","top":0,"left":0,"attrs":{"color":"red"}}],
+          "connections":[["uno:13","led1:A","green",[]],["led1:C","uno:GND.1","black",[]]]}"#;
+        let mut lab = Laboratorio::novo("t");
+        let r = importar(&mut lab, diagrama, None).unwrap();
+        let d = lab.dispositivo(&r.dispositivo).unwrap();
+        assert_eq!(d.tipo, "arduino-uno");
+        let pontos: Vec<(&str, &str)> = lab
+            .fios
+            .iter()
+            .map(|f| (f.de.as_str(), f.para.as_str()))
+            .collect();
+        assert!(
+            pontos
+                .iter()
+                .any(|(a, b)| *a == "placa:D13" || *b == "placa:D13"),
+            "{pontos:?} {:?}",
+            r.avisos
+        );
+        assert!(
+            pontos
+                .iter()
+                .any(|(a, b)| *a == "placa:GND" || *b == "placa:GND"),
+            "{pontos:?}"
+        );
     }
 
     #[test]

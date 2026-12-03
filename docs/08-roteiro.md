@@ -444,6 +444,8 @@ Pedido do dono: "preciso que implemente tudo até chegar na v1". Um agente só, 
 - LED RGB das DevKits S3/C3/C6 aceso pelos quadros WS2812 do RMT (e NeoPixel no mesmo pino).
 - Tema escuro; exportar SVG/PNG da bancada e lista de materiais (.csv).
 - Código do editor vai no arquivo do laboratório (`codigo_definir`, ferramenta MCP nova).
+- Importar Wokwi, Arduino IDE e PlatformIO cria a placa do projeto (Uno/Nano, Mega, Pico, S3, C3,
+  C6), não só o ESP32 DevKit V1.
 - Roteiro do Obscura com 32 verificações, todas ok.
 
 ## Fase 6 — ESP8266
