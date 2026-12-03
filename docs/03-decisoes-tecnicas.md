@@ -72,8 +72,8 @@ mesmo estilo SVG. Editor de código: Monaco.
 
 - Desenhar placa, protoboard e 30+ componentes em SVG é muito mais rápido na web do que em egui
   ou outra GUI nativa; `wokwi-elements` já entrega dezenas deles prontos e com licença livre.
-- A mesma interface servirá à versão no navegador (o núcleo compila para WebAssembly — o esp32sim
-  já tem build wasm).
+- ~~A mesma interface servirá à versão no navegador (o núcleo compila para WebAssembly).~~
+  Revisto em 03/12/2026 (D18): sem WebAssembly, tudo local.
 - Tauri gera um executável único e pequeno; no Windows usa a WebView2 que já vem no sistema.
 
 **Alternativa descartada.** egui (usado no mic-limpo): ótimo para painéis, ruim para desenho
@@ -126,13 +126,10 @@ de um jeito que impede o boot.
 *03/12/2026*
 
 **Decisão.** Cada peça implementa o trait `Peca` (pinos, reação a eventos de pino, barramentos
-I2C/SPI/UART/1-Wire, desenho). As peças nativas são crates Rust em `pecas/`. Peças externas
-podem vir como **WebAssembly** (rodadas com `wasmtime`), para que qualquer pessoa crie uma peça
-sem recompilar o emulador.
-
-**A verificar** ([06](06-lacunas-e-pendencias.md)): se o formato de peça `.wasm` do esp-emulator
-da Espressif for documentado e de licença aberta, adotá-lo em vez de inventar outro — assim peças
-de um funcionam no outro.
+I2C/SPI/UART/1-Wire, desenho). As peças nativas são código Rust do próprio emulador.
+~~Peças externas como WebAssembly (`wasmtime`).~~ Revisto em 03/12/2026 (D18): peças de terceiros
+vêm como **peça declarativa** (JSON + SVG: pinos, desenho e comportamentos simples — LED, display
+de 7 segmentos, teclado, chave) ou como contribuição em Rust no repositório.
 
 ---
 
@@ -275,6 +272,71 @@ O Npcap não é redistribuível sem licença OEM: o app detecta e orienta a inst
 
 **Por quê.** Sem metas e sem medição contínua, "ultra otimizado" vira promessa. Os números são
 iniciais e serão recalibrados com a medição da fase 1 (L2, L22).
+
+---
+
+## D17 — MCP comanda o app aberto; o agente aparece ao vivo
+
+*03/12/2026* — pedido R19. Detalhes em [14](14-mcp-e-agente.md).
+
+**Decisão.**
+
+- O app (`emulador-mcu abrir`) é a fonte única do estado: servidor local em `127.0.0.1:4810` com a
+  interface, o histórico de desfazer e o salvamento.
+- `emulador-mcu mcp` é um servidor MCP por stdio (JSON-RPC escrito à mão, sem SDK, para não depender
+  de macro que muda a cada versão). Se o app está aberto, manda os comandos para ele; senão, abre
+  um no mesmo processo e mostra a interface.
+- **Ferramenta = comando.** O nome da ferramenta é a `acao` do comando; usuário e agente usam o
+  mesmo caminho.
+- Ações do agente viram eventos animados (cursor, clique, fio desenhado seguindo o cursor, balão).
+  O servidor espera o *ack* da animação antes de responder, então o agente anda no ritmo da tela.
+- Segurança: só `127.0.0.1`, `Host`/`Origin` locais obrigatórios, arquivos só `.json`.
+
+**Interface, por enquanto, no navegador local.** A janela própria (Tauri, D3) vem depois e usa a
+mesma interface. Nos dois casos é página local servida pelo próprio executável, sem internet.
+
+---
+
+## D18 — Sem WebAssembly; tudo local
+
+*03/12/2026* — pedido R20.
+
+**Decisão.** Nada de WebAssembly no projeto: nem núcleo no navegador (a antiga fase 9 "Navegador"
+sai do roteiro), nem peças `.wasm` (D7 revisto), nem o build wasm do esp32sim. Tudo roda no
+executável local (Windows/Linux). A interface é HTML/JS servida pelo próprio executável em
+`127.0.0.1`, sem CDN e sem recurso externo; a compilação de firmware usa toolchains baixadas para
+a pasta de dados (D9). A única rede externa é a que o firmware emulado usar (D15).
+
+**Consequências.** Laboratório em celular/tablet (antiga G4) fica fora; o "laboratório no
+servidor" (O18) continua possível como executável local numa máquina da rede.
+
+---
+
+## D19 — Importar de vários serviços
+
+*03/12/2026* — pedido R21.
+
+**Decisão.** Importadores convertem projetos de outros simuladores e ferramentas para o
+`projeto.json`. Peça desconhecida vira "peça genérica" com os pinos do original e um aviso; nada é
+descartado em silêncio. Cada importador tem testes com arquivos reais (com licença que permita
+guardá-los em `testes/importar/`).
+
+| Origem | Formato | O que dá para trazer | Fase |
+|---|---|---|---|
+| **Wokwi** | `diagram.json` + `sketch.ino` + `libraries.txt` (+ `wokwi.toml`) | placas, peças, fios, atributos, código e bibliotecas | 4 |
+| **Velxio** | JSON de projeto exportado | placas, peças, fios, código | 4 |
+| **Fritzing** | `.fzz` (zip com `.fz` XML) | vista protoboard: peças, furos e fios | 4 |
+| **SimulIDE** | `.sim1` / `.simu` (XML) | componentes e ligações (circuito) + firmware | 4 |
+| **Arduino IDE** | pasta do sketch (`.ino` + abas) | código e bibliotecas usadas | 2 |
+| **PlatformIO** | `platformio.ini` + `src/` | placa, framework, bibliotecas, código | 2 |
+| **ESP-IDF / Rust (esp-hal)** | pasta do projeto | código e alvo | 2 |
+| **KiCad** | `.kicad_sch` / netlist | componentes e ligações (vira bancada com fios) | 5+ |
+| **EasyEDA** | JSON de esquemático | componentes e ligações | 5+ |
+| **Tinkercad Circuits** | não exporta o circuito em formato aberto; dá para trazer o código | código (`.ino`); circuito a verificar | 5+ |
+| **Proteus** | binário proprietário | — (fora; só código) | — |
+
+Exportar: `projeto.json`, `diagram.json` (Wokwi), netlist KiCad (O12), PNG/SVG e lista de
+materiais.
 
 ---
 

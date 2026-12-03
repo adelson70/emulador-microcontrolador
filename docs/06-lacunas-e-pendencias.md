@@ -10,7 +10,6 @@ decisão do dono do projeto). Ao fechar, mover para "Resolvidas" com data e resu
 | L1 | **ESP32 clássico é *early* no esp32sim.** Não sabemos quais periféricos faltam para os exemplos comuns do DevKit V1 (ex.: RMT receive e watchdog não existem; ADC clássico?). | Fase 1: rodar a bateria de exemplos Arduino (Blink, AnalogRead, WiFiClient, WebServer, DHT, SSD1306) e listar o que falha. | medição |
 | L2 | **Desempenho no Windows x86_64.** O JIT do esp32sim gera código só para AArch64 (e wasm); em PC Intel/AMD roda o interpretador de blocos. Não sabemos se chega a tempo real. | Fase 1: medir hello_world e WiFiClient no PC (razão tempo emulado/tempo real). Se < 1×, avaliar backend x86_64 para o JIT (contribuição upstream). | medição |
 | L3 | **esp32sim compila no Windows?** As releases são só macOS/Linux. | Fase 1: `cargo build` com o toolchain MSVC. | medição |
-| L4 | **Formato de peças `.wasm` do esp-emulator.** O repositório público traz guias e exemplos de peças, mas o núcleo é distribuído em binário. Não sabemos se a ABI de peças é estável/aberta. | Ler `docs/guides/PARTS.md` e `esp-part/` do esp-emulator e a licença dos exemplos. | medição → decisão D7 |
 | L5 | **Bluetooth LE.** O esp32sim tem controlador BLE em nível de pacote; não sabemos o quanto cobre (Arduino BLE, NimBLE). | Fase 4. | medição |
 | L6 | **Modelo elétrico** (D6): tensão em ADC e brilho de LED com solver resistivo — precisão aceitável para quais circuitos? | Protótipo na fase 2 com 5 circuitos de referência. | medição |
 | L7 | **STM32 / Cortex-M:** usar crate existente de emulação ARM ou escrever núcleo próprio? | Pesquisa quando chegar a v2.x. | decisão |
@@ -28,6 +27,8 @@ decisão do dono do projeto). Ao fechar, mover para "Resolvidas" com data e resu
 | L22 | **Custo real por ESP32** (CPU e memória) em firmware IoT típico, ocioso e a 100%, em x86_64 e arm64 — define quantos cabem e recalibra as metas de [13](13-laboratorio-e-desempenho.md). | Fase 1: `cargo bench` com os cenários fixos. | medição |
 | L23 | **ESP-NOW com placas físicas**: quais adaptadores Wi-Fi USB fazem monitor + injeção no Linux; no Windows provavelmente inviável. | Pesquisa + teste com 1–2 adaptadores. | medição |
 | L24 | **Vários ESP32 no mesmo processo no esp32sim**: estado global, custo de cada instância, compartilhamento de ROM/código entre clones. | Fase 1–3; contribuir upstream ([ES#305](https://github.com/mikroverk/esp32sim/issues/305)). | medição |
+| L25 | **Tinkercad**: existe exportação do circuito em formato aberto (ex.: `.brd`)? Se não, só o código. | Testar uma exportação real. | medição |
+| L26 | **Formato de projeto do Velxio**: estável/documentado? | Ler o código (só para entender o formato; nada copiado — AGPL). | medição |
 | L21 | **Modo Simulação** com rede real: pacotes da ponte não são determinísticos — pausar o relógio com a LAN real ligada exige *buffer* e aviso. | Fase 3. | decisão |
 | L15 | **Antivírus no Windows** deixa a compilação Arduino muito lenta e pode marcar o emulador (JIT gera código em tempo de execução). | Medir com Defender ligado; documentar exclusão opcional; assinar o executável (L9). | medição |
 | L16 | **ESP8266**: quanto do núcleo Xtensa LX7 do esp32sim serve ao LX106 e se o SDK (NONOS/RTOS/Arduino) usa periféricos muito diferentes. | Pesquisa antes da v2.x. | medição |
@@ -45,4 +46,7 @@ Registrados para responder "faz tudo que a placa real faz?" com honestidade:
 
 ## Resolvidas
 
-*(nenhuma ainda)*
+| # | Resolução | Data |
+|---|---|---|
+| L4 | Peças `.wasm` saíram do projeto (D18); o formato de peças do esp-emulator deixa de importar. Peças de terceiros = declarativas (JSON/SVG) ou Rust. | 03/12/2026 |
+| L12 (parcial) | Interface com SVG: bancada com ~1.000 elementos (protoboard + placa + peças + fios) renderiza bem no navegador; medir com 50 peças/100 fios na fase 2. | 03/12/2026 |

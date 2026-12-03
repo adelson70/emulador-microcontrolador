@@ -58,6 +58,18 @@ Resultado: [12 — Rede](12-rede.md) e D15.
 
 Resultado: [13 — Laboratório e desempenho](13-laboratorio-e-desempenho.md) e D16.
 
+### 03/12/2026 — MCP com o agente ao vivo, sem WebAssembly, importar de mais serviços
+
+> "implemente para ter mcp para integrações com as IAs ai pode fazer tudo o MCP"
+
+> "mcp fara tudo para criar, editar, colocar, seria o agente automatizado ali mexendo e criando o
+> laboratorio, precisa ser em tempo real aparece o mouse do agente ali e ele vai criando as coisas"
+
+> "importar de mais serviços e n vai ter webassembly sera tudo local"
+
+Resultado: código do laboratório + servidor + MCP + interface com cursor do agente
+([14](14-mcp-e-agente.md)); D17, D18, D19 em [03](03-decisoes-tecnicas.md).
+
 ## Requisitos que saem daí
 
 | # | Requisito | Origem |
@@ -79,6 +91,9 @@ Resultado: [13 — Laboratório e desempenho](13-laboratorio-e-desempenho.md) e 
 | R16 | **Laboratório com vários microcontroladores** ao mesmo tempo, **cada um com seu IP**, inclusive na rede local | "varios controladores ali laboratorio mesmo", "cada um com ip diferente e estando na rede tb local" |
 | R17 | Comunicar com **dispositivos reais** (microcontroladores físicos/públicos) e fazer **requisições públicas** | "se comunicar com microcontroladores publicos e ate fazer reqs publicas" |
 | R18 | **Ultra otimizado e rápido**, o mais próximo do real | "ser o mais proximo do real, ultra otimizado, rapido" |
+| R19 | **MCP** que faz tudo (criar, editar, colocar) com o **agente visível ao vivo** (cursor na tela) | "pode fazer tudo o MCP", "aparece o mouse do agente ali" |
+| R20 | **Sem WebAssembly; tudo local** | "n vai ter webassembly sera tudo local" |
+| R21 | **Importar de mais serviços** (não só Wokwi) | "importar de mais serviços" |
 | R13 | Resolver as **dores de quem usa** os emuladores atuais e fazer as **melhorias que ninguém faz** | "dores de quem usa e melhorias que podem ser feitas e nao sao feitas" |
 
 ## Como R3 e R4 convivem

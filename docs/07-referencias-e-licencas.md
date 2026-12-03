@@ -5,10 +5,10 @@ R10). A coluna **Uso** diz o que podemos fazer com cada um sob a nossa licença 
 
 | Projeto | Licença | Linguagem | O que oferece | Uso |
 |---|---|---|---|---|
-| [esp32sim](https://github.com/mikroverk/esp32sim) (mikroverk) | MIT | Rust | ESP32/S3/C3/C6/P4/S31; ROM+bootloader+app reais; Wi-Fi com NAT; BLE; placas com display/touch/LED/áudio/câmera; JIT (AArch64/wasm); build wasm | **Dependência** do núcleo ESP32 (D2). Aviso de copyright no `THIRD_PARTY_LICENSES`. |
-| [esp-emulator](https://github.com/espressif/esp-emulator) (Espressif) | Apache-2.0 (repo de guias/ferramentas); núcleo em binários | C | 8 chips, Wi-Fi/BLE/Thread/Ethernet, peças `.wasm`, flash por socket, Matter, browser | **Referência de comportamento e recursos.** Exemplos de peças e ferramentas Apache-2.0 podem ser reaproveitados com atribuição. Formato de peças: avaliar ([06](06-lacunas-e-pendencias.md) L4). |
+| [esp32sim](https://github.com/mikroverk/esp32sim) (mikroverk) | MIT | Rust | ESP32/S3/C3/C6/P4/S31; ROM+bootloader+app reais; Wi-Fi com NAT; BLE; placas com display/touch/LED/áudio/câmera; JIT (AArch64/wasm); build wasm | **Dependência** do núcleo ESP32 (D2), só a parte nativa — o build WebAssembly e o JIT wasm não são usados (D18). Aviso de copyright no `THIRD_PARTY_LICENSES`. |
+| [esp-emulator](https://github.com/espressif/esp-emulator) (Espressif) | Apache-2.0 (repo de guias/ferramentas); núcleo em binários | C | 8 chips, Wi-Fi/BLE/Thread/Ethernet, peças `.wasm`, flash por socket, Matter, browser | **Referência de comportamento e recursos.** Exemplos de peças e ferramentas Apache-2.0 podem ser reaproveitados com atribuição. Peças `.wasm` não são adotadas (D18). |
 | [Wokwi](https://wokwi.com) (simulador) | Fechado | — | Referência de mercado: protoboard, centenas de peças, Wi-Fi, VS Code, CI | **Só ideias de UX.** Nada de código, arte ou nome. Importar `diagram.json` = compatibilidade de formato de dados. |
-| [wokwi-elements](https://github.com/wokwi/wokwi-elements) | MIT | TypeScript (Lit) | Web components SVG de placas e peças | **Dependência da interface** (D3). |
+| [wokwi-elements](https://github.com/wokwi/wokwi-elements) | MIT | TypeScript (Lit) | Web components SVG de placas e peças | **Referência de desenho**; a interface atual desenha as peças com SVG próprio. Se usados, vão embutidos no executável (nada de CDN, D18). |
 | [avr8js](https://github.com/wokwi/avr8js) | MIT | TypeScript | CPU AVR + periféricos do ATmega328P | **Port para Rust** em `mcus/avr` (v2.x), com atribuição. |
 | [rp2040js](https://github.com/wokwi/rp2040js) | MIT | TypeScript | RP2040 (Pico) | **Port para Rust** em `mcus/rp2040` (v2.x), com atribuição. |
 | [Velxio](https://github.com/davidmonterocrespo24/velxio) | AGPLv3 + comercial | TypeScript + Python | Simulador web self-hosted, 40 placas em 5 famílias, 150+ peças, protoboard, Wi-Fi com NAT; ESP32 roda no servidor via QEMU (Docker); STM32 e Raspberry Pi só no plano pago | **Só ideias.** Código AGPL não entra. |
@@ -25,7 +25,7 @@ R10). A coluna **Uso** diz o que podemos fazer com cada um sob a nossa licença 
 | Recurso | De onde vem |
 |---|---|
 | Núcleo ESP32 fiel, rede, BLE | esp32sim (dependência) |
-| Peças como plugins `.wasm`, flash via esptool por socket, Thread/Matter | esp-emulator (ideias; formato a avaliar) |
+| Flash via esptool por socket, Thread/Matter | esp-emulator (ideias) |
 | Protoboard, peças ilustradas, UX de bancada | wokwi-elements (dependência) + Wokwi/Velxio (ideias) |
 | Arduino Uno/Nano/Mega | avr8js (port) |
 | Raspberry Pi Pico | rp2040js (port) |

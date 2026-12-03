@@ -74,10 +74,10 @@ Legenda de fonte: **WF#n** = issue `wokwi/wokwi-features#n` (número entre parê
 
 | # | Dor | Evidência | Como respondemos | Fase |
 |---|---|---|---|---|
-| G1 | **Criar peça é difícil** (custom chip exige C/wasm; sem editor visual de peça). | WF#302 (11), WF#301 (27), WF#654, WF#706 | Três níveis: (1) peça **declarativa** em JSON/SVG para coisas simples (LED de 7 segmentos, teclado); (2) Rust nativo; (3) `.wasm` (D7). Editor visual de pinos. | 4 |
+| G1 | **Criar peça é difícil** (custom chip exige C/wasm; sem editor visual de peça). | WF#302 (11), WF#301 (27), WF#654, WF#706 | Três níveis: (1) peça **declarativa** em JSON/SVG para coisas simples (LED de 7 segmentos, teclado); (2) Rust nativo (D7; sem `.wasm`, D18). Editor visual de pinos. | 4 |
 | G2 | **Organizar e achar projetos.** | WF#100, WF#743, WF#650 (zip) | Projeto é pasta/zip comum; abrir/exportar zip; galeria local de exemplos com busca. | 2 |
 | G3 | **Exportar o circuito.** | WF#345 (foto do circuito) | Exportar PNG/SVG da bancada + **lista de materiais** + tabela de ligações pino a pino. | 2 |
-| G4 | **Celular/tablet.** | VX#9, VX#11, VX#13 | Fica para a versão navegador (fase 8). | 8 |
+| G4 | **Celular/tablet.** | VX#9, VX#11, VX#13 | Fora: o projeto é local, sem WebAssembly (D18). | — |
 
 ---
 
@@ -95,10 +95,10 @@ Coisas que nenhum dos emuladores levantados oferece hoje (gratuitamente, ou de j
 | O6 | **ESP32 visível na LAN de graça.** Ponte para a rede real: o app de celular ou o Home Assistant da casa enxergam o ESP32 emulado. | No Wokwi é recurso pago (gateway privado). | 3 |
 | O7 | **Lista de compras.** Do circuito pronto: lista de materiais com quantidades e a tabela de ligações para imprimir. | Fecha o ciclo simulação → bancada. | 2 |
 | O8 | **Modo aula offline com correção automática.** O professor distribui o projeto com testes de ouro ("o LED deve piscar a 1 Hz", "a serial deve imprimir X"); o aluno vê ✔/✘ na hora. | Laboratório de escola sem internet boa; Wokwi Classroom é pago. | 5+ |
-| O9 | **Servidor MCP.** Um agente de IA (Claude, Codex) liga, monta circuito, roda, lê serial e pinos pelo MCP. | Pedido em [VX#17](https://github.com/davidmonterocrespo24/velxio/issues/17); combina com a CLI de testes. | 3 |
+| O9 | **Servidor MCP com o agente ao vivo** — o cursor da IA aparece montando o laboratório ([14](14-mcp-e-agente.md)). Montagem ✅ 03/12/2026; execução (serial, pinos) com a fase 1. | Pedido em [VX#17](https://github.com/davidmonterocrespo24/velxio/issues/17); ninguém mostra o agente trabalhando em tempo real. | ✅/1 |
 | O10 | **Hardware-in-the-loop.** ESP32 emulado conversando com um sensor real via adaptador USB (I2C/SPI/UART), ou placa real conversando com peças virtuais. | Testar firmware novo com o sensor de verdade sem gravar a placa a cada mudança. | depois |
 | O11 | **Estimativa de consumo** aproximada por modo (ativo, modem sleep, deep sleep) a partir do tempo em cada estado. | Projeto a bateria precisa de ordem de grandeza, mesmo aproximada. | depois |
-| O12 | **Importar do Wokwi** (`diagram.json`) e **exportar netlist** (KiCad). | Migração fácil e caminho para a placa de circuito impresso. | 4 |
+| O12 | **Importar de vários serviços** (Wokwi, Velxio, Fritzing, SimulIDE, Arduino IDE, PlatformIO, KiCad, EasyEDA — D19) e **exportar** (`diagram.json`, netlist KiCad). | Ninguém fica preso a um simulador; caminho para a placa de circuito impresso. | 2–5 |
 | O13 | **Hotspot real**: a placa Wi-Fi do PC vira o SoftAP do ESP32 emulado; o celular conecta e usa o portal de configuração (WiFiManager) de verdade ([12](12-rede.md)). | Testar o fluxo de provisionamento, que é onde mais se erra em IoT, sem placa. | 5+ |
 | O14 | **Scan com redes reais**: `WiFi.scanNetworks()` mostra as redes que o PC enxerga, com RSSI real. | Realismo e teste de lógica de escolha de rede. | 4 |
 | O15 | **Ponte BLE**: o app do celular (nRF Connect, app próprio) enxerga o ESP32 emulado. | Desenvolver app mobile + firmware sem placa. | 4+ |
