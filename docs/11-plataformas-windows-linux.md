@@ -93,8 +93,10 @@ Workflow `.github/workflows/ci.yml` (em todo pull request e em todo push na `mai
 
 **ROMs da Espressif nos testes de ouro.** A ROM não vai no repositório (D10). O CI baixa o pacote
 `esp-rom-elfs` (versão, endereço e SHA-256 iguais aos de `mcus/esp32/src/rom.rs`), confere o
-hash, extrai só `esp32_rev300_rom.elf` e `esp32s3_rev0_rom.elf` em `.cache-roms` e guarda essa
-pasta no cache do Actions (chave: versão + hash). `EMULADOR_ROM_DIR` aponta para ela e
+hash, extrai só as ROMs dos chips testados (`esp32_rev300_rom.elf`, `esp32s3_rev0_rom.elf`,
+`esp32c3_rev3_rom.elf` e `esp32c6_rev0_rom.elf`) em `.cache-roms` e guarda essa pasta no cache do
+Actions (chave: versão + hash + `-4chips`; chip novo = mudar o sufixo, senão o cache antigo, sem a
+ROM nova, é reaproveitado). Em 03/12/2026 o CI falhou nos `hello_world_c3`/`c6` por isso. `EMULADOR_ROM_DIR` aponta para ela e
 `EMULADOR_EXIGIR_ROM=1` faz o teste **falhar** se a ROM faltar, em vez de passar sem rodar.
 Cache de `cargo`: `Swatinem/rust-cache`, uma chave por runner. O perfil `ci-*` da linha de base
 nasce da primeira execução do job `desempenho` (ver [desempenho/README.md](desempenho/README.md)).
