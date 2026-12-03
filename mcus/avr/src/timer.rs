@@ -469,9 +469,9 @@ impl Timer {
     }
 
     fn comparar(&mut self, ciclo: u64, dados: &mut [u8; TAM_DADOS], ef: &mut Vec<EfeitoPino>) {
-        for c in 0..self.cfg.canais {
+        for (c, &mascara) in MASCARA_OCF.iter().enumerate().take(self.cfg.canais) {
             if self.tcnt == self.ocr[c] {
-                dados[self.cfg.tifr] |= MASCARA_OCF[c];
+                dados[self.cfg.tifr] |= mascara;
                 if self.com[c] != 0 {
                     self.efeito_comparacao(c, false, ciclo, ef);
                 }

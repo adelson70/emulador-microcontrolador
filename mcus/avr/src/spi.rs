@@ -204,7 +204,7 @@ impl McuAvr {
             }
             // CPHA = 0: dado sai no início do bit, amostra na borda do meio.
             // CPHA = 1: dado sai na primeira borda (início), amostra na segunda (meio).
-            let inicio_bit = k % 2 == 0;
+            let inicio_bit = k.is_multiple_of(2);
             if inicio_bit {
                 let sck_nivel = if cpha { !cpol } else { cpol };
                 self.periferico_valor(sck, Some(sck_nivel), t);

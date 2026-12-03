@@ -71,10 +71,11 @@ const LARGURAS: [u32; 10] = [
 ];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Tarefa {
-    FimTx,
-    FimRxSingle,
-    FimCad,
+/// Fim de uma operação agendada do rádio.
+enum Fim {
+    Tx,
+    RxSingle,
+    Cad,
 }
 
 struct Nucleo {
@@ -87,7 +88,7 @@ struct Nucleo {
     /// O último byte preparado para sair veio do FIFO: o ponteiro só anda quando ele sai de
     /// fato (no byte seguinte), senão uma leitura de 1 byte andaria 2.
     fifo_lido: bool,
-    agenda: Agenda<Tarefa>,
+    agenda: Agenda<Fim>,
     escutando: bool,
     ar: Vec<EventoAr>,
     enviados: u32,
@@ -314,7 +315,7 @@ impl Nucleo {
                     dados,
                 });
                 self.enviados += 1;
-                self.agenda.agendar(t + dur, Tarefa::FimTx);
+                self.agenda.agendar(t + dur, Fim::Tx);
             }
             RXCONT | RXSINGLE => {
                 if antes != RXCONT && antes != RXSINGLE {
@@ -325,29 +326,29 @@ impl Nucleo {
                     let simbolos = (((self.regs[MODEM_CONFIG2] & 3) as u64) << 8)
                         | self.regs[SYMB_TIMEOUT_LSB] as u64;
                     let dur = simbolos.max(4) * simbolo_lora(self.sf(), self.largura_hz());
-                    self.agenda.agendar(t + dur, Tarefa::FimRxSingle);
+                    self.agenda.agendar(t + dur, Fim::RxSingle);
                 }
             }
             CAD => {
                 let dur = 2 * simbolo_lora(self.sf(), self.largura_hz());
-                self.agenda.agendar(t + dur, Tarefa::FimCad);
+                self.agenda.agendar(t + dur, Fim::Cad);
             }
             _ => {}
         }
     }
 
-    fn executar(&mut self, t: Ns, tarefa: Tarefa) {
+    fn executar(&mut self, t: Ns, tarefa: Fim) {
         match tarefa {
-            Tarefa::FimTx => {
+            Fim::Tx => {
                 self.sinalizar(TX_DONE);
                 self.para_stdby();
             }
-            Tarefa::FimRxSingle => {
+            Fim::RxSingle => {
                 self.escutar(t, false);
                 self.sinalizar(RX_TIMEOUT);
                 self.para_stdby();
             }
-            Tarefa::FimCad => {
+            Fim::Cad => {
                 self.sinalizar(CAD_DONE);
                 self.para_stdby();
             }
