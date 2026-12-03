@@ -95,6 +95,67 @@ fn hello_world_classico() {
     assert!(mais.contains("Restarting in 7 seconds..."), "{mais}");
 }
 
+/// O salto longo do tempo ocioso (docs/13, seção 6, item 1) não muda nada que se veja. Com e sem
+/// ele, 12,7 s emulados do hello (boot, contagem, reinício) em fatias de 10 ms dão a mesma UART0
+/// byte a byte, o mesmo número de instruções, o mesmo relógio e os mesmos reinícios. Com fatias
+/// de tamanhos variados (o salto para e retoma em qualquer fronteira) a UART0 é a mesma.
+///
+/// O número de instruções depende de como o tempo é fatiado mesmo sem o salto: a fronteira de
+/// uma fatia corta a rodada dos dois núcleos e muda quantas voltas um laço de espera dá (12 em
+/// 12 milhões, medido em 03/12/2026). Por isso a comparação exata é com o mesmo fatiamento.
+#[test]
+fn salto_ocioso_nao_muda_a_execucao() {
+    let Some(caminho_rom) = rom_ou_pula(Chip::Esp32) else {
+        return;
+    };
+    let rom_elf = rom::ler_verificada(Chip::Esp32, &caminho_rom).unwrap();
+    let dir = pasta("hello-classico");
+    let ler = |n: &str| std::fs::read(dir.join(n)).unwrap();
+    let rodar = |salto: bool, fatias_ms: &[u64]| {
+        let mut mcu = Esp32::novo(Chip::Esp32);
+        mcu.usar_salto_ocioso(salto);
+        mcu.carregar_rom(&rom_elf).unwrap();
+        mcu.carregar_partes(
+            &ler("bootloader.bin"),
+            &ler("particoes.bin"),
+            &ler("app.bin"),
+        )
+        .unwrap();
+        let (mut saida, mut total) = (Vec::new(), 0);
+        for ms in fatias_ms.iter().cycle() {
+            if total >= 12_740 {
+                break;
+            }
+            total += ms;
+            assert_eq!(mcu.rodar_por(Duration::from_millis(*ms)), Estado::Rodando);
+            saida.extend(mcu.uart_saida());
+        }
+        let tempo = mcu.tempo_emulado();
+        let saida = String::from_utf8_lossy(&saida).into_owned();
+        (
+            saida,
+            mcu.instrucoes(),
+            tempo,
+            mcu.reinicios(),
+            mcu.saltos_ociosos(),
+        )
+    };
+    let com = rodar(true, &[10]);
+    let sem = rodar(false, &[10]);
+    assert_eq!(sem.4, 0);
+    assert!(
+        com.4 > 100,
+        "o salto ocioso não aconteceu ({} saltos)",
+        com.4
+    );
+    assert!(com.3 >= 1, "esperava um reinício em 12,7 s");
+    assert_eq!(com.0, sem.0);
+    assert_eq!((com.1, com.2, com.3), (sem.1, sem.2, sem.3));
+    let variado = rodar(true, &[1, 7, 250, 3, 1000, 13]);
+    assert_eq!(variado.0, sem.0);
+    assert_eq!((variado.2, variado.3), (sem.2, sem.3));
+}
+
 /// hello_world do ESP-IDF 5.5.4 no ESP32-S3 DevKitC-1 (firmware do esp32sim:
 /// `web/wasm/fw/public/hello-*`; a saída esperada é igual a `tests/golden/hello-s3.console.txt`
 /// do esp32sim, que roda o mesmo firmware com `--board none`).
