@@ -18,8 +18,8 @@ pub struct Avr {
     /// O ATmega zera o contador de ciclos ao reiniciar; o relógio emulado não volta atrás.
     base: Instante,
     pendentes: Vec<EventoModo>,
-    /// Último (valor, ddr) de cada porta, para achar quais bits mudaram.
-    ultimo: [(u8, u8); 3],
+    /// Último (valor, ddr) de cada porta (índice = letra, A = 0), para achar quais bits mudaram.
+    ultimo: [(u8, u8); 11],
 }
 
 impl Default for Avr {
@@ -45,7 +45,7 @@ impl Avr {
             relogio: Relogio::novo(u64::from(FREQUENCIA)),
             base: Instante::ZERO,
             pendentes: Vec::new(),
-            ultimo: [(0, 0); 3],
+            ultimo: [(0, 0); 11],
         }
     }
 
@@ -133,7 +133,7 @@ impl Microcontrolador for Avr {
                 .map_err(|e| Erro::Firmware(e.to_string()))?;
         }
         self.pendentes.clear();
-        self.ultimo = [(0, 0); 3];
+        self.ultimo = [(0, 0); 11];
         Ok(FormatoFirmware::App)
     }
 
@@ -141,7 +141,7 @@ impl Microcontrolador for Avr {
         self.base = self.agora();
         self.mcu.reiniciar();
         self.pendentes.clear();
-        self.ultimo = [(0, 0); 3];
+        self.ultimo = [(0, 0); 11];
     }
 
     fn agora(&self) -> Instante {
