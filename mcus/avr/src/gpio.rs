@@ -179,5 +179,7 @@ pub fn pino_arduino_mega(numero: u8) -> Option<(Porta, u8)> {
 
 /// Número do pino do Arduino Mega para (porta, bit), o inverso de `pino_arduino_mega`.
 pub fn numero_arduino_mega(porta: Porta, bit: u8) -> Option<u8> {
-    MEGA.iter().position(|&p| p == (porta, bit)).map(|n| n as u8)
+    MEGA.iter()
+        .position(|&p| p == (porta, bit))
+        .map(|n| n as u8)
 }

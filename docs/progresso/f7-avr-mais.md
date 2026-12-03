@@ -70,6 +70,13 @@ com menos de 6 GB livres. Nenhum build nem teste rodou depois disso.
   sem warnings no build do crate, já com todo o código novo em `src/`.
 - Compilação manual dos esboços pelo arduino-cli do app (no WSL, via `WSLENV`): pisca, serial,
   wire, spi e o pisca do Mega geraram HEX. Esses HEX **não** foram rodados no emulador.
+- Segunda rodada (depois da reprovação do validador, 03/12): `cargo fmt --all` aplicado em
+  `gpio.rs`, `mcu.rs`, `modelo.rs`, `timer.rs`, `twi.rs` e `usart.rs`; `cargo fmt --all -- --check`
+  agora sai com 0. A linha em branco solta no fim de `mcus/avr/Cargo.toml` foi desfeita.
+  O disco continuava com ~236 MB livres (`df -h /mnt/c`), então build, clippy e testes
+  **seguem sem rodar**. Os rascunhos ficaram fora do build de propósito: registrar como
+  `[[test]]` um código que nunca compilou poderia quebrar o `cargo test --workspace` de quem
+  integrar.
 
 ## O que falta (pendente)
 

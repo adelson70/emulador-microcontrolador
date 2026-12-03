@@ -110,7 +110,11 @@ impl Usart {
 
     /// Baud rate configurado, para a frequência de CPU `freq`.
     pub fn baud(&self, dados: &[u8; TAM_DADOS], freq: u32) -> u32 {
-        let mult = if dados[self.cfg.ucsra] & U2X != 0 { 8 } else { 16 };
+        let mult = if dados[self.cfg.ucsra] & U2X != 0 {
+            8
+        } else {
+            16
+        };
         (freq as u64 / (mult * (1 + self.ubrr(dados)))) as u32
     }
 

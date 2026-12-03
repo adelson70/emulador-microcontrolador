@@ -150,32 +150,32 @@ const PORTAS_328P: [CfgPorta; 3] = [
 ];
 
 const VETORES_328P: [TipoVetor; 26] = [
-    TipoVetor::Nenhum,                               // 0 RESET
-    TipoVetor::IntExterna(0),                        // 1 INT0
-    TipoVetor::IntExterna(1),                        // 2 INT1
-    f(PCIFR, 1, PCICR, 1, true),                     // 3 PCINT0
-    f(PCIFR, 2, PCICR, 2, true),                     // 4 PCINT1
-    f(PCIFR, 4, PCICR, 4, true),                     // 5 PCINT2
-    f(WDTCSR, 0x80, WDTCSR, 0x40, true),             // 6 WDT
-    f(0x37, OCFA, 0x70, OCFA, true),                 // 7 TIMER2 COMPA
-    f(0x37, OCFB, 0x70, OCFB, true),                 // 8 TIMER2 COMPB
-    f(0x37, TOV, 0x70, TOV, true),                   // 9 TIMER2 OVF
-    f(0x36, 0x20, 0x6F, 0x20, true),                 // 10 TIMER1 CAPT
-    f(0x36, OCFA, 0x6F, OCFA, true),                 // 11 TIMER1 COMPA
-    f(0x36, OCFB, 0x6F, OCFB, true),                 // 12 TIMER1 COMPB
-    f(0x36, TOV, 0x6F, TOV, true),                   // 13 TIMER1 OVF
-    f(0x35, OCFA, 0x6E, OCFA, true),                 // 14 TIMER0 COMPA
-    f(0x35, OCFB, 0x6E, OCFB, true),                 // 15 TIMER0 COMPB
-    f(0x35, TOV, 0x6E, TOV, true),                   // 16 TIMER0 OVF
-    f(SPSR, 0x80, SPCR, 0x80, true),                 // 17 SPI STC
-    f(UCSR0A, 0x80, UCSR0B, 0x80, false),            // 18 USART RX
-    f(UCSR0A, 0x20, UCSR0B, 0x20, false),            // 19 USART UDRE
-    f(UCSR0A, 0x40, UCSR0B, 0x40, true),             // 20 USART TX
-    f(ADCSRA, 0x10, ADCSRA, 0x08, true),             // 21 ADC
-    TipoVetor::EeReady,                              // 22 EE READY
-    f(ACSR, 0x10, ACSR, 0x08, true),                 // 23 ANALOG COMP
-    f(TWCR, 0x80, TWCR, 0x01, false),                // 24 TWI
-    f(0x57, 0x80, 0x57, 0x80, true),                 // 25 SPM READY
+    TipoVetor::Nenhum,                    // 0 RESET
+    TipoVetor::IntExterna(0),             // 1 INT0
+    TipoVetor::IntExterna(1),             // 2 INT1
+    f(PCIFR, 1, PCICR, 1, true),          // 3 PCINT0
+    f(PCIFR, 2, PCICR, 2, true),          // 4 PCINT1
+    f(PCIFR, 4, PCICR, 4, true),          // 5 PCINT2
+    f(WDTCSR, 0x80, WDTCSR, 0x40, true),  // 6 WDT
+    f(0x37, OCFA, 0x70, OCFA, true),      // 7 TIMER2 COMPA
+    f(0x37, OCFB, 0x70, OCFB, true),      // 8 TIMER2 COMPB
+    f(0x37, TOV, 0x70, TOV, true),        // 9 TIMER2 OVF
+    f(0x36, 0x20, 0x6F, 0x20, true),      // 10 TIMER1 CAPT
+    f(0x36, OCFA, 0x6F, OCFA, true),      // 11 TIMER1 COMPA
+    f(0x36, OCFB, 0x6F, OCFB, true),      // 12 TIMER1 COMPB
+    f(0x36, TOV, 0x6F, TOV, true),        // 13 TIMER1 OVF
+    f(0x35, OCFA, 0x6E, OCFA, true),      // 14 TIMER0 COMPA
+    f(0x35, OCFB, 0x6E, OCFB, true),      // 15 TIMER0 COMPB
+    f(0x35, TOV, 0x6E, TOV, true),        // 16 TIMER0 OVF
+    f(SPSR, 0x80, SPCR, 0x80, true),      // 17 SPI STC
+    f(UCSR0A, 0x80, UCSR0B, 0x80, false), // 18 USART RX
+    f(UCSR0A, 0x20, UCSR0B, 0x20, false), // 19 USART UDRE
+    f(UCSR0A, 0x40, UCSR0B, 0x40, true),  // 20 USART TX
+    f(ADCSRA, 0x10, ADCSRA, 0x08, true),  // 21 ADC
+    TipoVetor::EeReady,                   // 22 EE READY
+    f(ACSR, 0x10, ACSR, 0x08, true),      // 23 ANALOG COMP
+    f(TWCR, 0x80, TWCR, 0x01, false),     // 24 TWI
+    f(0x57, 0x80, 0x57, 0x80, true),      // 25 SPM READY
 ];
 
 const TIMERS_328P: [CfgTimer; 3] = [

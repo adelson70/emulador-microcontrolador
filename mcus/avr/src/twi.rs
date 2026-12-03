@@ -41,9 +41,19 @@ pub trait EscravoI2c {
 pub enum TipoEventoI2c {
     Inicio,
     Reinicio,
-    Endereco { endereco: u8, leitura: bool, ack: bool },
-    Escrita { byte: u8, ack: bool },
-    Leitura { byte: u8, ack: bool },
+    Endereco {
+        endereco: u8,
+        leitura: bool,
+        ack: bool,
+    },
+    Escrita {
+        byte: u8,
+        ack: bool,
+    },
+    Leitura {
+        byte: u8,
+        ack: bool,
+    },
     Parada,
 }
 

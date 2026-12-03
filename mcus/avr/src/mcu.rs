@@ -28,7 +28,10 @@ use std::time::Duration;
 pub enum ErroCarga {
     Hex(ErroHex),
     /// O programa não cabe na flash do chip.
-    GrandeDemais { bytes: usize, limite: usize },
+    GrandeDemais {
+        bytes: usize,
+        limite: usize,
+    },
 }
 
 impl std::fmt::Display for ErroCarga {
@@ -1366,7 +1369,10 @@ impl McuAvr {
 
     /// Como `serial_texto`, para a USART `n`.
     pub fn serial_texto_de(&mut self, n: usize) -> Vec<u8> {
-        self.serial_saida_de(n).into_iter().map(|b| b.byte).collect()
+        self.serial_saida_de(n)
+            .into_iter()
+            .map(|b| b.byte)
+            .collect()
     }
 
     /// Baud rate que o firmware configurou na UART0.

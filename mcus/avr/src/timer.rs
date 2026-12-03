@@ -480,7 +480,13 @@ impl Timer {
     }
 
     /// Regra de saída de comparação (tabelas "Compare Output Mode" do datasheet).
-    fn efeito_comparacao(&mut self, canal: usize, fundo: bool, ciclo: u64, ef: &mut Vec<EfeitoPino>) {
+    fn efeito_comparacao(
+        &mut self,
+        canal: usize,
+        fundo: bool,
+        ciclo: u64,
+        ef: &mut Vec<EfeitoPino>,
+    ) {
         let com = self.com[canal];
         let invertido = com == 3;
         let modo = match self.modo {

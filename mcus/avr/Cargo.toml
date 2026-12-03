@@ -32,4 +32,3 @@ path = "testes/perifericos.rs"
 [[test]]
 name = "hex"
 path = "testes/hex.rs"
-
