@@ -69,10 +69,10 @@ Pronto:
 
 Falta:
 
-- **O `ci.yml` nunca rodou no GitHub** (só validado como YAML); `sha256sum`/`tar` no bash do
-  Windows e o runner arm64 não foram verificados.
-- Linux x86_64 e arm64 **sem medição** (perfis `ci-*` da linha de base vazios; depois da primeira
-  execução, baixar os 3 artefatos e rodar `desempenho adotar`). Até lá a trava de 10 % só publica.
+- ~~O `ci.yml` nunca rodou no GitHub~~ — roda a cada push desde a integração 3, verde em Windows,
+  Linux x86_64 e arm64.
+- Perfis `ci-*` da linha de base ainda vazios: baixar os 3 artefatos do job `desempenho` e rodar
+  `desempenho adotar`. Até lá a trava de 10 % só publica.
 - ~~UART1/2 sem saída (L27)~~ — captura sob demanda na integração 3; pinos nomeados da placa (LED GPIO2, botão
   BOOT; L28), ELF com partições próprias (L29).
 - ~~S3: boot direto no app~~ — teste de ouro na integração 3 (`7f115a0`); ELF do S3 e as outras
@@ -345,7 +345,8 @@ run-2 feitas e corrigidas; CI verde em Windows, Linux x86_64 e arm64 (739 testes
 `.msi`, `-setup.exe`, AppImage, `.deb` e `.rpm` gerados pelo `release.yml`. Desvios aceitos pelo dono:
 instaladores **sem assinatura** (L9 segue aberta); exemplos de rede com firmware real (núcleo ESP32
 do arduino-cli, WiFiClient, webserver, mqtt) e a ponte em hardware ficam para depois; JIT x86_64 só
-planejado; ESP8266 e Pico W fora (fases 6–8).
+planejado; ESP8266 e Pico W fora (fases 6–8). **O que falta e como retomar numa sessão nova:
+[progresso/pos-v1.md](progresso/pos-v1.md).**
 
 ## Auditoria de segurança ✅ *03/12/2026* (merge `d776ee3`, commits `e1e1d0e` e `9dd3dcf`)
 

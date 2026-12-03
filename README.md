@@ -132,7 +132,8 @@ live over MCP. Docs are in Brazilian Portuguese for now.*
 - Segurança: abra a interface pelo `emulador-mcu abrir` (ele põe a chave da sessão na URL); com
   `--sem-navegador`, use o endereço do terminal. Auditorias em [docs/seguranca](docs/seguranca/).
 
-Lista completa e critérios de pronto no [roteiro](docs/08-roteiro.md).
+Lista completa e critérios de pronto no [roteiro](docs/08-roteiro.md); o que falta depois da v1.0,
+em ordem, em [docs/progresso/pos-v1.md](docs/progresso/pos-v1.md).
 
 ## Por que mais um emulador?
 
