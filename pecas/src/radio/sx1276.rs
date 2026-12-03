@@ -174,10 +174,7 @@ impl Nucleo {
             sf: self.sf(),
             largura_hz: self.largura_hz(),
             taxa_codigo: ((self.regs[MODEM_CONFIG1] >> 1) & 7).clamp(1, 4),
-            preambulo: u16::from_be_bytes([
-                self.regs[PREAMBLE_MSB],
-                self.regs[PREAMBLE_MSB + 1],
-            ]),
+            preambulo: u16::from_be_bytes([self.regs[PREAMBLE_MSB], self.regs[PREAMBLE_MSB + 1]]),
             cabecalho_implicito: self.implicito(),
             crc: self.regs[MODEM_CONFIG2] & 0x04 != 0,
             otimizar_taxa_baixa: self.regs[MODEM_CONFIG3] & 0x08 != 0,
@@ -282,8 +279,9 @@ impl Nucleo {
 
     fn mudar_modo(&mut self, t: Ns, v: u8) {
         let antes = self.modo();
-        // LongRangeMode só muda em SLEEP
-        let lora = if antes == SLEEP {
+        // LongRangeMode só muda em SLEEP (ou na mesma escrita que vai para SLEEP, como a
+        // biblioteca LoRa faz logo depois do reset: 0x80 a partir do standby FSK)
+        let lora = if antes == SLEEP || v & 7 == SLEEP {
             v & 0x80
         } else {
             self.regs[OP_MODE] & 0x80

@@ -11,7 +11,7 @@ mod hcsr04;
 mod lcd;
 mod mpu6050;
 mod neopixel;
+mod radio;
 mod sdcard;
 mod servo;
 mod ssd1306;
-mod radio;

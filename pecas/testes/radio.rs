@@ -1,9 +1,9 @@
 //! Rádios no mesmo ar: nRF24L01+ com auto-ack e LoRa (SX1276), com o "MCU" falando SPI como as
 //! bibliotecas RF24 (TMRh20) e LoRa (sandeepmistry) falam. O ar decide alcance, colisão e perda.
 
+use ::radio::ConfigAr;
 use pecas::radio::{BancadaRadio, Nrf24, Sx1276};
 use pecas::{Nivel, Ns, MS, US};
-use radio::ConfigAr;
 
 /// SPI modo 0 por bit-banging a 500 kHz, direto nos pinos do chip `i`.
 fn spi(b: &mut BancadaRadio, i: usize, cs: &str, bytes: &[u8]) -> Vec<u8> {
@@ -188,7 +188,11 @@ fn ack_com_carga_e_carga_dinamica() {
     assert_eq!(a.cmd(&[0x60, 0xFF])[1], 4, "R_RX_PL_WID");
     assert_eq!(a.ler_carga(4), b"pong");
     let mut r = n24(&mut b, 1);
-    assert_eq!(r.status() & 0x60, 0x60, "RX_DR + TX_DS (a carga do ACK saiu)");
+    assert_eq!(
+        r.status() & 0x60,
+        0x60,
+        "RX_DR + TX_DS (a carga do ACK saiu)"
+    );
     assert_eq!(r.cmd(&[0x60, 0xFF])[1], 4);
     assert_eq!(r.ler_carga(4), b"ping");
 }
@@ -205,7 +209,11 @@ fn nrf24_fora_de_alcance_esgota_as_retransmissoes() {
     assert_eq!(a.status() & 0x70, 0x10, "MAX_RT");
     assert_eq!(a.ler(OBSERVE_TX), 0x13, "PLOS_CNT = 1, ARC_CNT = 3");
     assert_eq!(a.ler(FIFO_STATUS) & 0x10, 0, "a carga continua na FIFO");
-    assert_eq!(b.peca::<Nrf24>(0).unwrap().contadores().0, 4, "1 + 3 tentativas");
+    assert_eq!(
+        b.peca::<Nrf24>(0).unwrap().contadores().0,
+        4,
+        "1 + 3 tentativas"
+    );
     assert_eq!(b.peca::<Nrf24>(1).unwrap().contadores().1, 0);
     let est = b.ar.estatistica();
     assert_eq!(est.fora_de_alcance, 4);
@@ -243,7 +251,11 @@ fn nrf24_com_perda_retransmite_sem_duplicar() {
         }
         r.escrever(STATUS, &[0x70]);
     }
-    assert_eq!(recebidos, (0..20).collect::<Vec<_>>(), "cada um uma vez, em ordem");
+    assert_eq!(
+        recebidos,
+        (0..20).collect::<Vec<_>>(),
+        "cada um uma vez, em ordem"
+    );
     let (enviados, _) = b.peca::<Nrf24>(0).unwrap().contadores();
     assert!(enviados > 20, "houve retransmissões: {enviados}");
     assert!(b.ar.estatistica().perdas > 0);
@@ -267,7 +279,11 @@ fn nrf24_sem_auto_ack() {
     n24(&mut b, 1).escrever(EN_AA, &[0]);
     n24(&mut b, 0).enviar(b"solo");
     b.avancar(2 * MS);
-    assert_eq!(n24(&mut b, 0).status() & 0x70, 0x20, "TX_DS logo no fim do quadro");
+    assert_eq!(
+        n24(&mut b, 0).status() & 0x70,
+        0x20,
+        "TX_DS logo no fim do quadro"
+    );
     assert_eq!(n24(&mut b, 1).ler_carga(4), b"solo");
     assert_eq!(b.ar.estatistica().transmissoes, 1, "nenhum ACK no ar");
 }
@@ -334,9 +350,9 @@ impl Lora<'_> {
         }
         self.escrever(PAYLOAD_LENGTH, dados.len() as u8);
         self.escrever(DIO_MAPPING1, 0x40); // DIO0 = TxDone
-        let t = self.b.agora();
         self.escrever(OP_MODE, 0x83);
-        t
+        // o TX começa na subida do 8º bit do byte de dado; depois dela o `spi` anda 3 µs
+        self.b.agora() - 3 * US
     }
     /// `receive()`: RX contínuo com DIO0 = RxDone.
     fn receber(&mut self) {
@@ -387,11 +403,11 @@ fn dois_lora_trocam_pacote() {
     let t_tx = lora(&mut b, 0).enviar(b"ola, LoRa!");
     assert_eq!(lora(&mut b, 0).dio0(), Nivel::Baixo);
 
-    // SF7/125 kHz/4/5, preâmbulo 8, CRC desligado (padrão), 10 bytes: 12,25 + 28 símbolos
-    // de 1,024 ms = 41,216 ms (CRC não muda o número de símbolos aqui)
-    b.rodar_ate(t_tx + 41_216 * US - US);
+    // SF7/125 kHz/4/5, preâmbulo 8, cabeçalho explícito, CRC desligado (padrão da biblioteca),
+    // 10 bytes: 12,25 + 23 símbolos de 1,024 ms = 36,096 ms
+    b.rodar_ate(t_tx + 36_096 * US - US);
     assert_eq!(lora(&mut b, 0).dio0(), Nivel::Baixo, "ainda no ar");
-    b.rodar_ate(t_tx + 41_216 * US);
+    b.rodar_ate(t_tx + 36_096 * US);
     assert_eq!(lora(&mut b, 0).dio0(), Nivel::Alto, "TxDone no DIO0");
     assert_eq!(lora(&mut b, 1).dio0(), Nivel::Alto, "RxDone no DIO0");
     assert_eq!(lora(&mut b, 0).ler(OP_MODE), 0x81, "volta para standby");
@@ -402,8 +418,16 @@ fn dois_lora_trocam_pacote() {
     // 17 dBm − (31,7 + 30·log10(1000) = 121,7 dB) ≈ −104,7 dBm
     assert_eq!(rssi, -105);
     assert!(snr > 0.0 && snr < 20.0, "{snr}");
-    assert_eq!(lora(&mut b, 1).dio0(), Nivel::Baixo, "limpar a IRQ baixa o DIO0");
-    assert_eq!(lora(&mut b, 1).ler(OP_MODE), 0x85, "RX contínuo segue escutando");
+    assert_eq!(
+        lora(&mut b, 1).dio0(),
+        Nivel::Baixo,
+        "limpar a IRQ baixa o DIO0"
+    );
+    assert_eq!(
+        lora(&mut b, 1).ler(OP_MODE),
+        0x85,
+        "RX contínuo segue escutando"
+    );
 
     // e de volta: o receptor responde
     lora(&mut b, 0).receber();
@@ -438,7 +462,7 @@ fn lora_colisao_entre_dois_emissores() {
     let mut b = bancada_lora(&[0.0, 1_000.0, 2_000.0], ConfigAr::default());
     lora(&mut b, 1).receber();
     lora(&mut b, 0).enviar(b"primeiro");
-    lora(&mut b, 2).enviar(b"segundo"); // começa ~100 µs depois: sobrepõe
+    lora(&mut b, 2).enviar(b"segundo"); // começa ~0,5 ms depois: sobrepõe
     b.avancar(100 * MS);
     assert!(lora(&mut b, 1).ler_pacote().is_none());
     assert_eq!(b.ar.estatistica().colisoes, 2);

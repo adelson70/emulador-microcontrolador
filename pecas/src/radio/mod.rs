@@ -11,8 +11,8 @@ mod sx1276;
 
 pub use bancada::BancadaRadio;
 pub use nrf24::Nrf24;
-pub use sx1276::Sx1276;
 pub(crate) use nrf24::INFO as INFO_NRF24;
+pub use sx1276::Sx1276;
 pub(crate) use sx1276::INFO as INFO_SX1276;
 
 use crate::tipos::{EventoPeca, Nivel, Ns, Peca, Saida};

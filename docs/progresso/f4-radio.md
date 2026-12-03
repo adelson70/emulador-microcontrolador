@@ -48,7 +48,7 @@ Testes de `pecas/testes/radio.rs` (o "MCU" fala SPI como as bibliotecas RF24 e L
 - com 30 % de perda: 20 pacotes chegam uma vez cada, em ordem, com retransmissões;
 - canais diferentes não se ouvem; sem auto-ack, um só quadro no ar;
 - dois LoRa a 1 km trocam pacote nos dois sentidos (TxDone/RxDone no DIO0 na hora exata de
-  41,216 ms, RSSI −105 dBm, SNR, volta para standby / segue em RX);
+  36,096 ms, RSSI −105 dBm, SNR, volta para standby / segue em RX);
 - LoRa fora de alcance (10 km) e com SF diferente; colisão entre dois emissores; perda 100 % e
   0 %; RX único expirando (RxTimeout).
 

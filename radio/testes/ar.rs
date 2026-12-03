@@ -45,7 +45,10 @@ fn entrega_com_rssi_pela_distancia() {
     tx(&mut ar, r[0], MS, lora(), 14.0, b"oi");
     assert_eq!(ar.proximo_evento(), Some(11 * MS));
     ar.avancar(10 * MS);
-    assert!(ar.tirar_entregas().is_empty(), "antes do fim do quadro nada chega");
+    assert!(
+        ar.tirar_entregas().is_empty(),
+        "antes do fim do quadro nada chega"
+    );
     ar.avancar(11 * MS);
     let e = ar.tirar_entregas();
     assert_eq!(e.len(), 1);
@@ -54,7 +57,11 @@ fn entrega_com_rssi_pela_distancia() {
     let esperado = 14.0 - perda_percurso_db(100.0, 915_000_000, 3.0);
     assert!((e[0].rssi_dbm - esperado).abs() < 1e-9);
     // 915 MHz a 100 m com n = 3: 31,7 + 60 = 91,7 dB de perda
-    assert!((e[0].rssi_dbm - (14.0 - 91.68)).abs() < 0.05, "{}", e[0].rssi_dbm);
+    assert!(
+        (e[0].rssi_dbm - (14.0 - 91.68)).abs() < 0.05,
+        "{}",
+        e[0].rssi_dbm
+    );
     assert!(e[0].snr_db > 0.0);
     assert_eq!(ar.estatistica().entregas, 1);
 }
@@ -159,7 +166,12 @@ fn quem_nao_escutava_o_tempo_todo_nao_recebe() {
     escutar(&mut ar, r[2], 2 * MS, Some(lora())); // começou depois
     escutar(&mut ar, r[3], 0, Some(lora()));
     escutar(&mut ar, r[3], 5 * MS, None); // parou no meio
-    escutar(&mut ar, r[4], 0, Some(Canal::lora(868_000_000, 7, 125_000, 0x12))); // outro canal
+    escutar(
+        &mut ar,
+        r[4],
+        0,
+        Some(Canal::lora(868_000_000, 7, 125_000, 0x12)),
+    ); // outro canal
     tx(&mut ar, r[0], MS, lora(), 14.0, b"x");
     ar.avancar(20 * MS);
     let e = ar.tirar_entregas();
@@ -205,7 +217,10 @@ fn perda_total_parcial_e_repetivel() {
     assert!(rodar(1.0, 1).iter().all(|x| !*x));
     let a = rodar(0.3, 7);
     let chegaram = a.iter().filter(|x| **x).count();
-    assert!((640..=760).contains(&chegaram), "{chegaram} de 1000 com 30 % de perda");
+    assert!(
+        (640..=760).contains(&chegaram),
+        "{chegaram} de 1000 com 30 % de perda"
+    );
     assert_eq!(a, rodar(0.3, 7), "mesma semente, mesmas perdas");
     assert_ne!(a, rodar(0.3, 8));
 }
@@ -234,7 +249,10 @@ fn sinal_no_canal_para_deteccao_de_portadora() {
     tx(&mut ar, r[0], MS, lora(), 14.0, b"x");
     assert!(ar.sinal_no_canal(r[1], &lora(), 0).is_none());
     assert!(ar.sinal_no_canal(r[1], &lora(), 5 * MS).is_some());
-    assert!(ar.sinal_no_canal(r[0], &lora(), 5 * MS).is_none(), "o próprio sinal não conta");
+    assert!(
+        ar.sinal_no_canal(r[0], &lora(), 5 * MS).is_none(),
+        "o próprio sinal não conta"
+    );
     ar.avancar(20 * MS);
     assert!(ar.sinal_no_canal(r[1], &lora(), 20 * MS).is_none());
 }
@@ -255,8 +273,15 @@ fn relatos_ble_por_distancia() {
     let rb = ar.ble_relatos(b, &anuncios, true);
     assert_eq!(rb.len(), 1);
     assert_eq!(rb[0].resposta, [3, 9, b'o', b'i']);
-    assert!(rb[0].rssi_dbm < -40 && rb[0].rssi_dbm > -94, "{}", rb[0].rssi_dbm);
+    assert!(
+        rb[0].rssi_dbm < -40 && rb[0].rssi_dbm > -94,
+        "{}",
+        rb[0].rssi_dbm
+    );
     assert!(ar.ble_relatos(b, &anuncios, false)[0].resposta.is_empty());
     assert!(ar.ble_relatos(c, &anuncios, true).is_empty());
-    assert!(ar.ble_relatos(a, &anuncios, true).is_empty(), "ninguém ouve a si mesmo");
+    assert!(
+        ar.ble_relatos(a, &anuncios, true).is_empty(),
+        "ninguém ouve a si mesmo"
+    );
 }

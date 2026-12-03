@@ -94,13 +94,17 @@ fn ponte(ar: &mut Ar, ds: &mut [Dispositivo]) {
     let anuncios: Vec<AnuncioBle> = ds
         .iter()
         .filter_map(|d| {
-            d.estado.borrow().anuncio.clone().map(|(dados, resposta)| AnuncioBle {
-                emissor: d.id,
-                endereco: endereco_virtual(d.id),
-                dados,
-                resposta,
-                potencia_dbm: 0.0,
-            })
+            d.estado
+                .borrow()
+                .anuncio
+                .clone()
+                .map(|(dados, resposta)| AnuncioBle {
+                    emissor: d.id,
+                    endereco: endereco_virtual(d.id),
+                    dados,
+                    resposta,
+                    potencia_dbm: 0.0,
+                })
         })
         .collect();
     for d in ds.iter_mut() {
