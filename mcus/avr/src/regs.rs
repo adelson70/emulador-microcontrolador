@@ -1,17 +1,21 @@
-//! Mapa de memória e endereços de registradores do ATmega328P (espaço de dados).
+//! Mapa de memória e endereços de registradores (espaço de dados).
+//!
+//! Os endereços valem para o ATmega328P e para o ATmega2560 (os que só existem num deles estão
+//! marcados). O que muda de um chip para o outro fica em `modelo.rs`.
 //!
 //! Endereços conferidos com o datasheet (seção "Register Summary"). Os mesmos valores aparecem
 //! nas tabelas de configuração do avr8js (MIT, Uri Shaked).
 
-/// Tamanho do espaço de dados: 32 registradores + 224 de E/S + 2 KB de SRAM.
-pub const TAM_DADOS: usize = 0x900;
-/// Primeiro endereço da SRAM.
+/// Tamanho do vetor interno do espaço de dados: o do maior chip (ATmega2560: 32 registradores,
+/// 64 de E/S, 416 de E/S estendida e 8 KB de SRAM). O ATmega328P usa só os primeiros 0x900.
+pub const TAM_DADOS: usize = 0x2200;
+/// ATmega328P: primeiro endereço da SRAM.
 pub const INICIO_SRAM: usize = 0x100;
-/// Último endereço da SRAM (valor inicial do ponteiro de pilha).
+/// ATmega328P: último endereço da SRAM (valor inicial do ponteiro de pilha).
 pub const FIM_SRAM: u16 = 0x8FF;
-/// Flash: 32 KB = 16 K palavras de 16 bits.
+/// ATmega328P: flash de 32 KB = 16 K palavras de 16 bits.
 pub const FLASH_PALAVRAS: usize = 0x4000;
-/// EEPROM: 1 KB.
+/// ATmega328P: EEPROM de 1 KB.
 pub const EEPROM_BYTES: usize = 1024;
 
 pub const SPL: usize = 0x5D;
@@ -41,8 +45,32 @@ pub const PCICR: usize = 0x68;
 pub const EICRA: usize = 0x69;
 pub const PCMSK: [usize; 3] = [0x6B, 0x6C, 0x6D];
 
-// Sono.
+// Sono, reset, ponteiros estendidos.
 pub const SMCR: usize = 0x53;
+pub const MCUSR: usize = 0x54;
+pub const MCUCR: usize = 0x55;
+/// Só no ATmega2560: byte alto de Z para ELPM.
+pub const RAMPZ: usize = 0x5B;
+/// Só no ATmega2560: byte alto de Z para EIJMP/EICALL.
+pub const EIND: usize = 0x5C;
+pub const WDTCSR: usize = 0x60;
+/// Só no ATmega2560: controle de INT4..INT7.
+pub const EICRB: usize = 0x6A;
+
+// SPI.
+pub const SPCR: usize = 0x4C;
+pub const SPSR: usize = 0x4D;
+pub const SPDR: usize = 0x4E;
+
+// Comparador analógico.
+pub const ACSR: usize = 0x50;
+
+// TWI (I2C).
+pub const TWBR: usize = 0xB8;
+pub const TWSR: usize = 0xB9;
+pub const TWAR: usize = 0xBA;
+pub const TWDR: usize = 0xBB;
+pub const TWCR: usize = 0xBC;
 
 // EEPROM.
 pub const EECR: usize = 0x3F;
@@ -65,7 +93,8 @@ pub const UBRR0L: usize = 0xC4;
 pub const UBRR0H: usize = 0xC5;
 pub const UDR0: usize = 0xC6;
 
-// Números dos vetores de interrupção (o endereço de palavra é 2 × número no ATmega328P).
+// Números dos vetores de interrupção do ATmega328P (o endereço de palavra é 2 × número, também
+// no ATmega2560, cuja tabela está em `modelo.rs`).
 pub const VET_RESET: usize = 0;
 pub const VET_INT0: usize = 1;
 pub const VET_INT1: usize = 2;

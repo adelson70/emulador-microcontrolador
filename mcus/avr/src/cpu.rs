@@ -1,12 +1,14 @@
-//! Conjunto de instruções do AVR (núcleo ATmega328P): decodificação, flags e ciclos.
+//! Conjunto de instruções do AVR (núcleos ATmega328P e ATmega2560): decodificação, flags e ciclos.
 //!
 //! Portado de `instruction.ts` do avr8js (MIT, Uri Shaked; ver THIRD_PARTY_LICENSES). Mudanças:
 //! decodificação por `match` em Rust; ciclos conforme a tabela do datasheet (CBI e SBI gastam 2,
 //! LD/ST/LDS/STS/PUSH/POP gastam 2, LPM gasta 3, interrupção gasta 4); flags de FMUL/FMULS/FMULSU
-//! corrigidas; SLEEP, BREAK e WDR tratados; opcodes que o ATmega328P não tem (EIJMP, EICALL, ELPM,
-//! LAC, LAS, LAT, XCH, SPM) executam como NOP e são contados em `instrucoes_desconhecidas`.
+//! corrigidas; SLEEP, BREAK e WDR tratados; PC de 22 bits do ATmega2560 (3 bytes na pilha, EIJMP,
+//! EICALL e ELPM com EIND/RAMPZ, um ciclo a mais em CALL/RCALL/ICALL/RET/RETI); opcodes que o chip
+//! não tem (no ATmega328P: EIJMP, EICALL, ELPM; em ambos: LAC, LAS, LAT, XCH, SPM) executam como
+//! NOP e são contados em `instrucoes_desconhecidas`.
 
-use crate::mcu::Atmega328p;
+use crate::mcu::McuAvr;
 use crate::regs::*;
 
 #[inline(always)]
@@ -14,7 +16,7 @@ fn bit(v: u8, n: u8) -> u8 {
     (v >> n) & 1
 }
 
-impl Atmega328p {
+impl McuAvr {
     #[inline(always)]
     fn reg(&self, i: usize) -> u8 {
         self.dados[i]
@@ -89,7 +91,7 @@ impl Atmega328p {
     /// A instrução em `pc + 1` ocupa duas palavras (JMP, CALL, LDS, STS)?
     #[inline(always)]
     fn proxima_tem_duas_palavras(&self, pc: u32) -> bool {
-        let op = self.flash[((pc + 1) as usize) & (FLASH_PALAVRAS - 1)];
+        let op = self.flash[((pc + 1) & self.mascara_pc) as usize];
         (op & 0xFE0E) == 0x940C
             || (op & 0xFE0E) == 0x940E
             || (op & 0xFE0F) == 0x9000
@@ -102,11 +104,11 @@ impl Atmega328p {
         let duas = self.proxima_tem_duas_palavras(pc);
         let n = if duas { 2 } else { 1 };
         *ciclos += n;
-        *prox = (pc + 1 + n) & (FLASH_PALAVRAS as u32 - 1);
+        *prox = (pc + 1 + n) & self.mascara_pc;
     }
 
-    fn ler_flash_byte(&self, addr: u16) -> u8 {
-        let w = self.flash[(addr >> 1) as usize & (FLASH_PALAVRAS - 1)];
+    fn ler_flash_byte(&self, addr: u32) -> u8 {
+        let w = self.flash[((addr >> 1) & self.mascara_pc) as usize];
         if addr & 1 == 0 {
             w as u8
         } else {
@@ -117,8 +119,8 @@ impl Atmega328p {
     /// Executa a instrução em `pc` e avança o relógio.
     pub(crate) fn executar_instrucao(&mut self) {
         let pc = self.pc;
-        let op = self.flash[pc as usize & (FLASH_PALAVRAS - 1)];
-        let mut prox = (pc + 1) & (FLASH_PALAVRAS as u32 - 1);
+        let op = self.flash[(pc & self.mascara_pc) as usize];
+        let mut prox = (pc + 1) & self.mascara_pc;
         let mut ciclos: u32 = 1;
         let d = ((op >> 4) & 0x1F) as usize;
         let r = ((op & 0xF) | ((op >> 5) & 0x10)) as usize;
@@ -303,15 +305,15 @@ impl Atmega328p {
             0xC => {
                 // RJMP
                 let k = (((op as i16) << 4) >> 4) as i32;
-                prox = ((pc as i32 + 1 + k) as u32) & (FLASH_PALAVRAS as u32 - 1);
+                prox = ((pc as i32 + 1 + k) as u32) & self.mascara_pc;
                 ciclos = 2;
             }
             0xD => {
                 // RCALL
                 let k = (((op as i16) << 4) >> 4) as i32;
                 self.empilhar_pc(prox);
-                prox = ((pc as i32 + 1 + k) as u32) & (FLASH_PALAVRAS as u32 - 1);
-                ciclos = 3;
+                prox = ((pc as i32 + 1 + k) as u32) & self.mascara_pc;
+                ciclos = 3 + self.pc22 as u32;
             }
             0xE => self.dados[d16] = k8, // LDI
             _ => {
@@ -322,7 +324,7 @@ impl Atmega328p {
                         let setado = self.dados[SREG] & (1 << (op & 7)) != 0;
                         let quer_setado = op & 0x400 == 0; // BRBS
                         if setado == quer_setado {
-                            prox = ((pc as i32 + k) as u32) & (FLASH_PALAVRAS as u32 - 1);
+                            prox = ((pc as i32 + k) as u32) & self.mascara_pc;
                             ciclos = 2;
                         }
                     }
@@ -373,7 +375,8 @@ impl Atmega328p {
     }
 
     fn grupo9(&mut self, op: u16, pc: u32, d: usize, prox: &mut u32, ciclos: &mut u32) {
-        let mascara_pc = FLASH_PALAVRAS as u32 - 1;
+        let mascara_pc = self.mascara_pc;
+        let extra = self.pc22 as u32;
         match op >> 8 {
             0x90..=0x93 => {
                 let armazena = op & 0x200 != 0;
@@ -393,7 +396,7 @@ impl Atmega328p {
                 };
                 match sub {
                     0x0 => {
-                        let k = self.flash[((pc + 1) as usize) & (FLASH_PALAVRAS - 1)];
+                        let k = self.flash[((pc + 1) & mascara_pc) as usize];
                         *prox = (pc + 2) & mascara_pc;
                         if armazena {
                             self.desloc_escrita = 2;
@@ -435,9 +438,20 @@ impl Atmega328p {
                     0x4 | 0x5 if !armazena => {
                         // LPM Rd,Z e LPM Rd,Z+
                         let z = self.par(30);
-                        self.dados[d] = self.ler_flash_byte(z);
+                        self.dados[d] = self.ler_flash_byte(z as u32);
                         if sub == 5 {
                             self.definir_par(30, z.wrapping_add(1));
+                        }
+                        *ciclos = 3;
+                    }
+                    0x6 | 0x7 if !armazena && self.pc22 => {
+                        // ELPM Rd,Z e ELPM Rd,Z+ (RAMPZ:Z)
+                        let z = ((self.dados[RAMPZ] as u32) << 16) | self.par(30) as u32;
+                        self.dados[d] = self.ler_flash_byte(z);
+                        if sub == 7 {
+                            let n = z.wrapping_add(1);
+                            self.definir_par(30, n as u16);
+                            self.dados[RAMPZ] = (n >> 16) as u8;
                         }
                         *ciclos = 3;
                     }
@@ -452,7 +466,7 @@ impl Atmega328p {
                             // POP
                             let sp = self.sp().wrapping_add(1);
                             self.definir_sp(sp);
-                            self.dados[d] = self.dados.get(sp as usize).copied().unwrap_or(0);
+                            self.dados[d] = self.ler_pilha(sp);
                         }
                     }
                     _ => {
@@ -464,12 +478,13 @@ impl Atmega328p {
             }
             0x94 | 0x95 => {
                 if op & 0x0E >= 0x0C && op & 0xFE0C == 0x940C {
-                    // JMP e CALL
-                    let k =
-                        self.flash[((pc + 1) as usize) & (FLASH_PALAVRAS - 1)] as u32 & mascara_pc;
+                    // JMP e CALL (endereço de 22 bits: 6 bits altos no opcode)
+                    let alto = (((op >> 3) & 0x3E) | (op & 1)) as u32;
+                    let k = ((alto << 16) | self.flash[((pc + 1) & mascara_pc) as usize] as u32)
+                        & mascara_pc;
                     if op & 0x2 != 0 {
                         self.empilhar_pc((pc + 2) & mascara_pc);
-                        *ciclos = 4;
+                        *ciclos = 4 + extra;
                     } else {
                         *ciclos = 3;
                     }
@@ -556,7 +571,7 @@ impl Atmega328p {
                         0x9508 => {
                             // RET
                             *prox = self.desempilhar_pc();
-                            *ciclos = 4;
+                            *ciclos = 4 + extra;
                         }
                         0x9518 => {
                             // RETI
@@ -564,18 +579,24 @@ impl Atmega328p {
                             self.dados[SREG] |= FLAG_I;
                             self.irq_adiada = true;
                             self.irq_suja = true;
-                            *ciclos = 4;
+                            *ciclos = 4 + extra;
                         }
-                        0x9588 => {
-                            // SLEEP
-                            if self.dados[SMCR] & 1 != 0 {
-                                self.dormindo = true;
-                            }
+                        0x9588 => self.dormir(), // SLEEP
+                        0x9598 => {}             // BREAK
+                        0x95A8 => {
+                            // WDR
+                            let c = self.ciclos;
+                            self.wdt_reiniciar_contagem(c);
                         }
-                        0x9598 | 0x95A8 => {} // BREAK, WDR
                         0x95C8 => {
                             // LPM (R0 <- flash[Z])
                             let z = self.par(30);
+                            self.dados[0] = self.ler_flash_byte(z as u32);
+                            *ciclos = 3;
+                        }
+                        0x95D8 if self.pc22 => {
+                            // ELPM (R0 <- flash[RAMPZ:Z])
+                            let z = ((self.dados[RAMPZ] as u32) << 16) | self.par(30) as u32;
                             self.dados[0] = self.ler_flash_byte(z);
                             *ciclos = 3;
                         }
@@ -608,9 +629,22 @@ impl Atmega328p {
                             // ICALL
                             self.empilhar_pc(*prox);
                             *prox = self.par(30) as u32 & mascara_pc;
-                            *ciclos = 3;
+                            *ciclos = 3 + extra;
                         }
-                        _ => self.desconhecidas += 1, // EIJMP, EICALL
+                        0x9419 if self.pc22 => {
+                            // EIJMP
+                            *prox = (((self.dados[EIND] as u32) << 16) | self.par(30) as u32)
+                                & mascara_pc;
+                            *ciclos = 2;
+                        }
+                        0x9519 if self.pc22 => {
+                            // EICALL
+                            self.empilhar_pc(*prox);
+                            *prox = (((self.dados[EIND] as u32) << 16) | self.par(30) as u32)
+                                & mascara_pc;
+                            *ciclos = 4;
+                        }
+                        _ => self.desconhecidas += 1, // EIJMP, EICALL no ATmega328P
                     },
                     _ => self.desconhecidas += 1,
                 }
@@ -648,7 +682,7 @@ impl Atmega328p {
                 match (op >> 8) & 3 {
                     0 => {
                         // CBI (nos registradores "escrever 1 para agir" não escreve nada)
-                        if !eh_w1(a) {
+                        if !self.eh_w1(a) {
                             self.desloc_leitura = 0;
                             self.desloc_escrita = 2;
                             let v = self.ler_dados(a) & !mascara;
@@ -660,7 +694,7 @@ impl Atmega328p {
                         // SBI
                         self.desloc_leitura = 0;
                         self.desloc_escrita = 2;
-                        let v = if eh_w1(a) {
+                        let v = if self.eh_w1(a) {
                             mascara
                         } else {
                             self.ler_dados(a) | mascara
@@ -689,9 +723,4 @@ impl Atmega328p {
             }
         }
     }
-}
-
-/// Registradores de E/S em que escrever 1 faz algo só naquele bit (flags e PINx).
-fn eh_w1(a: u16) -> bool {
-    matches!(a, 0x23 | 0x26 | 0x29 | 0x35..=0x37 | 0x3B | 0x3C)
 }

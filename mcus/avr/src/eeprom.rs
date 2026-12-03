@@ -1,4 +1,4 @@
-//! EEPROM de 1 KB: leitura, apagar, gravar, janela do EEMPE e interrupção de "pronta".
+//! EEPROM (1 KB no ATmega328P, 4 KB no ATmega2560): leitura, apagar, gravar, janela do EEMPE e interrupção de "pronta".
 //!
 //! Baseado no modelo `AVREEPROM` do avr8js (MIT, Uri Shaked; ver THIRD_PARTY_LICENSES). O tempo
 //! de gravação segue o datasheet: 1,8 ms para só apagar ou só gravar, 3,6 ms para os dois.
@@ -24,9 +24,9 @@ pub(crate) struct Eeprom {
 }
 
 impl Eeprom {
-    pub fn nova(freq: u32) -> Self {
+    pub fn nova(freq: u32, bytes: usize) -> Self {
         Eeprom {
-            memoria: vec![0xFF; EEPROM_BYTES],
+            memoria: vec![0xFF; bytes],
             empe_fim: u64::MAX,
             escrita_fim: u64::MAX,
             pendente: None,
@@ -54,7 +54,8 @@ impl Eeprom {
             novo |= EEMPE;
             self.empe_fim = ciclo + 4;
         }
-        let addr = (((dados[EEARH] & 3) as usize) << 8) | dados[EEARL] as usize;
+        let addr = ((((dados[EEARH] & 0x0F) as usize) << 8) | dados[EEARL] as usize)
+            & (self.memoria.len() - 1);
         if v & EERE != 0 && !ocupado {
             dados[EEDR] = self.memoria[addr];
             extra = 4;

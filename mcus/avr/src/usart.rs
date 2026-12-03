@@ -1,4 +1,4 @@
-//! USART0 em modo assíncrono.
+//! USART em modo assíncrono (USART0 do ATmega328P; USART0 a USART3 do ATmega2560).
 //!
 //! Baseado no modelo `AVRUSART` do avr8js (MIT, Uri Shaked; ver THIRD_PARTY_LICENSES), com o
 //! mesmo cálculo de tempo por caractere. Diferenças: o transmissor tem registrador de deslocamento
@@ -18,6 +18,28 @@ const TXEN: u8 = 0x08;
 const RXEN: u8 = 0x10;
 const UCSZ2: u8 = 0x04;
 
+/// Endereços de uma USART.
+pub(crate) struct CfgUsart {
+    pub ucsra: usize,
+    pub ucsrb: usize,
+    pub ucsrc: usize,
+    pub ubrrl: usize,
+    pub ubrrh: usize,
+    pub udr: usize,
+}
+
+/// USART com UCSRnA em `base` (UCSRnB = base+1, UCSRnC = base+2, UBRRn = base+4/5, UDRn = base+6).
+pub(crate) const fn usart(base: usize) -> CfgUsart {
+    CfgUsart {
+        ucsra: base,
+        ucsrb: base + 1,
+        ucsrc: base + 2,
+        ubrrl: base + 4,
+        ubrrh: base + 5,
+        udr: base + 6,
+    }
+}
+
 /// Byte que o firmware enviou pela UART, datado no fim do último bit.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ByteSerial {
@@ -26,6 +48,7 @@ pub struct ByteSerial {
 }
 
 pub(crate) struct Usart {
+    pub cfg: &'static CfgUsart,
     tx_fim: u64,
     tx_buffer: Option<u8>,
     rx_fila: VecDeque<u8>,
@@ -36,8 +59,9 @@ pub(crate) struct Usart {
 }
 
 impl Usart {
-    pub fn nova() -> Self {
+    pub fn nova(cfg: &'static CfgUsart) -> Self {
         Usart {
+            cfg,
             tx_fim: u64::MAX,
             tx_buffer: None,
             rx_fila: VecDeque::new(),
@@ -49,22 +73,23 @@ impl Usart {
     }
 
     pub fn reiniciar(&mut self, dados: &mut [u8; TAM_DADOS]) {
-        *self = Usart::nova();
-        dados[UCSR0A] = UDRE;
-        dados[UCSR0B] = 0;
-        dados[UCSR0C] = 0x06; // 8 bits por caractere
+        let cfg = self.cfg;
+        *self = Usart::nova(cfg);
+        dados[cfg.ucsra] = UDRE;
+        dados[cfg.ucsrb] = 0;
+        dados[cfg.ucsrc] = 0x06; // 8 bits por caractere
     }
 
     pub fn proximo_ciclo(&self) -> u64 {
         self.tx_fim.min(self.rx_proximo)
     }
 
-    fn ubrr(dados: &[u8; TAM_DADOS]) -> u64 {
-        (((dados[UBRR0H] & 0x0F) as u64) << 8) | dados[UBRR0L] as u64
+    fn ubrr(&self, dados: &[u8; TAM_DADOS]) -> u64 {
+        (((dados[self.cfg.ubrrh] & 0x0F) as u64) << 8) | dados[self.cfg.ubrrl] as u64
     }
 
-    fn bits_por_caractere(dados: &[u8; TAM_DADOS]) -> u64 {
-        let ucsz = ((dados[UCSR0C] >> 1) & 3) | (dados[UCSR0B] & UCSZ2);
+    fn bits_por_caractere(&self, dados: &[u8; TAM_DADOS]) -> u64 {
+        let ucsz = ((dados[self.cfg.ucsrc] >> 1) & 3) | (dados[self.cfg.ucsrb] & UCSZ2);
         match ucsz {
             0 => 5,
             1 => 6,
@@ -75,30 +100,35 @@ impl Usart {
     }
 
     /// Ciclos de CPU que um caractere leva na linha (início + dados + paridade + parada).
-    pub fn ciclos_por_caractere(dados: &[u8; TAM_DADOS]) -> u64 {
-        let mult = if dados[UCSR0A] & U2X != 0 { 8 } else { 16 };
-        let paridade = if dados[UCSR0C] & 0x20 != 0 { 1 } else { 0 };
-        let parada = if dados[UCSR0C] & 0x08 != 0 { 2 } else { 1 };
-        (Self::ubrr(dados) + 1) * mult * (1 + Self::bits_por_caractere(dados) + parada + paridade)
+    pub fn ciclos_por_caractere(&self, dados: &[u8; TAM_DADOS]) -> u64 {
+        let c = self.cfg;
+        let mult = if dados[c.ucsra] & U2X != 0 { 8 } else { 16 };
+        let paridade = if dados[c.ucsrc] & 0x20 != 0 { 1 } else { 0 };
+        let parada = if dados[c.ucsrc] & 0x08 != 0 { 2 } else { 1 };
+        (self.ubrr(dados) + 1) * mult * (1 + self.bits_por_caractere(dados) + parada + paridade)
     }
 
     /// Baud rate configurado, para a frequência de CPU `freq`.
-    pub fn baud(dados: &[u8; TAM_DADOS], freq: u32) -> u32 {
-        let mult = if dados[UCSR0A] & U2X != 0 { 8 } else { 16 };
-        (freq as u64 / (mult * (1 + Self::ubrr(dados)))) as u32
+    pub fn baud(&self, dados: &[u8; TAM_DADOS], freq: u32) -> u32 {
+        let mult = if dados[self.cfg.ucsra] & U2X != 0 {
+            8
+        } else {
+            16
+        };
+        (freq as u64 / (mult * (1 + self.ubrr(dados)))) as u32
     }
 
     fn iniciar_tx(&mut self, inicio: u64, dados: &[u8; TAM_DADOS], byte: u8) {
-        self.tx_fim = inicio + Self::ciclos_por_caractere(dados);
+        self.tx_fim = inicio + self.ciclos_por_caractere(dados);
         self.saida.push(ByteSerial {
             ciclo: self.tx_fim,
             byte,
         });
     }
 
-    /// Escrita em UDR0. O byte só entra se o transmissor estiver habilitado.
+    /// Escrita em UDRn. O byte só entra se o transmissor estiver habilitado.
     pub fn escrever_udr(&mut self, v: u8, ciclo: u64, dados: &mut [u8; TAM_DADOS]) {
-        if dados[UCSR0B] & TXEN == 0 {
+        if dados[self.cfg.ucsrb] & TXEN == 0 {
             return;
         }
         if self.tx_fim == u64::MAX {
@@ -106,12 +136,12 @@ impl Usart {
             self.iniciar_tx(ciclo, dados, v);
         } else if self.tx_buffer.is_none() {
             self.tx_buffer = Some(v);
-            dados[UCSR0A] &= !UDRE;
+            dados[self.cfg.ucsra] &= !UDRE;
         }
         // Com o buffer cheio (UDRE = 0) o hardware ignora a escrita.
     }
 
-    /// Leitura de UDR0: tira o byte mais antigo do FIFO de recepção.
+    /// Leitura de UDRn: tira o byte mais antigo do FIFO de recepção.
     pub fn ler_udr(&mut self, dados: &mut [u8; TAM_DADOS]) -> u8 {
         if self.rx_n == 0 {
             return 0;
@@ -120,30 +150,30 @@ impl Usart {
         self.rx_fifo[0] = self.rx_fifo[1];
         self.rx_n -= 1;
         if self.rx_n == 0 {
-            dados[UCSR0A] &= !RXC;
+            dados[self.cfg.ucsra] &= !RXC;
         }
         v
     }
 
-    /// Escrita em UCSR0A: só U2X e MPCM são graváveis; TXC se limpa escrevendo 1.
+    /// Escrita em UCSRnA: só U2X e MPCM são graváveis; TXC se limpa escrevendo 1.
     pub fn escrever_ucsra(&mut self, v: u8, dados: &mut [u8; TAM_DADOS]) {
-        let mut novo = dados[UCSR0A] & !(U2X | MPCM);
+        let mut novo = dados[self.cfg.ucsra] & !(U2X | MPCM);
         novo |= v & (U2X | MPCM);
         if v & TXC != 0 {
             novo &= !TXC;
         }
-        dados[UCSR0A] = novo;
+        dados[self.cfg.ucsra] = novo;
     }
 
     pub fn escrever_ucsrb(&mut self, v: u8, dados: &mut [u8; TAM_DADOS]) {
-        let antigo = dados[UCSR0B];
-        dados[UCSR0B] = v;
+        let antigo = dados[self.cfg.ucsrb];
+        dados[self.cfg.ucsrb] = v;
         if v & TXEN != 0 && antigo & TXEN == 0 {
-            dados[UCSR0A] |= UDRE;
+            dados[self.cfg.ucsra] |= UDRE;
         }
         if v & RXEN == 0 && antigo & RXEN != 0 {
             self.rx_n = 0;
-            dados[UCSR0A] &= !(RXC | DOR);
+            dados[self.cfg.ucsra] &= !(RXC | DOR);
         }
     }
 
@@ -156,7 +186,7 @@ impl Usart {
         let ocioso = self.rx_fila.is_empty() && self.rx_proximo == u64::MAX;
         self.rx_fila.extend(bytes.iter().copied());
         if ocioso {
-            self.rx_proximo = agora + Self::ciclos_por_caractere(dados);
+            self.rx_proximo = agora + self.ciclos_por_caractere(dados);
         }
     }
 
@@ -165,10 +195,10 @@ impl Usart {
             let fim = self.tx_fim;
             if let Some(b) = self.tx_buffer.take() {
                 self.iniciar_tx(fim, dados, b);
-                dados[UCSR0A] |= UDRE;
+                dados[self.cfg.ucsra] |= UDRE;
             } else {
                 self.tx_fim = u64::MAX;
-                dados[UCSR0A] |= TXC;
+                dados[self.cfg.ucsra] |= TXC;
             }
         }
         while self.rx_proximo <= agora {
@@ -177,19 +207,19 @@ impl Usart {
                 self.rx_proximo = u64::MAX;
                 break;
             };
-            if dados[UCSR0B] & RXEN != 0 {
+            if dados[self.cfg.ucsrb] & RXEN != 0 {
                 if self.rx_n < 2 {
                     self.rx_fifo[self.rx_n] = b;
                     self.rx_n += 1;
-                    dados[UCSR0A] |= RXC;
+                    dados[self.cfg.ucsra] |= RXC;
                 } else {
-                    dados[UCSR0A] |= DOR;
+                    dados[self.cfg.ucsra] |= DOR;
                 }
             }
             self.rx_proximo = if self.rx_fila.is_empty() {
                 u64::MAX
             } else {
-                chegada + Self::ciclos_por_caractere(dados)
+                chegada + self.ciclos_por_caractere(dados)
             };
         }
     }

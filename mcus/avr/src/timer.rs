@@ -1,13 +1,16 @@
-//! Timer/Counter 0, 1 e 2 do ATmega328P.
+//! Timer/Counter do AVR: 8 bits (Timer0/Timer2) e 16 bits (Timer1, e Timer3/4/5 no ATmega2560).
 //!
 //! Portado do modelo `AVRTimer` do avr8js (MIT, Uri Shaked; ver THIRD_PARTY_LICENSES): mesmas
 //! tabelas de modo (WGM), mesmos valores de TOP, de atualização de OCR e de TOV, mesma regra de
-//! saída de comparação (OCnA/OCnB). A mecânica de contagem é nossa: em vez de avançar de tick em
+//! saída de comparação (OCnA/OCnB/OCnC). A mecânica de contagem é nossa: em vez de avançar de tick em
 //! tick, o timer salta de "marco" em "marco" (próximo casamento de comparação, TOP ou BOTTOM), e
 //! cada efeito sai datado com o ciclo exato do tick em que aconteceu.
 //!
 //! Convenção (igual à do avr8js): a flag de comparação sobe no tick em que TCNT *chega* ao valor
 //! de OCR. No hardware real ela sobe um tick depois; o período de cada modo é o mesmo.
+//!
+//! Também aqui (código nosso): canal C dos timers de 16 bits do ATmega2560, captura de entrada
+//! (ICRn/ICFn) e o relógio parado nos modos de sono profundo.
 
 use crate::gpio::Override;
 use crate::regs::TAM_DADOS;
@@ -26,73 +29,83 @@ pub(crate) struct CfgTimer {
     pub bits16: bool,
     pub tccra: usize,
     pub tccrb: usize,
+    /// TCCRnC (0 nos timers de 8 bits, que têm FOC em TCCRnB).
     pub tccrc: usize,
     pub tcnt: usize,
-    pub ocra: usize,
-    pub ocrb: usize,
+    /// OCRnA, OCRnB, OCRnC (0 = canal inexistente).
+    pub ocr: [usize; 3],
+    /// Quantos canais de comparação (2 ou 3).
+    pub canais: usize,
     pub icr: usize,
     pub tifr: usize,
     pub timsk: usize,
-    /// (índice da porta, pino) de OCnA e OCnB.
-    pub pino_a: (u8, u8),
-    pub pino_b: (u8, u8),
+    /// (índice da porta no modelo, pino) de OCnA, OCnB e OCnC.
+    pub pinos: [(u8, u8); 3],
     pub divisores: [u32; 8],
+    /// Tem entrada de clock externo (Tn): CS = 6 e 7 contam bordas do pino.
+    pub externo: bool,
 }
 
-const DIV01: [u32; 8] = [0, 1, 8, 64, 256, 1024, 0, 0];
+pub(crate) const DIV01: [u32; 8] = [0, 1, 8, 64, 256, 1024, 0, 0];
+pub(crate) const DIV2: [u32; 8] = [0, 1, 8, 32, 64, 128, 256, 1024];
 
-pub(crate) static CFG_TIMER0: CfgTimer = CfgTimer {
-    bits16: false,
-    tccra: 0x44,
-    tccrb: 0x45,
-    tccrc: 0,
-    tcnt: 0x46,
-    ocra: 0x47,
-    ocrb: 0x48,
-    icr: 0,
-    tifr: 0x35,
-    timsk: 0x6E,
-    pino_a: (2, 6),
-    pino_b: (2, 5),
-    divisores: DIV01,
-};
+/// Timer de 16 bits com TCCRnA em `base` e flags em `tifr`/`timsk`.
+pub(crate) const fn timer16(
+    base: usize,
+    tifr: usize,
+    timsk: usize,
+    canais: usize,
+    pinos: [(u8, u8); 3],
+) -> CfgTimer {
+    CfgTimer {
+        bits16: true,
+        tccra: base,
+        tccrb: base + 1,
+        tccrc: base + 2,
+        tcnt: base + 4,
+        ocr: [base + 8, base + 10, if canais == 3 { base + 12 } else { 0 }],
+        canais,
+        icr: base + 6,
+        tifr,
+        timsk,
+        pinos,
+        divisores: DIV01,
+        externo: true,
+    }
+}
 
-pub(crate) static CFG_TIMER1: CfgTimer = CfgTimer {
-    bits16: true,
-    tccra: 0x80,
-    tccrb: 0x81,
-    tccrc: 0x82,
-    tcnt: 0x84,
-    ocra: 0x88,
-    ocrb: 0x8A,
-    icr: 0x86,
-    tifr: 0x36,
-    timsk: 0x6F,
-    pino_a: (0, 1),
-    pino_b: (0, 2),
-    divisores: DIV01,
-};
-
-pub(crate) static CFG_TIMER2: CfgTimer = CfgTimer {
-    bits16: false,
-    tccra: 0xB0,
-    tccrb: 0xB1,
-    tccrc: 0,
-    tcnt: 0xB2,
-    ocra: 0xB3,
-    ocrb: 0xB4,
-    icr: 0,
-    tifr: 0x37,
-    timsk: 0x70,
-    pino_a: (0, 3),
-    pino_b: (2, 3),
-    divisores: [0, 1, 8, 32, 64, 128, 256, 1024],
-};
+/// Timer de 8 bits (Timer0 ou Timer2) com TCCRnA em `base`.
+pub(crate) const fn timer8(
+    base: usize,
+    tifr: usize,
+    timsk: usize,
+    pinos: [(u8, u8); 2],
+    divisores: [u32; 8],
+    externo: bool,
+) -> CfgTimer {
+    CfgTimer {
+        bits16: false,
+        tccra: base,
+        tccrb: base + 1,
+        tccrc: 0,
+        tcnt: base + 2,
+        ocr: [base + 3, base + 4, 0],
+        canais: 2,
+        icr: 0,
+        tifr,
+        timsk,
+        pinos: [pinos[0], pinos[1], (0, 0)],
+        divisores,
+        externo,
+    }
+}
 
 /// Bits de TIFR.
 pub(crate) const TOV: u8 = 1 << 0;
 pub(crate) const OCFA: u8 = 1 << 1;
 pub(crate) const OCFB: u8 = 1 << 2;
+pub(crate) const OCFC: u8 = 1 << 3;
+pub(crate) const ICF: u8 = 1 << 5;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 enum Modo {
@@ -179,10 +192,9 @@ pub(crate) struct Timer {
     ultimo: u64,
     tcnt: u16,
     subindo: bool,
-    ocr_a: u16,
-    ocr_b: u16,
-    buf_a: u16,
-    buf_b: u16,
+    /// OCRnA/B/C em uso e o valor escrito esperando a atualização (buffer duplo dos PWM).
+    ocr: [u16; 3],
+    buf: [u16; 3],
     icr: u16,
     /// Registrador temporário do byte alto (leitura/escrita de 16 bits).
     temp: u8,
@@ -190,9 +202,12 @@ pub(crate) struct Timer {
     topo: Topo,
     atualiza: Atualiza,
     tov: QuandoTov,
-    com_a: u8,
-    com_b: u8,
+    com: [u8; 3],
+    /// Relógio parado pelo modo de sono (o `ultimo` anda junto com o tempo parado).
+    pub parado: bool,
 }
+
+const MASCARA_OCF: [u8; 3] = [OCFA, OCFB, OCFC];
 
 impl Timer {
     pub fn novo(cfg: &'static CfgTimer) -> Self {
@@ -204,18 +219,16 @@ impl Timer {
             ultimo: 0,
             tcnt: 0,
             subindo: true,
-            ocr_a: 0,
-            ocr_b: 0,
-            buf_a: 0,
-            buf_b: 0,
+            ocr: [0; 3],
+            buf: [0; 3],
             icr: 0,
             temp: 0,
             modo: Normal,
             topo: Topo::Fixo(if cfg.bits16 { 0xFFFF } else { 0xFF }),
             atualiza: Imediato,
             tov: NoMax,
-            com_a: 0,
-            com_b: 0,
+            com: [0; 3],
+            parado: false,
         }
     }
 
@@ -239,7 +252,7 @@ impl Timer {
     fn top(&self) -> u16 {
         match self.topo {
             Topo::Fixo(v) => v,
-            Topo::OcrA => self.ocr_a,
+            Topo::OcrA => self.ocr[0],
             Topo::Icr => self.icr,
         }
     }
@@ -255,8 +268,7 @@ impl Timer {
     fn marco(&self) -> u32 {
         let t = self.tcnt as u32;
         let top = self.top() as u32;
-        let a = self.ocr_a as u32;
-        let b = self.ocr_b as u32;
+        let canais = &self.ocr[..self.cfg.canais];
         if self.fase() {
             if top == 0 {
                 return u32::MAX;
@@ -266,7 +278,8 @@ impl Timer {
                     return 1;
                 }
                 let mut d = top - t;
-                for q in [a, b] {
+                for &q in canais {
+                    let q = q as u32;
                     if q > t && q - t < d {
                         d = q - t;
                     }
@@ -277,7 +290,8 @@ impl Timer {
                     return 1;
                 }
                 let mut d = t;
-                for q in [a, b] {
+                for &q in canais {
+                    let q = q as u32;
                     if q < t && t - q < d {
                         d = t - q;
                     }
@@ -287,7 +301,8 @@ impl Timer {
         } else {
             let w = if t <= top { top } else { self.max as u32 };
             let mut d = w - t + 1;
-            for q in [a, b] {
+            for &q in canais {
+                let q = q as u32;
                 if q > t && q <= w && q - t < d {
                     d = q - t;
                 }
@@ -298,7 +313,7 @@ impl Timer {
 
     /// Ciclo do próximo evento deste timer, ou `u64::MAX` se parado.
     pub fn proximo_ciclo(&self) -> u64 {
-        if self.div == 0 {
+        if self.div == 0 || self.parado {
             return u64::MAX;
         }
         let m = self.marco();
@@ -308,9 +323,31 @@ impl Timer {
         self.ultimo + m as u64 * self.div as u64
     }
 
+    /// Para o relógio do timer (sono profundo) ou volta a ligá-lo. `agora` é o ciclo da mudança.
+    pub fn parar_relogio(
+        &mut self,
+        parar: bool,
+        agora: u64,
+        dados: &mut [u8; TAM_DADOS],
+        ef: &mut Vec<EfeitoPino>,
+    ) {
+        if parar == self.parado {
+            return;
+        }
+        if parar {
+            self.sincronizar(agora, dados, ef);
+            self.parado = true;
+            // Guarda quanto faltava do tick em curso, relativo a `agora`.
+            self.ultimo = agora - self.ultimo;
+        } else {
+            self.parado = false;
+            self.ultimo = agora - self.ultimo;
+        }
+    }
+
     /// Coloca o timer em dia até o ciclo `ate`.
     pub fn sincronizar(&mut self, ate: u64, dados: &mut [u8; TAM_DADOS], ef: &mut Vec<EfeitoPino>) {
-        if self.div == 0 || ate <= self.ultimo {
+        if self.div == 0 || self.parado || ate <= self.ultimo {
             return;
         }
         let div = self.div as u64;
@@ -351,11 +388,15 @@ impl Timer {
             return;
         }
         if self.fase() {
-            self.chegada_fase(k, ciclo, dados, ef);
+            self.chegada_fase(k, dados);
         } else {
             self.chegada_subida(k, ciclo, dados, ef);
         }
         self.comparar(ciclo, dados, ef);
+    }
+
+    fn atualizar_ocr(&mut self) {
+        self.ocr = self.buf;
     }
 
     fn chegada_subida(
@@ -382,15 +423,13 @@ impl Timer {
                 dados[self.cfg.tifr] |= TOV;
             }
             if self.atualiza == NoFundo {
-                self.ocr_a = self.buf_a;
-                self.ocr_b = self.buf_b;
+                self.atualizar_ocr();
             }
             if self.modo == PwmRapido {
-                if self.com_a != 0 {
-                    self.efeito_comparacao(0, true, ciclo, ef);
-                }
-                if self.com_b != 0 {
-                    self.efeito_comparacao(1, true, ciclo, ef);
+                for c in 0..self.cfg.canais {
+                    if self.com[c] != 0 {
+                        self.efeito_comparacao(c, true, ciclo, ef);
+                    }
                 }
             }
         } else {
@@ -398,15 +437,8 @@ impl Timer {
         }
     }
 
-    fn chegada_fase(
-        &mut self,
-        k: u32,
-        ciclo: u64,
-        dados: &mut [u8; TAM_DADOS],
-        _ef: &mut Vec<EfeitoPino>,
-    ) {
+    fn chegada_fase(&mut self, k: u32, dados: &mut [u8; TAM_DADOS]) {
         let top = self.top();
-        let _ = ciclo;
         if self.subindo {
             if self.tcnt >= top {
                 self.subindo = false;
@@ -417,8 +449,7 @@ impl Timer {
                     self.tcnt = top;
                     self.subindo = false;
                     if self.atualiza == NoTopo {
-                        self.ocr_a = self.buf_a;
-                        self.ocr_b = self.buf_b;
+                        self.atualizar_ocr();
                     }
                 }
             }
@@ -431,31 +462,32 @@ impl Timer {
                 self.subindo = true;
                 dados[self.cfg.tifr] |= TOV;
                 if self.atualiza == NoFundo {
-                    self.ocr_a = self.buf_a;
-                    self.ocr_b = self.buf_b;
+                    self.atualizar_ocr();
                 }
             }
         }
     }
 
     fn comparar(&mut self, ciclo: u64, dados: &mut [u8; TAM_DADOS], ef: &mut Vec<EfeitoPino>) {
-        if self.tcnt == self.ocr_a {
-            dados[self.cfg.tifr] |= OCFA;
-            if self.com_a != 0 {
-                self.efeito_comparacao(0, false, ciclo, ef);
-            }
-        }
-        if self.tcnt == self.ocr_b {
-            dados[self.cfg.tifr] |= OCFB;
-            if self.com_b != 0 {
-                self.efeito_comparacao(1, false, ciclo, ef);
+        for c in 0..self.cfg.canais {
+            if self.tcnt == self.ocr[c] {
+                dados[self.cfg.tifr] |= MASCARA_OCF[c];
+                if self.com[c] != 0 {
+                    self.efeito_comparacao(c, false, ciclo, ef);
+                }
             }
         }
     }
 
     /// Regra de saída de comparação (tabelas "Compare Output Mode" do datasheet).
-    fn efeito_comparacao(&mut self, canal: u8, fundo: bool, ciclo: u64, ef: &mut Vec<EfeitoPino>) {
-        let com = if canal == 0 { self.com_a } else { self.com_b };
+    fn efeito_comparacao(
+        &mut self,
+        canal: usize,
+        fundo: bool,
+        ciclo: u64,
+        ef: &mut Vec<EfeitoPino>,
+    ) {
+        let com = self.com[canal];
         let invertido = com == 3;
         let modo = match self.modo {
             Normal | Ctc => match com {
@@ -493,12 +525,8 @@ impl Timer {
         }
     }
 
-    fn empurrar(&self, canal: u8, modo: Override, ciclo: u64, ef: &mut Vec<EfeitoPino>) {
-        let (porta, pino) = if canal == 0 {
-            self.cfg.pino_a
-        } else {
-            self.cfg.pino_b
-        };
+    fn empurrar(&self, canal: usize, modo: Override, ciclo: u64, ef: &mut Vec<EfeitoPino>) {
+        let (porta, pino) = self.cfg.pinos[canal];
         ef.push(EfeitoPino {
             ciclo,
             porta,
@@ -526,49 +554,57 @@ impl Timer {
         self.atualiza = atualiza;
         self.tov = tov;
         let pwm = self.pwm();
-        let ant_a = self.com_a;
-        let ant_b = self.com_b;
-        self.com_a = (a >> 6) & 3;
-        if self.com_a == 1 && pwm && !toggle_ok {
-            self.com_a = 0;
-        }
-        self.com_b = (a >> 4) & 3;
-        if self.com_b == 1 && pwm {
-            self.com_b = 0;
-        }
-        if (ant_a != 0) != (self.com_a != 0) {
-            let m = if self.com_a != 0 {
-                Override::Habilitar
-            } else {
-                Override::Nenhum
-            };
-            self.empurrar(0, m, ciclo, ef);
-        }
-        if (ant_b != 0) != (self.com_b != 0) {
-            let m = if self.com_b != 0 {
-                Override::Habilitar
-            } else {
-                Override::Nenhum
-            };
-            self.empurrar(1, m, ciclo, ef);
+        for c in 0..self.cfg.canais {
+            let antes = self.com[c];
+            let mut com = (a >> (6 - 2 * c)) & 3;
+            // COM = 1 em PWM só alterna OCnA (e só nos modos com TOP = OCRnA).
+            if com == 1 && pwm && (c != 0 || !toggle_ok) {
+                com = 0;
+            }
+            self.com[c] = com;
+            if (antes != 0) != (com != 0) {
+                let m = if com != 0 {
+                    Override::Habilitar
+                } else {
+                    Override::Nenhum
+                };
+                self.empurrar(c, m, ciclo, ef);
+            }
         }
     }
 
-    /// FOCnA/FOCnB: força a comparação (só fora dos modos PWM).
+    /// FOCnA/FOCnB/FOCnC: força a comparação (só fora dos modos PWM).
     fn forcar(&mut self, valor: u8, ciclo: u64, ef: &mut Vec<EfeitoPino>) {
         if self.pwm() {
             return;
         }
-        if valor & 0x80 != 0 && self.com_a != 0 {
-            self.efeito_comparacao(0, false, ciclo, ef);
-        }
-        if valor & 0x40 != 0 && self.com_b != 0 {
-            self.efeito_comparacao(1, false, ciclo, ef);
+        for c in 0..self.cfg.canais {
+            if valor & (0x80 >> c) != 0 && self.com[c] != 0 {
+                self.efeito_comparacao(c, false, ciclo, ef);
+            }
         }
     }
 
-    /// Leitura de um registrador do timer (TCNT ou TIFR). Devolve `None` se o endereço não é
-    /// um dos que precisam de tratamento (o chamador lê de `dados`).
+    /// Captura de entrada (ICPn ou comparador analógico): copia TCNT para ICRn e sobe ICFn.
+    /// Nos modos em que ICRn é o TOP a captura não acontece.
+    pub fn capturar(&mut self, ciclo: u64, dados: &mut [u8; TAM_DADOS], ef: &mut Vec<EfeitoPino>) {
+        if !self.cfg.bits16 || self.topo == Topo::Icr {
+            return;
+        }
+        self.sincronizar(ciclo, dados, ef);
+        self.icr = self.tcnt;
+        dados[self.cfg.icr] = self.icr as u8;
+        dados[self.cfg.icr + 1] = (self.icr >> 8) as u8;
+        dados[self.cfg.tifr] |= ICF;
+    }
+
+    /// Borda que conta para a captura de entrada (ICESn: 1 = subida).
+    pub fn borda_captura(&self, dados: &[u8; TAM_DADOS], nivel: bool) -> bool {
+        self.cfg.bits16 && (dados[self.cfg.tccrb] & 0x40 != 0) == nivel
+    }
+
+    /// Leitura de um registrador do timer (TCNT, ICR ou TIFR). Devolve `None` se o endereço não
+    /// é um dos que precisam de tratamento (o chamador lê de `dados`).
     pub fn ler(
         &mut self,
         addr: usize,
@@ -585,8 +621,11 @@ impl Timer {
             }
             dados[c.tcnt] = self.tcnt as u8;
             Some(self.tcnt as u8)
-        } else if c.bits16 && addr == c.tcnt + 1 {
+        } else if c.bits16 && (addr == c.tcnt + 1 || addr == c.icr + 1) {
             Some(self.temp)
+        } else if c.bits16 && addr == c.icr {
+            self.temp = (self.icr >> 8) as u8;
+            Some(self.icr as u8)
         } else if addr == c.tifr {
             self.sincronizar(ciclo, dados, ef);
             Some(dados[addr])
@@ -595,7 +634,7 @@ impl Timer {
         }
     }
 
-    /// Escrita num registrador do timer. Devolve `true` se o `dados` já foi atualizado aqui.
+    /// Escrita num registrador do timer.
     pub fn escrever(
         &mut self,
         addr: usize,
@@ -623,26 +662,29 @@ impl Timer {
             self.reconfigurar(dados, ciclo, ef);
             let cs = (v & 7) as usize;
             self.div = c.divisores[cs];
-            self.ultimo = ciclo;
+            if !self.parado {
+                self.ultimo = ciclo;
+            }
             self.externo = match cs {
-                6 if c.divisores[6] == 0 && self.tem_pino_externo() => Externo::Descida,
-                7 if c.divisores[7] == 0 && self.tem_pino_externo() => Externo::Subida,
+                6 if c.divisores[6] == 0 && c.externo => Externo::Descida,
+                7 if c.divisores[7] == 0 && c.externo => Externo::Subida,
                 _ => Externo::Nenhum,
             };
         } else if c.tccrc != 0 && addr == c.tccrc {
             self.forcar(v, ciclo, ef);
-            dados[addr] = v & !0xC0;
+            dados[addr] = v & !0xE0;
         } else if addr == c.tcnt {
-            self.tcnt = ((self.temp as u16) << 8) | v as u16;
-            if !c.bits16 {
-                self.tcnt = v as u16;
-            }
+            self.tcnt = if c.bits16 {
+                ((self.temp as u16) << 8) | v as u16
+            } else {
+                v as u16
+            };
             self.subindo = true;
             dados[addr] = v;
         } else if c.bits16 && addr == c.tcnt + 1 {
             self.temp = v;
             dados[addr] = v;
-        } else if addr == c.ocra || addr == c.ocrb {
+        } else if let Some(canal) = c.ocr[..c.canais].iter().position(|&o| o == addr) {
             let mascara = self.mascara_ocr();
             let valor = if c.bits16 {
                 (((self.temp as u16) << 8) | v as u16) & mascara
@@ -650,37 +692,27 @@ impl Timer {
                 v as u16
             };
             dados[addr] = v;
-            if addr == c.ocra {
-                self.buf_a = valor;
-                if self.atualiza == Imediato {
-                    self.ocr_a = valor;
-                }
-            } else {
-                self.buf_b = valor;
-                if self.atualiza == Imediato {
-                    self.ocr_b = valor;
-                }
+            self.buf[canal] = valor;
+            if self.atualiza == Imediato {
+                self.ocr[canal] = valor;
             }
-        } else if c.bits16 && (addr == c.ocra + 1 || addr == c.ocrb + 1) {
+        } else if c.bits16 && c.ocr[..c.canais].iter().any(|&o| o + 1 == addr) {
             self.temp = v & (self.mascara_ocr() >> 8) as u8;
             dados[addr] = self.temp;
         } else if c.bits16 && addr == c.icr {
+            // O datasheet diz que ICRn só é gravável quando é o TOP, mas muito código grava
+            // ICRn antes de escolher o modo; aceitamos sempre (como o avr8js).
             self.icr = ((self.temp as u16) << 8) | v as u16;
             dados[addr] = v;
+            dados[addr + 1] = self.temp;
         } else if c.bits16 && addr == c.icr + 1 {
             self.temp = v;
-            dados[addr] = v;
         } else {
             dados[addr] = v;
         }
     }
 
-    fn tem_pino_externo(&self) -> bool {
-        // Timer 2 não tem entrada de clock externo.
-        std::ptr::eq(self.cfg, &CFG_TIMER0) || std::ptr::eq(self.cfg, &CFG_TIMER1)
-    }
-
-    /// Borda no pino T0/T1 (clock externo).
+    /// Borda no pino Tn (clock externo).
     pub fn borda_externa(
         &mut self,
         nivel: bool,
@@ -693,7 +725,7 @@ impl Timer {
             Externo::Subida => nivel,
             Externo::Descida => !nivel,
         };
-        if conta {
+        if conta && !self.parado {
             let m = self.marco();
             self.aplicar(1, m, ciclo, dados, ef);
         }
