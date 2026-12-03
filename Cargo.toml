@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["nucleo", "laboratorio", "servidor", "mcp", "importar", "mcus/esp32", "app/cli", "desempenho", "eletrica", "pecas", "mcus/avr", "mcus/rp2040", "compilar", "execucao", "rede"]
+members = ["nucleo", "laboratorio", "servidor", "mcp", "importar", "mcus/esp32", "mcus/esp8266", "app/cli", "desempenho", "eletrica", "pecas", "mcus/avr", "mcus/rp2040", "compilar", "execucao", "rede"]
 
 [workspace.package]
 version = "0.2.1"

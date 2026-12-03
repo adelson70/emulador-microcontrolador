@@ -8,10 +8,13 @@
 //!   no terminal (fase 1).
 //!   Com `--chip atmega328p` (Arduino Uno) ou `--chip rp2040` (Raspberry Pi Pico) roda o firmware
 //!   do AVR (`.hex`/`.bin`) ou do RP2040 (`.uf2`/`.bin`) do mesmo jeito (fase 3).
+//!   Com `--chip esp8266 [--placa nodemcu|d1-mini|esp-01]` roda firmware de ESP8266 (imagem do
+//!   esptool, imagem inteira do Arduino ou ELF) com boot direto (fase 6).
 //! - `emulador-mcu compilar <pasta> [--fqbn ...]` — compila um sketch Arduino com o arduino-cli
 //!   baixado sob demanda (fase 2).
 
 mod cmd_compilar;
+mod cmd_rodar_esp8266;
 mod cmd_rodar_outros;
 
 use anyhow::{Context, Result};
@@ -66,10 +69,12 @@ enum Cmd {
         #[arg(required_unless_present = "flash")]
         firmware: Option<PathBuf>,
         /// Placa (define o chip e o tamanho da flash e da PSRAM): devkit-v1, esp32-wrover,
-        /// s3-devkitc-1 ou s3-devkitc-1-n16r8. Padrão: devkit-v1.
+        /// s3-devkitc-1 ou s3-devkitc-1-n16r8. Padrão: devkit-v1. Com --chip esp8266: nodemcu
+        /// (padrão), d1-mini ou esp-01.
         #[arg(long)]
         placa: Option<String>,
-        /// Chip: esp32, esp32s3, esp32c3, esp32c6, atmega328p (Arduino Uno) ou rp2040 (Pico).
+        /// Chip: esp32, esp32s3, esp32c3, esp32c6, esp8266, atmega328p (Arduino Uno) ou rp2040
+        /// (Pico).
         /// Sem --placa, escolhe a placa padrão do chip.
         #[arg(long)]
         chip: Option<String>,
@@ -90,7 +95,8 @@ enum Cmd {
         /// Tabela de partições do build (vai para 0x8000).
         #[arg(long, requires = "bootloader")]
         particoes: Option<PathBuf>,
-        /// ROM de máscara (ELF). Sem isto, procura na pasta de dados e baixa se faltar.
+        /// ROM de máscara (ELF). Sem isto, procura na pasta de dados e baixa se faltar. Com
+        /// --chip esp8266: ROM binária (64 KB) do próprio usuário; sem ela, boot direto.
         #[arg(long)]
         rom: Option<PathBuf>,
         /// Não baixa a ROM se ela faltar.
@@ -381,6 +387,29 @@ async fn main() -> Result<()> {
             rom,
             sem_baixar,
         } => {
+            if cmd_rodar_esp8266::eh_esp8266(chip.as_deref()) {
+                let mut so_esp32 = vec![];
+                for (nome, usado) in [
+                    ("--flash", flash.is_some()),
+                    ("--bootloader", bootloader.is_some()),
+                    ("--particoes", particoes.is_some()),
+                    ("--sem-baixar", sem_baixar),
+                ] {
+                    if usado {
+                        so_esp32.push(nome);
+                    }
+                }
+                let opcoes = cmd_rodar_esp8266::Opcoes {
+                    firmware,
+                    placa,
+                    rom,
+                    trace_gpio,
+                    segundos,
+                    so_esp32,
+                };
+                tokio::task::spawn_blocking(move || cmd_rodar_esp8266::executar(opcoes)).await??;
+                return Ok(());
+            }
             if cmd_rodar_outros::eh_outro_chip(chip.as_deref()) {
                 let mut so_esp32 = vec![];
                 for (nome, usado) in [
