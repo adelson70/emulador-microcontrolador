@@ -15,6 +15,9 @@ const [exe, pwDir, porta, portaCdp, saida, pastaHello] = process.argv.slice(2);
 const { chromium } = (await import(pathToFileURL(path.join(pwDir, 'index.js')).href)).default;
 fs.mkdirSync(saida, { recursive: true });
 const dormir = (ms) => new Promise((r) => setTimeout(r, ms));
+// Chave da sessão (EMU-SA-02, docs/14): o app grava num arquivo só do usuário.
+const pastaSessao = process.env.EMULADOR_SESSAO_DIR || path.join(process.env.LOCALAPPDATA || process.env.XDG_RUNTIME_DIR || path.join(process.env.HOME || '', '.local', 'share'), 'emulador-mcu');
+const chaveDaSessao = (p) => fs.readFileSync(path.join(pastaSessao, `sessao-${p}.chave`), 'utf8').trim();
 const resultados = [];
 const ok = (nome, cond, extra = '') => { resultados.push({ nome, ok: !!cond, extra }); console.log(`${cond ? 'OK   ' : 'FALHA'} ${nome} ${extra}`); };
 
@@ -68,13 +71,14 @@ try {
   const cdp = await context.newCDPSession(page);
   let n = 0;
   const foto = async (nome) => { n++; const r = await cdp.send('Page.captureScreenshot', { format: 'png' }); const a = path.join(saida, `${String(n).padStart(2, '0')}-${nome}.png`); fs.writeFileSync(a, Buffer.from(r.data, 'base64')); };
+  const CHAVE = chaveDaSessao(porta);
   for (let t = 1; ; t++) {
-    await page.goto(`http://127.0.0.1:${porta}/`);
+    await page.goto(`http://127.0.0.1:${porta}/?chave=${CHAVE}`);
     if (await page.waitForFunction(() => typeof catalogo !== 'undefined' && catalogo && estado, null, { timeout: 15000 }).then(() => true, () => false)) break;
     if (t >= 3) throw new Error('página não carregou: ' + errosConsole.join(' | '));
   }
   // Ponte do WebSocket (o WS do Obscura não entrega mensagens; issue #1038)
-  const ws = new WebSocket(`ws://127.0.0.1:${porta}/ws`);
+  const ws = new WebSocket(`ws://127.0.0.1:${porta}/ws`, { headers: { Authorization: `Bearer ${CHAVE}` } });
   let filaPonte = Promise.resolve();
   ws.onmessage = (m) => {
     const d = JSON.parse(m.data);

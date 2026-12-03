@@ -188,3 +188,15 @@ CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
 Só com a feature `ponte` do crate rede (desligada por padrão): libloading 0.8 (ISC), que carrega
 o wpcap.dll do Npcap instalado pelo usuário no Windows, e libc 0.2 (MIT OR Apache-2.0) no Linux.
 O Npcap não é distribuído com o app (a licença gratuita não permite).
+
+
+getrandom, libc e signal-hook-registry (MIT OR Apache-2.0, segredo da sessão)
+-----------------------------------------------------------------------------
+
+Uso: dependências do crate servidor e do CLI para o segredo por sessão da API local (EMU-SA-02,
+docs/14): getrandom 0.3 (gerador aleatório do sistema operacional), libc 0.2 (geteuid, só
+Linux/macOS, para conferir o dono da pasta privada) e a feature `signal` do tokio, que puxa
+signal-hook-registry 1.4 e errno 0.3 no Linux/macOS (Ctrl+C apaga o arquivo da chave). Nenhum
+código copiado. Licença MIT OR Apache-2.0 (a mesma do projeto); os textos completos estão em
+LICENSE-MIT e LICENSE-APACHE. Copyright: The Rust Project Developers e colaboradores de cada
+crate (rust-random/getrandom, rust-lang/libc, vorner/signal-hook, lambda-fairy/rust-errno).

@@ -321,6 +321,10 @@ iniciais e serão recalibrados com a medição da fase 1 (L2, L22).
 - Ações do agente viram eventos animados (cursor, clique, fio desenhado seguindo o cursor, balão).
   O servidor espera o *ack* da animação antes de responder, então o agente anda no ritmo da tela.
 - Segurança: só `127.0.0.1`, `Host`/`Origin` locais obrigatórios, arquivos só `.json`.
+- Segurança, complemento de 03/12/2026 (auditoria, EMU-SA-02): `/api/*` e `/ws` também exigem o
+  segredo aleatório da sessão (cookie `HttpOnly; SameSite=Strict` trocado em `/?chave=`, ou
+  `Authorization: Bearer`). O MCP Remoto lê o segredo de um arquivo só do usuário. Detalhes em
+  [14](14-mcp-e-agente.md#segurança).
 
 **Interface, por enquanto, no navegador local.** A janela própria (Tauri, D3) vem depois e usa a
 mesma interface. Nos dois casos é página local servida pelo próprio executável, sem internet.

@@ -67,6 +67,10 @@ args = ["mcp"]
 
 Opções: `--porta 4810` (porta do app), `--sem-navegador`, `--arquivo lab.json`.
 
+Se o app já está aberto (`emulador-mcu abrir`), o `mcp` vira **MCP Remoto**: manda cada comando
+por HTTP ao app, com o segredo da sessão lido do arquivo do usuário (ver [Segurança](#segurança)).
+O processo do `mcp` tem de rodar com o mesmo usuário do app.
+
 ## Ferramentas (42)
 
 | Grupo | Ferramenta | O que faz |
@@ -380,11 +384,38 @@ de strapping e ADC2 (só do ESP32).
 - Toda requisição HTTP/WebSocket precisa de `Host` local e, se houver, `Origin` local. Um site
   aberto no navegador não consegue comandar o laboratório (nem por DNS rebinding). Testado:
   WebSocket com `Origin` de outro site → **403**; `Host` estranho → **403**.
+- **Segredo por sessão** (EMU-SA-02, corrigido em 03/12/2026). O `127.0.0.1` é comum a todos os
+  usuários do PC, então Host/Origin não bastam:
+  - Ao servir, o app gera 32 bytes aleatórios do sistema (`getrandom`), em hexadecimal, e grava em
+    `sessao-<porta>.chave` na pasta privada do usuário (Windows `%LOCALAPPDATA%\emulador-mcu\`;
+    Linux `$XDG_RUNTIME_DIR/emulador-mcu/` ou `~/.local/share/emulador-mcu/`, pasta 0700 e arquivo
+    0600; ver [11](11-plataformas-windows-linux.md)). O arquivo é apagado quando o app fecha
+    (Ctrl+C no `abrir`, fim do stdin no `mcp`); se o processo for morto, sobra um arquivo com uma
+    chave que já não vale.
+  - O CLI abre o navegador em `http://127.0.0.1:<porta>/?chave=<segredo>`. A rota `/` troca a chave
+    por um cookie `emu_sessao_<porta>` (`HttpOnly; SameSite=Strict; Path=/`) e redireciona para `/`
+    sem a chave na URL. Sem chave nem cookie, `/` mostra uma página mandando abrir pelo
+    `emulador-mcu abrir`. Com `--sem-navegador`, o endereço com a chave sai só no terminal. No
+    Linux/macOS a chave não vai na linha de comando do navegador (visível no `ps` de todos): o CLI
+    abre uma página local `abrir-<porta>.html` (0600) que redireciona.
+  - `/api/*` e `/ws` exigem o cookie **ou** `Authorization: Bearer <segredo>`, comparados em tempo
+    constante; sem isso, **401**. Host/Origin continuam valendo (403).
+  - O **MCP Remoto** lê o arquivo a cada chamada e manda `Authorization: Bearer`. Sem acesso ao
+    arquivo (outro usuário, app fechado), a ferramenta devolve erro dizendo para abrir com
+    `emulador-mcu abrir --porta <porta>` com o mesmo usuário; chave velha dá 401 explicado. No MCP
+    local (app no mesmo processo) não há HTTP nem chave.
+  - Roteiros de teste com Obscura leem o mesmo arquivo: página em `/?chave=`, comandos com Bearer.
+  - Testes: `api_exige_o_segredo_da_sessao` e `servir_grava_a_chave_e_apaga_ao_sair`
+    (servidor), `remoto_le_a_chave_do_arquivo` (mcp), `sessao::testes::*`.
+  - Resíduos aceitos: cookie não separa portas, então um servidor de outro usuário em
+    `127.0.0.1:<outra porta>` que o dono abra no mesmo navegador recebe o cookie; e o MCP Remoto
+    ainda confia em quem ocupa a porta (manda a chave da sessão; se a porta for de outro, a chave
+    do arquivo já é de sessão morta, porque o dono do arquivo não está mais servindo nela).
 - `laboratorio_salvar`/`abrir` só trabalham com arquivos `.json` (a extensão é forçada).
 - O firmware emulado não alcança a API pelo NAT da rede virtual: o NAT recusa `127.x` e a porta do
   próprio app (EMU-SA-01, corrigido em 03/12/2026; ver [seguranca](seguranca/auditoria-03-12-2026.md)).
-- **Pendente (EMU-SA-02):** a API não tem segredo por sessão. Em computador com vários usuários,
-  outro usuário pode comandar o app aberto; o MCP Remoto confia em quem ocupar a porta.
+- O esboço do editor vai para a pasta privada do usuário (`esbocos/`), não para o `/tmp` comum
+  (EMU-SA-04, corrigido em 03/12/2026).
 
 ## Exemplo
 

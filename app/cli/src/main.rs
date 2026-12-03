@@ -131,6 +131,47 @@ fn abrir_navegador(url: &str) {
     }
 }
 
+/// Abre a interface já com a chave da sessão (EMU-SA-02). No Linux/macOS a linha de comando de
+/// um processo é visível para os outros usuários (`ps`), então a chave não vai nela: o navegador
+/// abre uma página local só do usuário (0600) que redireciona para a URL com a chave.
+fn abrir_interface(porta: u16, chave: &str) {
+    let url = servidor::url_com_chave(porta, chave);
+    #[cfg(unix)]
+    {
+        match pagina_de_entrada(porta, &url) {
+            Ok(p) => abrir_navegador(&p.to_string_lossy()),
+            Err(e) => {
+                eprintln!("não consegui abrir o navegador sem expor a chave ({e}); abra {url}")
+            }
+        }
+    }
+    #[cfg(not(unix))]
+    abrir_navegador(&url);
+}
+
+#[cfg(unix)]
+fn pagina_de_entrada(porta: u16, url: &str) -> Result<PathBuf, String> {
+    use std::io::Write;
+    use std::os::unix::fs::OpenOptionsExt;
+    let pasta = servidor::sessao::pasta_do_usuario()?;
+    servidor::sessao::garantir_pasta_privada(&pasta)?;
+    let arq = pasta.join(format!("abrir-{porta}.html"));
+    let _ = std::fs::remove_file(&arq);
+    let mut f = std::fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .mode(0o600)
+        .open(&arq)
+        .map_err(|e| format!("{}: {e}", arq.display()))?;
+    write!(
+        f,
+        "<!DOCTYPE html><meta charset=\"utf-8\"><meta name=\"referrer\" content=\"no-referrer\">\
+         <meta http-equiv=\"refresh\" content=\"0;url={url}\"><a href=\"{url}\">Abrir o emulador</a>"
+    )
+    .map_err(|e| format!("{}: {e}", arq.display()))?;
+    Ok(arq)
+}
+
 async fn carregar(arquivo: &Option<PathBuf>) -> Result<laboratorio::Laboratorio> {
     match arquivo {
         Some(a) if a.exists() => servidor::ler_arquivo(a).await.map_err(anyhow::Error::msg),
@@ -393,7 +434,11 @@ async fn main() -> Result<()> {
                 Err(e) if e.kind() == std::io::ErrorKind::AddrInUse => {
                     eprintln!("já existe um emulador aberto em {url}");
                     if !sem_navegador {
-                        abrir_navegador(&url);
+                        // A chave da sessão aberta está no arquivo só do usuário (EMU-SA-02).
+                        match servidor::sessao::ler_chave(None, porta) {
+                            Ok(chave) => abrir_interface(porta, &chave),
+                            Err(e) => eprintln!("{e}"),
+                        }
                     }
                     return Ok(());
                 }
@@ -401,11 +446,19 @@ async fn main() -> Result<()> {
             };
             let lab = carregar(&arquivo).await?;
             let app = App::novo(lab, arquivo, porta);
-            eprintln!("emulador-mcu aberto em {url} (Ctrl+C para fechar)");
+            // Como no Jupyter: o endereço com a chave aparece só no terminal de quem abriu.
+            eprintln!(
+                "emulador-mcu aberto em {} (Ctrl+C para fechar)",
+                app.url_com_chave()
+            );
             if !sem_navegador {
-                abrir_navegador(&url);
+                abrir_interface(porta, app.chave());
             }
-            servidor::servir(app, listener).await?;
+            // Ctrl+C encerra `servir`, que apaga o arquivo da chave ao sair.
+            tokio::select! {
+                r = servidor::servir(app, listener) => r?,
+                _ = tokio::signal::ctrl_c() => {}
+            }
         }
         Cmd::Mcp {
             porta,
@@ -416,17 +469,23 @@ async fn main() -> Result<()> {
                 Ok(listener) => {
                     let lab = carregar(&arquivo).await?;
                     let app = App::novo(lab, arquivo, porta);
-                    let url = app.url();
-                    eprintln!("emulador-mcu: app aberto em {url} para acompanhar o agente");
+                    eprintln!(
+                        "emulador-mcu: app aberto em {} para acompanhar o agente",
+                        app.url_com_chave()
+                    );
                     tokio::spawn(servidor::servir(app.clone(), listener));
                     if !sem_navegador {
-                        abrir_navegador(&url);
+                        abrir_interface(porta, app.chave());
                     }
                     mcp::Executor::Local(app)
                 }
                 Err(e) if e.kind() == std::io::ErrorKind::AddrInUse => {
                     eprintln!("emulador-mcu: usando o app já aberto em http://127.0.0.1:{porta}/");
-                    mcp::Executor::Remoto { porta }
+                    // A chave é lida a cada chamada; aqui só avisa cedo se faltar.
+                    if let Err(e) = servidor::sessao::ler_chave(None, porta) {
+                        eprintln!("emulador-mcu: aviso: {e}");
+                    }
+                    mcp::Executor::Remoto { porta, pasta: None }
                 }
                 Err(e) => return Err(e).context("não consegui abrir a porta"),
             };
