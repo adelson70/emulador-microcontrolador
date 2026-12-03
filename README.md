@@ -1,0 +1,56 @@
+# emulador-microcontrolador
+
+Emulador de microcontroladores **open source**, escrito em **Rust**, num **único executável**:
+abra o programa, escolha o microcontrolador (começando pelo **ESP32**), monte o circuito numa
+**protoboard virtual**, coloque o seu código e rode — com **rede de verdade** (Wi-Fi virtual com
+saída para a internet), monitor serial e componentes (LED, botão, sensores, displays…).
+
+> **Estado:** fase 0 — documentação e arquitetura. Ainda não há código. Veja o
+> [roteiro](docs/08-roteiro.md).
+
+*Open-source microcontroller emulator in Rust: one executable, pick the MCU (ESP32 first),
+wire parts on a virtual breadboard, run your firmware with real networking. Docs are in
+Brazilian Portuguese for now.*
+
+## O que vai fazer
+
+- **Um executável, vários microcontroladores.** Cada família fica na sua pasta (`mcus/esp32`,
+  `mcus/avr`, `mcus/rp2040`…), mas tudo é compilado num programa só; o MCU é escolhido na tela
+  inicial ou com `--mcu`.
+- **Firmware de verdade.** O ESP32 roda a ROM, o bootloader e o seu app sem alteração (o mesmo
+  `.bin` que iria para a placa). Arduino, ESP-IDF, MicroPython e Rust (`esp-hal`) funcionam
+  igual.
+- **Protoboard virtual.** Arraste a placa e os componentes, ligue os fios; o circuito vira uma
+  netlist que conversa com os pinos emulados.
+- **Rede.** O ESP32 enxerga um ponto de acesso virtual, pega IP por DHCP e chega à internet pelo
+  seu PC (HTTP, HTTPS, MQTT, NTP). Também dá para abrir no navegador um servidor web que roda
+  dentro do ESP32 emulado.
+- **Código dentro do app.** Editor, botão *Compilar e rodar* (Arduino via `arduino-cli`) ou
+  carregue um `.bin`/`.elf` pronto.
+- **Sem nuvem, sem assinatura.** Tudo roda na sua máquina.
+
+## Documentação
+
+| Doc | Assunto |
+|---|---|
+| [00 — Fonte da verdade](docs/00-fonte-da-verdade.md) | o que foi pedido, com data; manda sobre as demais |
+| [01 — Visão e objetivos](docs/01-visao-e-objetivos.md) | para quem é, o que resolve, o que não é |
+| [02 — Escopo](docs/02-escopo.md) | o que entra em cada versão e o que fica de fora |
+| [03 — Decisões técnicas](docs/03-decisoes-tecnicas.md) | Rust, Tauri, base esp32sim, licença, rede, compilação |
+| [04 — Identidade visual](docs/04-identidade-visual.md) | aparência da protoboard, cores, componentes |
+| [05 — Telas e fluxo](docs/05-telas-e-fluxo.md) | telas do app e o caminho do usuário |
+| [06 — Lacunas e pendências](docs/06-lacunas-e-pendencias.md) | o que ainda não sabemos e precisa ser medido/decidido |
+| [07 — Referências e licenças](docs/07-referencias-e-licencas.md) | projetos estudados, o que dá para reaproveitar e o que não |
+| [08 — Roteiro](docs/08-roteiro.md) | fases, entregas e critérios de pronto |
+| [09 — Arquitetura](docs/09-arquitetura.md) | pastas, crates, traits e o caminho de um sinal do código ao LED |
+
+Para contribuir, leia [CONTRIBUTING.md](CONTRIBUTING.md). Agentes de IA (Codex, Claude Code)
+seguem o [AGENTS.md](AGENTS.md).
+
+## Licença
+
+Dupla, à escolha de quem usa: [MIT](LICENSE-MIT) ou [Apache-2.0](LICENSE-APACHE) — o padrão do
+ecossistema Rust. Código de terceiros mantém a licença original (ver
+[docs/07](docs/07-referencias-e-licencas.md)).
+
+Projeto não oficial, sem vínculo com a Espressif, Arduino, Raspberry Pi ou Wokwi.

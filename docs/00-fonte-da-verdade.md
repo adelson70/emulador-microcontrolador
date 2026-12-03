@@ -1,0 +1,57 @@
+# 00 — Fonte da verdade
+
+Este arquivo registra **o que foi pedido**, com data, nas palavras do dono do projeto. Quando outro
+documento contradisser este, vale este. Mudança de rumo entra aqui primeiro, com data, e só depois
+nos demais docs.
+
+## Pedidos
+
+### 03/12/2026 — origem do projeto
+
+Pergunta inicial:
+
+> "existe um emulador de esp32? em executavel rust? onde emula tudo esp32 colocar codigo nele, ter
+> protoboard e colocar as coisas, ele ter rede e poder fazer tudo aquilo que poderia fazer num
+> real? tem algum emulador free desses?"
+
+Resposta dada: nenhum projeto gratuito junta tudo (executável Rust + protoboard visual + rede).
+Os mais próximos eram Wokwi (protoboard e rede, mas fechado), Velxio (protoboard e rede, AGPL,
+TypeScript + QEMU), esp32sim (Rust, MIT, rede, sem protoboard) e esp-emulator da Espressif
+(rede, distribuído em binários). Detalhes em [07](07-referencias-e-licencas.md).
+
+Pedido seguinte:
+
+> "consegue reunir tudo desses tudo que eles oferecem e criar um open source
+> emulador-microcontrolador ai vao ser varios cada um em sua pasta, mas vamos começar pelo esp32
+> ou oq achas de ser um unico executavel e a partir dele ir escolhendo qual micro controlador,
+> acho que é melhor neh"
+
+> "repo sera do adelson70 deixar sempre bem documentado"
+
+## Requisitos que saem daí
+
+| # | Requisito | Origem |
+|---|---|---|
+| R1 | Open source, repositório na conta **adelson70** do GitHub | "open source", "repo sera do adelson70" |
+| R2 | Escrito em **Rust**, distribuído como executável | "em executavel rust" |
+| R3 | **Um único executável**; o microcontrolador é escolhido dentro dele | "unico executavel e a partir dele ir escolhendo" |
+| R4 | Vários microcontroladores, **cada um na sua pasta** do repositório | "vao ser varios cada um em sua pasta" |
+| R5 | Começar pelo **ESP32** | "vamos começar pelo esp32" |
+| R6 | Emular o ESP32 por inteiro: rodar o código do usuário | "emula tudo esp32 colocar codigo nele" |
+| R7 | **Protoboard** virtual com componentes | "ter protoboard e colocar as coisas" |
+| R8 | **Rede** funcionando | "ele ter rede" |
+| R9 | Fazer o que se faria numa placa real (no limite do que um emulador consegue; ver [06](06-lacunas-e-pendencias.md)) | "poder fazer tudo aquilo que poderia fazer num real" |
+| R10 | Reunir o que os emuladores existentes oferecem | "reunir tudo desses tudo que eles oferecem" |
+| R11 | **Sempre bem documentado** | "deixar sempre bem documentado" |
+
+## Como R3 e R4 convivem
+
+Os dois pedidos não brigam: o repositório é um *workspace* Rust em que cada família de
+microcontrolador é um crate na sua pasta (`mcus/esp32`, `mcus/avr`, …), e todos entram no mesmo
+executável. Ver [03](03-decisoes-tecnicas.md#d1--um-executável-com-um-crate-por-microcontrolador).
+
+## Como R10 é cumprido sem problema de licença
+
+"Reunir" significa **reaproveitar código cuja licença permite** (MIT/Apache) e **reimplementar
+ideias** do que tem licença incompatível ou código fechado. Não se copia código de Velxio (AGPL),
+QEMU (GPL) nem do simulador do Wokwi (fechado). Tabela completa em [07](07-referencias-e-licencas.md).

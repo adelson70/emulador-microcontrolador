@@ -1,0 +1,35 @@
+# 06 — Lacunas e pendências
+
+O que ainda não sabemos. Cada item diz **como fechar** e **quem decide** (medição técnica ×
+decisão do dono do projeto). Ao fechar, mover para "Resolvidas" com data e resultado.
+
+## Abertas
+
+| # | Lacuna | Como fechar | Decide |
+|---|---|---|---|
+| L1 | **ESP32 clássico é *early* no esp32sim.** Não sabemos quais periféricos faltam para os exemplos comuns do DevKit V1 (ex.: RMT receive e watchdog não existem; ADC clássico?). | Fase 1: rodar a bateria de exemplos Arduino (Blink, AnalogRead, WiFiClient, WebServer, DHT, SSD1306) e listar o que falha. | medição |
+| L2 | **Desempenho no Windows x86_64.** O JIT do esp32sim gera código só para AArch64 (e wasm); em PC Intel/AMD roda o interpretador de blocos. Não sabemos se chega a tempo real. | Fase 1: medir hello_world e WiFiClient no PC (razão tempo emulado/tempo real). Se < 1×, avaliar backend x86_64 para o JIT (contribuição upstream). | medição |
+| L3 | **esp32sim compila no Windows?** As releases são só macOS/Linux. | Fase 1: `cargo build` com o toolchain MSVC. | medição |
+| L4 | **Formato de peças `.wasm` do esp-emulator.** O repositório público traz guias e exemplos de peças, mas o núcleo é distribuído em binário. Não sabemos se a ABI de peças é estável/aberta. | Ler `docs/guides/PARTS.md` e `esp-part/` do esp-emulator e a licença dos exemplos. | medição → decisão D7 |
+| L5 | **Bluetooth LE.** O esp32sim tem controlador BLE em nível de pacote; não sabemos o quanto cobre (Arduino BLE, NimBLE). | Fase 4. | medição |
+| L6 | **Modelo elétrico** (D6): tensão em ADC e brilho de LED com solver resistivo — precisão aceitável para quais circuitos? | Protótipo na fase 2 com 5 circuitos de referência. | medição |
+| L7 | **STM32 / Cortex-M:** usar crate existente de emulação ARM ou escrever núcleo próprio? | Pesquisa quando chegar a v2.x. | decisão |
+| L8 | **Nome e logo definitivos.** "emulador-microcontrolador" é o nome do repositório; o executável se chama `emulador-mcu`. | Dono do projeto. | decisão |
+| L9 | **Assinatura do executável no Windows** (SmartScreen avisa em exe não assinado). | Antes da v1.0: certificado de código ou distribuir também por winget/scoop. | decisão |
+| L10 | **Tamanho da toolchain Arduino** (~500 MB) assusta iniciante. | Avaliar compilação opcional num servidor próprio (sem quebrar o "offline"). | decisão |
+| L11 | **ESP-NOW e vários ESP32 no mesmo ar.** A base tem `StationLink` compartilhado; falta confirmar dois chips no mesmo processo. | Fase 3. | medição |
+
+## Limites que não serão fechados (inerentes a emulador)
+
+Registrados para responder "faz tudo que a placa real faz?" com honestidade:
+
+- O rádio é virtual: sem alcance, RSSI real, interferência, perda de pacote física.
+- Consumo de energia, deep sleep com corrente real, brownout por fonte fraca.
+- Ruído e não linearidade do ADC real; tolerância de componentes.
+- Temporização em nível de nanossegundo sob carga (o emulador é preciso em instruções, não em
+  ciclos de barramento/cache).
+- Periférico não emulado = firmware que depende dele não funciona até alguém escrever o modelo.
+
+## Resolvidas
+
+*(nenhuma ainda)*

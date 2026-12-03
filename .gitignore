@@ -1,0 +1,9 @@
+/target
+**/node_modules/
+/app/desktop/ui/dist/
+/graphify-out/
+*.pcap
+*.vcd
+.env
+.DS_Store
+Thumbs.db
