@@ -523,6 +523,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "mcu-avr"
+version = "0.1.0"
+
+[[package]]
 name = "mcu-esp32"
 version = "0.1.0"
 dependencies = [
