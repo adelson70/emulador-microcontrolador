@@ -1255,7 +1255,11 @@ mod testes {
         let mut mcu: Box<dyn Microcontrolador> = Box::new(Esp32::novo(Chip::Esp32));
         assert_eq!(mcu.info().familia, "esp32");
         assert_eq!(mcu.uart_ler(0), Ok(Vec::new()));
-        assert_eq!(mcu.uart_ler(1), Ok(Vec::new()), "a primeira leitura liga a captura");
+        assert_eq!(
+            mcu.uart_ler(1),
+            Ok(Vec::new()),
+            "a primeira leitura liga a captura"
+        );
         assert_eq!(mcu.uart_ler(3), Err(Erro::PortaInexistente(3)));
         assert_eq!(mcu.uart_escrever(0, b"oi"), Ok(()));
         assert_eq!(mcu.uart_escrever(7, b"oi"), Err(Erro::PortaInexistente(7)));
