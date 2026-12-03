@@ -8,8 +8,21 @@ license.workspace = true
 [dependencies]
 laboratorio = { path = "../laboratorio" }
 importar = { path = "../importar" }
+execucao = { path = "../execucao" }
+compilar = { path = "../compilar" }
+rede = { path = "../rede" }
 serde.workspace = true
 serde_json.workspace = true
 tokio.workspace = true
 axum.workspace = true
 futures-util.workspace = true
+# Segredo da sessão da API local (EMU-SA-02): gerador aleatório do sistema operacional.
+getrandom = "0.3"
+
+[target.'cfg(unix)'.dependencies]
+# Dono da pasta privada e do arquivo da chave (geteuid).
+libc = "0.2"
+
+[[test]]
+name = "seguranca_rede"
+path = "testes/seguranca_rede.rs"

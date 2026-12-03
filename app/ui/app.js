@@ -2,7 +2,8 @@
 // Interface do laboratório: Mapa (dispositivos e rede) e Bancada (placa + protoboard + peças).
 // Recebe o estado e os eventos ao vivo pelo WebSocket. Eventos do agente (MCP) são animados com o
 // cursor do agente antes de aparecerem; ao terminar, a interface manda "ack" e o servidor libera
-// a resposta da ferramenta. Ver docs/14.
+// a resposta da ferramenta. Ver docs/14. A execução do firmware (barra, serial, plotter, lógica,
+// peças vivas) fica em execucao.js; o editor de código em editor.js.
 
 const NS = 'http://www.w3.org/2000/svg';
 const $ = (s) => document.querySelector(s);
@@ -23,23 +24,74 @@ let processando = false;
 let posCursor = { x: 700, y: 400 };
 
 // ---------------------------------------------------------------- geometria
-const PLACA = { x: 60, y: 110, w: 170, h: 470 };
+// Pinos do ESP32 DevKit V1, usados enquanto o catálogo não chegou.
 const ESQ = ['EN', 'GPIO36', 'GPIO39', 'GPIO34', 'GPIO35', 'GPIO32', 'GPIO33', 'GPIO25', 'GPIO26', 'GPIO27', 'GPIO14', 'GPIO12', 'GPIO13', 'GND', 'VIN'];
 const DIR = ['GPIO23', 'GPIO22', 'GPIO1', 'GPIO3', 'GPIO21', 'GPIO19', 'GPIO18', 'GPIO5', 'GPIO17', 'GPIO16', 'GPIO4', 'GPIO2', 'GPIO15', 'GND2', '3V3'];
 const PB = { x: 330, y: 190, w: 960, h: 380 };
 const LINHAS = 'abcdefghij';
 
-function posPinoPlaca(n) {
-  let i = ESQ.indexOf(n);
-  if (i >= 0) return { x: PLACA.x + 16, y: PLACA.y + 48 + i * 27 };
-  i = DIR.indexOf(n);
-  if (i >= 0) return { x: PLACA.x + PLACA.w - 16, y: PLACA.y + 48 + i * 27 };
+// Desenho de cada placa com bancada. Os pinos vêm do catálogo (`placas`); aqui só a geometria.
+// `led` = pino do LED da própria placa (acende pelo estado da execução).
+const DESENHO_PLACA = {
+  'esp32-devkit-v1': { x: 60, y: 110, w: 170, h: 470, topo: 48, passo: 27, cor: '#1C1C1C', led: 'GPIO2', corLed: '#2B5BB8' },
+  'arduino-uno': { x: 45, y: 80, w: 200, h: 540, topo: 150, passo: 23, cor: '#00878F', led: 'D13', corLed: '#E8B417' },
+  'raspberry-pi-pico': { x: 60, y: 92, w: 200, h: 540, topo: 60, passo: 24, cor: '#1E7A3C', led: 'GP25', corLed: '#3CC46F' },
+};
+// DevKits novas da Espressif (S3, C3, C6): desenho genérico montado a partir do catálogo, com o
+// nome do módulo e da placa na serigrafia. O LED delas é RGB (WS2812) e ainda não acende.
+const VISUAL_PLACA = {
+  'esp32-s3-devkitc-1': { modulo: 'ESP32-S3', nome: 'S3-DevKitC-1' },
+  'esp32-c3-devkitm-1': { modulo: 'ESP32-C3', nome: 'C3-DevKitM-1' },
+  'esp32-c6-devkitc-1': { modulo: 'ESP32-C6', nome: 'C6-DevKitC-1' },
+};
+function tipoDoDispositivo(id) {
+  const d = estado && estado.dispositivos.find((x) => x.id === id);
+  return d ? d.tipo : 'esp32-devkit-v1';
+}
+function infoPlaca(tipo) {
+  return (catalogo && (catalogo.placas || []).find((x) => x.dispositivo === tipo)) || null;
+}
+// Geometria da placa: 27 px entre pinos até 16 por lado, 21 px acima disso (as DevKits do S3 têm 22).
+function desenhoPlaca(tipo) {
+  if (DESENHO_PLACA[tipo]) return DESENHO_PLACA[tipo];
+  const info = infoPlaca(tipo);
+  if (!info) return DESENHO_PLACA['esp32-devkit-v1'];
+  const det = info.detalhes;
+  const n = Math.max(info.pinos_esquerda.length, info.pinos_direita.length);
+  const passo = n <= 16 ? 27 : 21;
+  return {
+    x: 60, y: 110, w: 170, h: 48 + (n - 1) * passo + 44, topo: 48, passo, cor: '#1C1C1C',
+    led: det && det.led && !det.led_rgb ? det.led : null, corLed: '#5BC0EB',
+    generico: true, visual: VISUAL_PLACA[tipo] || { modulo: tipo, nome: '' }, det,
+  };
+}
+function pinosPlaca(tipo) {
+  const p = infoPlaca(tipo);
+  return p ? { esq: p.pinos_esquerda, dir: p.pinos_direita } : { esq: ESQ, dir: DIR };
+}
+function posPinoPlaca(n, tipo = 'esp32-devkit-v1') {
+  const g = desenhoPlaca(tipo), l = pinosPlaca(tipo);
+  let i = l.esq.indexOf(n);
+  if (i >= 0) return { x: g.x + 16, y: g.y + g.topo + i * g.passo };
+  i = l.dir.indexOf(n);
+  if (i >= 0) return { x: g.x + g.w - 16, y: g.y + g.topo + i * g.passo };
   return null;
 }
-function serigrafia(n) {
-  const especiais = { GPIO36: 'VP', GPIO39: 'VN', GPIO1: 'TX0', GPIO3: 'RX0', GPIO17: 'TX2', GPIO16: 'RX2', GND2: 'GND' };
-  if (especiais[n]) return especiais[n];
-  return n.startsWith('GPIO') ? 'D' + n.slice(4) : n;
+// O que está escrito na placa ao lado do pino.
+function serigrafia(n, tipo = 'esp32-devkit-v1') {
+  if (tipo === 'esp32-devkit-v1') {
+    if (/^GND\d$/.test(n)) return 'GND';
+    const especiais = { GPIO36: 'VP', GPIO39: 'VN', GPIO1: 'TX0', GPIO3: 'RX0', GPIO17: 'TX2', GPIO16: 'RX2' };
+    if (especiais[n]) return especiais[n];
+    return n.startsWith('GPIO') ? 'D' + n.slice(4) : n;
+  }
+  const g = desenhoPlaca(tipo), det = g.generico && g.det;
+  if (!det) return /^GND\d$/.test(n) ? 'GND' : n;
+  if (det.uart0[0] === n) return 'TX';
+  if (det.uart0[1] === n) return 'RX';
+  const sem = n.replace(/_\d+$/, '').replace(/^(GND|NC)\d+$/, '$1');
+  // DevKits novas da Espressif: só o número do GPIO.
+  return sem.startsWith('GPIO') ? sem.slice(4) : sem;
 }
 function posFuro(nome) {
   const m = /^([a-j])(\d+)$/.exec(nome) || /^([tb][+-])(\d+)$/.exec(nome);
@@ -63,10 +115,16 @@ const PINOS_LOCAIS = {
   ssd1306: { GND: [-30, -44], VCC: [-10, -44], SCL: [10, -44], SDA: [30, -44] },
   'hc-sr04': { VCC: [-30, 34], TRIG: [-10, 34], ECHO: [10, 34], GND: [30, 34] },
   servo: { GND: [-48, -10], 'V+': [-48, 0], PWM: [-48, 10] },
-  rele: { VCC: [-42, -12], GND: [-42, 0], IN: [-42, 12] },
+  rele: { VCC: [-42, -12], GND: [-42, 0], IN: [-42, 12], NC: [42, -12], COM: [42, 0], NO: [42, 12] },
   ldr: { 1: [-6, 26], 2: [6, 26] },
+  ntc: { 1: [-6, 24], 2: [6, 24] },
+  'lcd1602-i2c': { GND: [-92, -15], VCC: [-92, -5], SDA: [-92, 5], SCL: [-92, 15] },
+  'lcd2004-i2c': { GND: [-112, -15], VCC: [-112, -5], SDA: [-112, 5], SCL: [-112, 15] },
+  neopixel: { VDD: [-15, 26], DOUT: [-5, 26], VSS: [5, 26], DIN: [15, 26] },
+  mpu6050: { VCC: [-28, 26], GND: [-20, 26], SCL: [-12, 26], SDA: [-4, 26], XDA: [4, 26], XCL: [12, 26], AD0: [20, 26], INT: [28, 26] },
+  sdcard: { CS: [-25, 36], SCK: [-15, 36], DI: [-5, 36], DO: [5, 36], VCC: [15, 36], GND: [25, 36] },
 };
-const OFFSET_ENCAIXE = { led: [0, -28], resistor: [0, 0], botao: [0, 0], 'led-rgb': [0, -30], ldr: [0, -26], buzzer: [0, -28], ssd1306: [0, 46], servo: [50, 0], rele: [44, 0] };
+const OFFSET_ENCAIXE = { led: [0, -28], resistor: [0, 0], botao: [0, 0], 'led-rgb': [0, -30], ldr: [0, -26], ntc: [0, -24], buzzer: [0, -28], ssd1306: [0, 46], servo: [50, 0], rele: [44, 0], neopixel: [0, -26], mpu6050: [0, -26], sdcard: [0, -36], 'lcd1602-i2c': [92, 0], 'lcd2004-i2c': [112, 0] };
 
 function geometriaPeca(p) {
   const locais = PINOS_LOCAIS[p.tipo] || {};
@@ -91,10 +149,13 @@ function geometriaPeca(p) {
   return { cx, cy, ang, pinos, encaixada: lista.length > 0 };
 }
 
-function posPonto(est, ponto) {
+function posPonto(est, ponto, disp) {
   const i = ponto.indexOf(':');
   const dono = ponto.slice(0, i), pino = ponto.slice(i + 1);
-  if (dono === 'placa') return posPinoPlaca(pino);
+  if (dono === 'placa') {
+    const d = est && est.dispositivos.find((x) => x.id === disp);
+    return posPinoPlaca(pino, d ? d.tipo : 'esp32-devkit-v1');
+  }
   if (dono === 'protoboard') return posFuro(pino);
   const p = est && est.pecas.find((x) => x.id === dono);
   return p ? geometriaPeca(p).pinos[pino] || null : null;
@@ -134,6 +195,7 @@ function renderizar() {
   atualizarBarra();
   atualizarPaleta();
   atualizarAvisos();
+  if (typeof aoRenderizar === 'function') aoRenderizar();
 }
 
 function desenharMapa() {
@@ -203,31 +265,98 @@ function desenharBancada(id) {
   }
   for (let i = 0; i < 10; i++) { const p = posFuro(LINHAS[i] + 1); el('text', { x: 352, y: p.y + 3, class: 'rotulo-pb', 'text-anchor': 'middle' }, conteudo, LINHAS[i]); }
 
-  // placa ESP32 DevKit V1
-  el('rect', { x: PLACA.x, y: PLACA.y, width: PLACA.w, height: PLACA.h, rx: 8, class: 'placa-corpo' }, conteudo);
-  el('rect', { x: PLACA.x + 62, y: PLACA.y + 14, width: 46, height: 120, rx: 3, class: 'placa-modulo' }, conteudo);
-  el('text', { x: PLACA.x + 85, y: PLACA.y + 80, class: 'placa-texto', 'text-anchor': 'middle', fill: '#333' }, conteudo, 'ESP32');
-  el('text', { x: PLACA.x + 85, y: PLACA.y + 300, class: 'placa-texto', 'text-anchor': 'middle' }, conteudo, 'DevKit V1');
-  el('rect', { x: PLACA.x + 67, y: PLACA.y + PLACA.h - 18, width: 36, height: 22, rx: 3, fill: '#9AA0A6' }, conteudo);
-  for (const [lista, esq] of [[ESQ, true], [DIR, false]]) {
-    for (const n of lista) {
-      const p = posPinoPlaca(n);
-      el('text', { x: esq ? p.x + 12 : p.x - 12, y: p.y + 3.5, class: 'placa-texto', 'text-anchor': esq ? 'start' : 'end' }, conteudo, serigrafia(n));
-      el('circle', { cx: p.x, cy: p.y, r: 5, class: 'pino' + (fioPendente === 'placa:' + n ? ' marcado' : ''), 'data-ponto': 'placa:' + n }, conteudo).appendChild(titulo(n));
-    }
-  }
+  desenharPlaca(tipoDoDispositivo(id));
 
   // peças
   for (const p of estado.pecas.filter((x) => x.dispositivo === id)) desenharPeca(p);
 
   // fios (por cima das peças, como jumpers de verdade)
   for (const f of estado.fios.filter((x) => x.dispositivo === id)) {
-    const a = posPonto(estado, f.de), b = posPonto(estado, f.para);
+    const a = posPonto(estado, f.de, f.dispositivo), b = posPonto(estado, f.para, f.dispositivo);
     if (!a || !b) continue;
     const cor = COR_FIO[f.cor] || f.cor || '#E8B417';
     el('path', { d: caminhoFio(a, b), class: 'fio' + (sel('fio', f.id) ? ' selecionado' : ''), stroke: cor, 'data-id': f.id, 'data-tipo': 'fio' }, conteudo).appendChild(titulo(`${f.id}: ${f.de} → ${f.para}`));
     for (const q of [a, b]) el('rect', { x: q.x - 3, y: q.y - 7, width: 6, height: 9, class: 'ponta-fio', fill: cor }, conteudo);
   }
+}
+
+// Placa do microcontrolador (ESP32 DevKit V1, ESP32-S3/C3/C6 DevKit, Arduino Uno ou Raspberry Pi
+// Pico), desenhada na vertical à esquerda da protoboard, com a serigrafia dos pinos e o LED da placa.
+function desenharPlaca(tipo) {
+  const g = desenhoPlaca(tipo);
+  const { x, y, w, h } = g;
+  const grupo = el('g', { class: 'placa', 'data-placa': tipo }, conteudo);
+  el('rect', { x, y, width: w, height: h, rx: 8, fill: g.cor, class: 'placa-corpo' }, grupo);
+  // tamanho e cor da letra vão no style: a regra .placa-texto do CSS venceria os atributos
+  const txt = (tx, ty, t, { tam, negrito, fill, ...extra } = {}) => el('text', {
+    x: tx, y: ty, class: 'placa-texto', 'text-anchor': 'middle', ...extra,
+    style: `${tam ? `font-size:${tam}px;` : ''}${negrito ? 'font-weight:700;' : ''}${fill ? `fill:${fill};` : ''}`,
+  }, grupo, t);
+  if (tipo === 'arduino-uno') {
+    el('rect', { x: x + 18, y: y - 12, width: 54, height: 44, rx: 2, fill: '#B8BCC2' }, grupo);
+    el('rect', { x: x + 128, y: y - 8, width: 50, height: 36, rx: 3, fill: '#1C1C1C' }, grupo);
+    txt(x + w / 2, y + 90, 'UNO', { tam: 30, negrito: true });
+    txt(x + w / 2, y + 112, 'ARDUINO', { tam: 11 });
+    el('rect', { x: x + 75, y: y + 240, width: 50, height: 190, rx: 3, fill: '#1C1C1C' }, grupo);
+    for (let k = 0; k < 14; k++) {
+      el('rect', { x: x + 70, y: y + 247 + k * 13, width: 5, height: 4, fill: '#B8BCC2' }, grupo);
+      el('rect', { x: x + 125, y: y + 247 + k * 13, width: 5, height: 4, fill: '#B8BCC2' }, grupo);
+    }
+    txt(x + w / 2, y + 340, 'ATmega328P', { tam: 8, transform: `rotate(-90 ${x + w / 2} ${y + 340})` });
+    el('rect', { x: x + 70, y: y + 470, width: 60, height: 22, rx: 3, fill: '#D9D9D4' }, grupo);
+    txt(x + 100, y + 485, 'RESET', { tam: 8, fill: '#333' });
+    txt(x + w - 52, y + 62, 'L', { tam: 9 });
+  } else if (tipo === 'raspberry-pi-pico') {
+    el('rect', { x: x + w / 2 - 20, y: y - 10, width: 40, height: 22, rx: 3, fill: '#B8BCC2' }, grupo);
+    el('rect', { x: x + w / 2 - 28, y: y + 220, width: 56, height: 56, rx: 3, fill: '#1C1C1C' }, grupo);
+    txt(x + w / 2, y + 252, 'RP2040', { tam: 9 });
+    el('rect', { x: x + w / 2 - 11, y: y + 120, width: 22, height: 16, rx: 2, fill: '#F2F2F2' }, grupo);
+    txt(x + w / 2, y + 150, 'BOOTSEL', { tam: 7 });
+    txt(x + w / 2, y + 380, 'Raspberry Pi', { tam: 10 });
+    txt(x + w / 2, y + 396, 'Pico', { tam: 16, negrito: true });
+    txt(x + w / 2, y + 32, 'LED', { tam: 8 });
+  } else if (g.generico) {
+    // DevKit nova da Espressif: módulo, nome deitado, LED (RGB), botão BOOT e conector USB.
+    const v = g.visual, det = g.det, meio = x + w / 2;
+    el('rect', { x: meio - 23, y: y + 14, width: 46, height: 120, rx: 3, class: 'placa-modulo' }, grupo);
+    txt(meio, y + 80, v.modulo, { fill: '#333', tam: v.modulo.length > 6 ? 8 : null });
+    txt(meio + 3, y + h - 90, v.nome, { 'text-anchor': 'start', transform: `rotate(-90 ${meio + 3} ${y + h - 90})` });
+    if (det && det.led) {
+      el('rect', { x: meio - 18, y: y + 150, width: 10, height: 10, rx: 2, class: 'placa-led', fill: det.led_rgb ? '#F2F2F2' : '#5BC0EB', stroke: '#888' }, grupo)
+        .appendChild(titulo(`LED${det.led_rgb ? ' RGB (WS2812)' : ''} da placa: ${det.led}`));
+      txt(meio - 13, y + 172, det.led_rgb ? 'RGB' : 'LED', { tam: 7 });
+    }
+    if (det && det.botao_boot) {
+      el('rect', { x: meio + 6, y: y + 148, width: 14, height: 14, rx: 2, fill: '#C8C8C8', class: 'placa-botao' }, grupo)
+        .appendChild(titulo(`Botão BOOT: ${det.botao_boot} (em GND no boot = modo de gravação)`));
+      el('circle', { cx: meio + 13, cy: y + 155, r: 4, fill: '#333' }, grupo);
+      txt(meio + 13, y + 172, 'BOOT', { tam: 7 });
+    }
+    el('rect', { x: meio - 18, y: y + h - 18, width: 36, height: 22, rx: 3, fill: '#9AA0A6' }, grupo);
+  } else {
+    el('rect', { x: x + 62, y: y + 14, width: 46, height: 120, rx: 3, class: 'placa-modulo' }, grupo);
+    txt(x + 85, y + 80, 'ESP32', { fill: '#333' });
+    txt(x + 85, y + 300, 'DevKit V1');
+    el('rect', { x: x + 67, y: y + h - 18, width: 36, height: 22, rx: 3, fill: '#9AA0A6' }, grupo);
+    txt(x + 85, y + 412, 'GPIO2', { tam: 8 });
+  }
+  // LED da placa: o grupo `vivo` é redesenhado a cada estado da execução (execucao.js)
+  if (g.led) el('g', { 'data-vivo': 'placa', 'data-led': g.led, transform: `translate(${posLedPlaca(tipo).x} ${posLedPlaca(tipo).y})` }, grupo);
+  const l = pinosPlaca(tipo);
+  for (const [lista, esq] of [[l.esq, true], [l.dir, false]]) {
+    for (const n of lista) {
+      const p = posPinoPlaca(n, tipo);
+      el('text', { x: esq ? p.x + 12 : p.x - 12, y: p.y + 3.5, class: 'placa-texto', 'text-anchor': esq ? 'start' : 'end' }, grupo, serigrafia(n, tipo));
+      el('circle', { cx: p.x, cy: p.y, r: g.passo < 27 ? 4.5 : 5, class: 'pino' + (fioPendente === 'placa:' + n ? ' marcado' : ''), 'data-ponto': 'placa:' + n, 'data-pino': n }, grupo).appendChild(titulo(n));
+    }
+  }
+}
+function posLedPlaca(tipo) {
+  const g = desenhoPlaca(tipo);
+  if (tipo === 'arduino-uno') return { x: g.x + g.w - 52, y: g.y + 72 };
+  if (tipo === 'raspberry-pi-pico') return { x: g.x + g.w / 2, y: g.y + 42 };
+  if (g.generico) return { x: g.x + g.w / 2 - 13, y: g.y + 155 };
+  return { x: g.x + 85, y: g.y + 398 };
 }
 
 function titulo(t) {
@@ -245,7 +374,9 @@ function desenharPeca(p) {
   const corpo = (tag, a) => el(tag, { ...a, class: 'corpo-peca' }, c);
   switch (p.tipo) {
     case 'led':
-      corpo('circle', { r: 11, fill: COR_LED[pr.cor] || pr.cor || '#D0342C', stroke: '#00000033', 'stroke-width': 1 });
+      // apagado: cor da lente escurecida; aceso: o grupo vivo pinta por cima (execucao.js)
+      corpo('circle', { r: 11, fill: '#3A3A3A', stroke: '#00000033', 'stroke-width': 1 });
+      el('circle', { r: 11, fill: COR_LED[pr.cor] || pr.cor || '#D0342C', opacity: 0.5 }, c);
       el('rect', { x: -12, y: 8, width: 24, height: 4, fill: COR_LED[pr.cor] || '#D0342C' }, c);
       break;
     case 'resistor': {
@@ -292,11 +423,43 @@ function desenharPeca(p) {
       break;
     case 'servo':
       corpo('rect', { x: -32, y: -18, width: 64, height: 36, rx: 4, fill: '#2B5BB8' });
-      el('circle', { cx: 12, r: 9, fill: '#FFFFFF' }, c);
+      el('rect', { x: -40, y: -6, width: 8, height: 12, fill: '#2B5BB8' }, c);
+      el('rect', { x: 32, y: -6, width: 8, height: 12, fill: '#2B5BB8' }, c);
       break;
     case 'rele':
-      corpo('rect', { x: -30, y: -24, width: 60, height: 48, rx: 3, fill: '#1E5AA8' });
-      el('rect', { x: -16, y: -14, width: 32, height: 28, fill: '#1C1C1C' }, c);
+      corpo('rect', { x: -36, y: -24, width: 72, height: 48, rx: 3, fill: '#1E5AA8' });
+      el('rect', { x: -20, y: -16, width: 34, height: 32, fill: '#1C1C1C' }, c);
+      el('rect', { x: 22, y: -18, width: 12, height: 36, rx: 2, fill: '#2F7D3A' }, c);
+      break;
+    case 'ntc':
+      corpo('circle', { r: 8, fill: '#1F1F1F' });
+      el('text', { x: 0, y: 3, fill: '#E8B417', 'font-size': 7, 'text-anchor': 'middle' }, c, 'NTC');
+      break;
+    case 'lcd1602-i2c':
+    case 'lcd2004-i2c': {
+      const grande = p.tipo === 'lcd2004-i2c';
+      const w = grande ? 216 : 176, hh = grande ? 92 : 62;
+      corpo('rect', { x: -w / 2, y: -hh / 2, width: w, height: hh, rx: 4, fill: '#2E7D32' });
+      el('rect', { x: -w / 2 + 10, y: -hh / 2 + 8, width: w - 20, height: hh - 16, rx: 2, fill: '#9BC53D' }, c);
+      el('rect', { x: -w / 2 - 6, y: -20, width: 10, height: 40, fill: '#1C1C1C' }, c);
+      break;
+    }
+    case 'neopixel': {
+      const n = Math.max(1, Math.min(16, Math.round(pr.pixels || 1)));
+      const larg = Math.max(30, n * 18 + 6);
+      corpo('rect', { x: -larg / 2, y: -16, width: larg, height: 32, rx: 3, fill: '#1C1C1C' });
+      for (let k = 0; k < n; k++) el('rect', { x: -larg / 2 + 5 + k * 18, y: -7, width: 14, height: 14, rx: 2, fill: '#F2F2F2' }, c);
+      break;
+    }
+    case 'mpu6050':
+      corpo('rect', { x: -34, y: -20, width: 68, height: 40, rx: 3, fill: '#1E5AA8' });
+      el('rect', { x: -9, y: -9, width: 18, height: 18, fill: '#1C1C1C' }, c);
+      el('text', { x: 0, y: -12, fill: '#fff', 'font-size': 7, 'text-anchor': 'middle' }, c, 'MPU6050');
+      break;
+    case 'sdcard':
+      corpo('rect', { x: -32, y: -30, width: 64, height: 60, rx: 3, fill: '#1E5AA8' });
+      el('rect', { x: -18, y: -24, width: 36, height: 30, rx: 2, fill: '#B8BCC2' }, c);
+      el('text', { x: 0, y: 20, fill: '#fff', 'font-size': 8, 'text-anchor': 'middle' }, c, 'microSD');
       break;
     case 'ldr':
       corpo('circle', { r: 9, fill: '#E8B417', stroke: '#A07C10' });
@@ -305,11 +468,15 @@ function desenharPeca(p) {
     default:
       corpo('rect', { x: -20, y: -20, width: 40, height: 40, fill: '#999' });
   }
+  // parte que muda com a execução (brilho do LED, tela, ângulo do servo…): execucao.js
+  const vivo = el('g', { 'data-vivo': p.id }, c);
+  if (typeof desenharVivo === 'function') desenharVivo(p, vivo);
   for (const [n, q] of Object.entries(geo.pinos)) {
     const ponto = `${p.id}:${n}`;
     el('circle', { cx: q.x, cy: q.y, r: 3.5, class: 'pino' + (fioPendente === ponto ? ' marcado' : ''), 'data-ponto': ponto }, g).appendChild(titulo(ponto));
   }
-  el('text', { x: geo.cx, y: geo.cy - (p.tipo === 'ssd1306' ? 44 : 30), class: 'rotulo-peca', 'text-anchor': 'middle' }, g, p.id);
+  const acima = { ssd1306: 44, 'lcd1602-i2c': 38, 'lcd2004-i2c': 54, sdcard: 38 }[p.tipo] || 30;
+  el('text', { x: geo.cx, y: geo.cy - acima, class: 'rotulo-peca', 'text-anchor': 'middle' }, g, p.id);
 }
 
 function sel(tipo, id) {
@@ -350,7 +517,7 @@ function atualizarPaleta() {
       b.onclick = () => comando({ acao: 'dispositivo_adicionar', tipo: t.id });
       lista.appendChild(b);
     }
-    $('#dica-paleta').textContent = 'Arraste para mover. Shift+clique em dois dispositivos liga a rede. Duplo clique num ESP32 abre a bancada. Delete remove; Ctrl+Z desfaz.';
+    $('#dica-paleta').textContent = 'Arraste para mover. Shift+clique em dois dispositivos liga a rede. Duplo clique num microcontrolador abre a bancada. Delete remove; Ctrl+Z desfaz.';
   } else {
     $('#titulo-paleta').textContent = 'Peças';
     for (const t of catalogo.pecas) {
@@ -360,7 +527,7 @@ function atualizarPaleta() {
       b.onclick = () => comando({ acao: 'peca_adicionar', dispositivo: vista.dispositivo, tipo: t.id });
       lista.appendChild(b);
     }
-    $('#dica-paleta').textContent = 'Clique num pino ou furo e depois em outro para ligar um fio. Arraste peças soltas. Delete remove; Ctrl+Z desfaz.';
+    $('#dica-paleta').textContent = 'Clique num pino ou furo e depois em outro para ligar um fio. Arraste peças soltas. Com o firmware rodando, segure o botão para apertá-lo. Delete remove; Ctrl+Z desfaz.';
   }
 }
 
@@ -477,10 +644,61 @@ async function falar(texto, v) {
   mostrar(balao, false);
 }
 
+// Cursor do agente sobre a parte HTML (barra de execução, serial). Sai de onde o cursor do SVG
+// está, vai até o controle, "clica" e devolve a posição ao cursor do SVG.
+const CONTROLES = {
+  firmware_carregar: '#btn-firmware', compilar: '#btn-compilar', executar: '#btn-executar',
+  pausar: '#btn-pausar', reiniciar: '#btn-reiniciar', serial_escrever: '#serial-entrada',
+};
+// Conversão entre coordenadas da tela (px) e do desenho (viewBox 1400 x 800, xMidYMid meet),
+// calculada pelo retângulo do SVG (não depende de getScreenCTM).
+function escalaTela() {
+  const r = tela.getBoundingClientRect();
+  const k = Math.min(r.width / 1400, r.height / 800) || 1;
+  return { k, x: r.left + (r.width - 1400 * k) / 2, y: r.top + (r.height - 800 * k) / 2 };
+}
+function svgParaTela(p) {
+  const e = escalaTela();
+  return { x: e.x + p.x * e.k, y: e.y + p.y * e.k };
+}
+function telaParaSvg(p) {
+  const e = escalaTela();
+  return { x: (p.x - e.x) / e.k, y: (p.y - e.y) / e.k };
+}
+async function animarControle(id, v) {
+  const alvo = $(CONTROLES[id] || '#btn-executar');
+  if (id === 'serial_escrever' && typeof mostrarAbaInferior === 'function') mostrarAbaInferior('serial');
+  if (!alvo || !alvo.getBoundingClientRect) return;
+  const r = alvo.getBoundingClientRect();
+  const fim = { x: r.left + Math.min(r.width / 2, 40), y: r.top + r.height / 2 };
+  const ini = cursor.classList.contains('oculto') ? { x: fim.x - 160, y: fim.y + 220 } : svgParaTela(posCursor);
+  const ch = $('#cursor-html');
+  mostrar(cursor, false);
+  ch.classList.remove('oculto');
+  const pos = (p) => { ch.style.left = `${p.x}px`; ch.style.top = `${p.y}px`; };
+  pos(ini);
+  const dist = Math.hypot(fim.x - ini.x, fim.y - ini.y);
+  await animar(Math.min(900, Math.max(250, dist * 1.1)) * v, (t) => { const k = suave(t); pos({ x: ini.x + (fim.x - ini.x) * k, y: ini.y + (fim.y - ini.y) * k }); });
+  const onda = document.createElement('div');
+  onda.className = 'onda-html';
+  onda.style.left = `${fim.x}px`;
+  onda.style.top = `${fim.y}px`;
+  document.body.appendChild(onda);
+  alvo.classList.add('acionado');
+  await animar(320 * v, (t) => { const s = 8 + 40 * t; onda.style.width = onda.style.height = `${s}px`; onda.style.opacity = `${1 - t}`; });
+  onda.remove();
+  await esperar(260 * v);
+  alvo.classList.remove('acionado');
+  ch.classList.add('oculto');
+  posCursor = telaParaSvg(fim);
+  colocarCursor(posCursor);
+}
+
 function posAlvo(alvo, est) {
   if (!est || !alvo) return null;
   if (alvo.tipo === 'dispositivo') { const d = est.dispositivos.find((x) => x.id === alvo.id); return d ? { x: d.x, y: d.y } : null; }
   if (alvo.tipo === 'peca') { const p = est.pecas.find((x) => x.id === alvo.id); if (!p) return null; const g = geometriaPeca(p); return { x: g.cx, y: g.cy }; }
+  if (alvo.tipo === 'pino' && vista.tipo === 'bancada') return posPinoPlaca(alvo.id, tipoDoDispositivo(vista.dispositivo));
   return null;
 }
 function extremos(alvo, est) {
@@ -488,7 +706,7 @@ function extremos(alvo, est) {
   if (alvo.tipo === 'fio') {
     const f = est.fios.find((x) => x.id === alvo.id);
     if (!f) return null;
-    const a = posPonto(est, f.de), b = posPonto(est, f.para);
+    const a = posPonto(est, f.de, f.dispositivo), b = posPonto(est, f.para, f.dispositivo);
     return a && b ? { a, b } : null;
   }
   if (alvo.tipo === 'link') {
@@ -538,6 +756,14 @@ async function animarAgente(ev) {
     await esperar(300 * v);
   }
   if (!visivel(f)) { aplicarEstado(ev.estado); registrar(ev); statusAgente('Agente: pronto', false); return; }
+  if (f.alvo.tipo === 'controle') {
+    // botão da barra de execução ou campo da serial: cursor HTML (fora do SVG)
+    aplicarEstado(ev.estado);
+    await animarControle(f.alvo.id, v);
+    registrar(ev);
+    statusAgente('Agente: pronto', false);
+    return;
+  }
   mostrar(cursor, true);
   if (ev.acao === 'dizer') {
     await falar(ev.mensagem, v);
@@ -567,6 +793,7 @@ async function processar() {
   processando = true;
   while (fila.length) {
     const ev = fila.shift();
+    if (typeof aoEvento === 'function') aoEvento(ev);
     try {
       if (ev.ator === 'agente') await animarAgente(ev);
       else { aplicarEstado(ev.estado); registrar(ev); }
@@ -581,43 +808,74 @@ async function processar() {
 
 function aplicarEstado(est) {
   if (!est) return;
+  if (est.execucao && typeof receberTodasExecucoes === 'function') {
+    const ex = est.execucao;
+    est = { ...est };
+    delete est.execucao;
+    estado = est;
+    receberTodasExecucoes(ex, true);
+  }
   estado = est;
   renderizar();
+  if (window.simulacao) window.simulacao.estadoRede(est.rede); // simulacao.js
 }
 
 // ---------------------------------------------------------------- conexão
 function enviar(obj) {
   if (ws && ws.readyState === 1) ws.send(JSON.stringify(obj));
 }
+// Comando do usuário por HTTP: o erro volta na resposta. A mudança chega como evento pelo
+// WebSocket; sem WebSocket (navegador de teste), o estado é buscado logo em seguida.
 function comando(c) {
-  if (ws && ws.readyState === 1) enviar({ tipo: 'comando', comando: c });
-  else fetch('/api/comando', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ator: 'usuario', comando: c }) })
-    .then((r) => r.json()).then((r) => { if (!r.ok) toast(r.erro); return fetch('/api/estado'); }).then((r) => r.json()).then(aplicarEstado);
+  fetch('/api/comando', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ator: 'usuario', comando: c }) })
+    .then((r) => r.json())
+    .then(async (r) => {
+      if (!r.ok) { toast(r.erro); return; }
+      if (!recebeuWs) aplicarEstado(await (await fetch('/api/estado')).json());
+    })
+    .catch((e) => toast('Não consegui falar com o app: ' + e));
 }
 function conectar() {
   ws = new WebSocket(`ws://${location.host}/ws`);
   ws.onopen = () => $('#conexao').classList.add('on');
   ws.onclose = () => { $('#conexao').classList.remove('on'); setTimeout(conectar, 1000); };
   ws.onmessage = (m) => {
-    recebeuWs = true;
     const d = JSON.parse(m.data);
-    if (d.tipo === 'estado') aplicarEstado(d.estado);
-    else if (d.tipo === 'evento') { fila.push(d); processar(); }
-    else if (d.tipo === 'erro') toast(d.mensagem);
+    receberMensagem(d);
   };
 }
-// Sem mensagens pelo WebSocket (ex.: navegador headless de teste), busca o estado por HTTP.
+// Trata uma mensagem do servidor (também usada pelo roteiro de teste, que injeta as mensagens).
+function receberMensagem(d) {
+  recebeuWs = true;
+  if (d.tipo === 'estado') aplicarEstado(d.estado);
+  else if (d.tipo === 'evento') { fila.push(d); processar(); }
+  else if (d.tipo === 'execucao') { if (typeof receberExecucao === 'function') receberExecucao(d.dispositivo, d.execucao); }
+  else if (d.tipo === 'erro') toast(d.mensagem);
+  else if (d.tipo === 'rede' && window.simulacao) window.simulacao.receber(d); // simulacao.js
+}
+window.receberMensagem = receberMensagem;
+// Sem mensagens pelo WebSocket (ex.: navegador headless de teste), busca o estado por HTTP: a cada
+// 0,5 s com firmware rodando, senão a cada 1,5 s. Só redesenha se o laboratório mudou.
+let ultimoPedido = 0;
+let ultimoLab = '';
 setInterval(async () => {
   if (recebeuWs) return;
-  try { aplicarEstado(await (await fetch('/api/estado')).json()); } catch (_) { /* app fechado */ }
-}, 1500);
+  const rodando = typeof algumaExecucaoRodando === 'function' && algumaExecucaoRodando();
+  if (!rodando && performance.now() - ultimoPedido < 1500) return;
+  ultimoPedido = performance.now();
+  try {
+    const est = await (await fetch('/api/estado')).json();
+    const execucao = est.execucao;
+    delete est.execucao;
+    const chave = JSON.stringify(est);
+    if (chave !== ultimoLab) { ultimoLab = chave; aplicarEstado(est); }
+    if (execucao && typeof receberTodasExecucoes === 'function') receberTodasExecucoes(execucao);
+  } catch (_) { /* app fechado */ }
+}, 500);
 
 // ---------------------------------------------------------------- interação do usuário
 function pontoSvg(ev) {
-  const p = tela.createSVGPoint();
-  p.x = ev.clientX;
-  p.y = ev.clientY;
-  return p.matrixTransform(tela.getScreenCTM().inverse());
+  return telaParaSvg({ x: ev.clientX, y: ev.clientY });
 }
 
 let arraste = null;
@@ -633,6 +891,13 @@ tela.addEventListener('pointerdown', (ev) => {
     return;
   }
   selecionado = { tipo, id };
+  if (tipo === 'peca' && typeof pressionarPeca === 'function' && pressionarPeca(id, true)) {
+    // botão com o firmware rodando: aperta em vez de arrastar
+    const soltar = () => { pressionarPeca(id, false); window.removeEventListener('pointerup', soltar); };
+    window.addEventListener('pointerup', soltar);
+    renderizarSelecao();
+    return;
+  }
   if ((tipo === 'dispositivo' || (tipo === 'peca' && !g.getAttribute('data-encaixada')))) {
     const obj = tipo === 'dispositivo' ? estado.dispositivos.find((d) => d.id === id) : estado.pecas.find((p) => p.id === id);
     const p = pontoSvg(ev);
@@ -675,12 +940,14 @@ tela.addEventListener('dblclick', (ev) => {
 });
 function renderizarSelecao() {
   conteudo.querySelectorAll('.selecionado').forEach((e) => e.classList.remove('selecionado'));
+  if (typeof aoSelecionar === 'function') aoSelecionar();
   if (!selecionado) return;
   const e = conteudo.querySelector(`[data-id="${selecionado.id}"]`);
   if (e) e.classList.add('selecionado');
 }
 document.addEventListener('keydown', (ev) => {
-  if (ev.target.tagName === 'INPUT' || ev.target.tagName === 'SELECT') return;
+  if (ev.target.tagName === 'INPUT' || ev.target.tagName === 'SELECT' || ev.target.tagName === 'TEXTAREA') return;
+  if (!$('#dialogo').classList.contains('oculto')) return;
   if ((ev.ctrlKey || ev.metaKey) && ev.key.toLowerCase() === 'z') { comando({ acao: 'desfazer' }); ev.preventDefault(); return; }
   if (ev.key === 'Escape') { fioPendente = null; linkPendente = null; selecionado = null; renderizar(); return; }
   if ((ev.key === 'Delete' || ev.key === 'Backspace') && selecionado) {
@@ -702,7 +969,8 @@ function vistaDoEndereco() {
 }
 window.addEventListener('hashchange', () => { vistaDoEndereco(); renderizar(); });
 
-(async () => {
+// Começa depois que os três scripts (editor.js, app.js, execucao.js) carregaram.
+window.addEventListener('DOMContentLoaded', async () => {
   vistaDoEndereco();
   colocarCursor(posCursor);
   mostrar(cursor, false);
@@ -712,4 +980,4 @@ window.addEventListener('hashchange', () => { vistaDoEndereco(); renderizar(); }
     aplicarEstado(await (await fetch('/api/estado')).json());
   } catch (e) { toast('Não consegui falar com o app: ' + e); }
   conectar();
-})();
+});

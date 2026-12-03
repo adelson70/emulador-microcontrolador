@@ -1,0 +1,34 @@
+[package]
+name = "mcu-avr"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Família AVR: ATmega328P (Arduino Uno/Nano). Port para Rust do núcleo do avr8js (MIT)"
+
+# Sem dependências externas: CPU, GPIO, timers, USART, ADC e EEPROM são código nosso
+# (portado do avr8js, ver THIRD_PARTY_LICENSES e docs/07).
+
+# Testes ficam em testes/ (padrão do projeto), não em tests/.
+[[test]]
+name = "instrucoes"
+path = "testes/instrucoes.rs"
+
+[[test]]
+name = "gpio"
+path = "testes/gpio.rs"
+
+[[test]]
+name = "timers"
+path = "testes/timers.rs"
+
+[[test]]
+name = "usart"
+path = "testes/usart.rs"
+
+[[test]]
+name = "perifericos"
+path = "testes/perifericos.rs"
+
+[[test]]
+name = "hex"
+path = "testes/hex.rs"

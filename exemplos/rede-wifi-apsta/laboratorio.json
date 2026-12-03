@@ -1,0 +1,109 @@
+{
+  "formato": "emulador-microcontrolador/laboratorio",
+  "versao": 1,
+  "nome": "Rede: ESP32 + PC virtual + servidor HTTP",
+  "dispositivos": [
+    {
+      "id": "roteador-1",
+      "tipo": "roteador-wifi",
+      "nome": "Roteador",
+      "x": 700.0,
+      "y": 200.0,
+      "rede": {
+        "modo": "nat",
+        "ip": "10.0.2.2",
+        "ip_fixo": false,
+        "mac": null,
+        "sub_rede": "10.0.2"
+      }
+    },
+    {
+      "id": "esp32-1",
+      "tipo": "esp32-devkit-v1",
+      "nome": "esp32-apsta",
+      "x": 350.0,
+      "y": 450.0,
+      "rede": {
+        "modo": "nat",
+        "ip": "10.0.2.15",
+        "ip_fixo": false,
+        "mac": "24:0a:c4:00:00:02"
+      }
+    },
+    {
+      "id": "pc-1",
+      "tipo": "pc-virtual",
+      "nome": "PC",
+      "x": 700.0,
+      "y": 550.0,
+      "rede": {
+        "modo": "nat",
+        "ip": "10.0.2.16",
+        "ip_fixo": false,
+        "mac": "02:00:00:00:00:03"
+      }
+    },
+    {
+      "id": "servidor-1",
+      "tipo": "servidor-http",
+      "nome": "Servidor",
+      "x": 1050.0,
+      "y": 450.0,
+      "rede": {
+        "modo": "nat",
+        "ip": "10.0.2.17",
+        "ip_fixo": false,
+        "mac": "02:00:00:00:00:04"
+      }
+    },
+    {
+      "id": "internet-1",
+      "tipo": "nuvem-internet",
+      "nome": "Internet",
+      "x": 1100.0,
+      "y": 150.0,
+      "rede": {
+        "modo": "nat",
+        "ip": null,
+        "ip_fixo": false,
+        "mac": null
+      }
+    }
+  ],
+  "pecas": [],
+  "fios": [],
+  "links": [
+    {
+      "id": "link-1",
+      "a": "esp32-1",
+      "b": "roteador-1",
+      "meio": "wifi"
+    },
+    {
+      "id": "link-2",
+      "a": "pc-1",
+      "b": "roteador-1",
+      "meio": "wifi"
+    },
+    {
+      "id": "link-3",
+      "a": "servidor-1",
+      "b": "roteador-1",
+      "meio": "cabo"
+    },
+    {
+      "id": "link-4",
+      "a": "roteador-1",
+      "b": "internet-1",
+      "meio": "cabo"
+    }
+  ],
+  "contadores": {
+    "esp32": 2,
+    "internet": 2,
+    "link": 5,
+    "pc": 2,
+    "roteador": 2,
+    "servidor": 2
+  }
+}

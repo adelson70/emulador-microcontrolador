@@ -1,7 +1,7 @@
 //! Comandos que alteram ou consultam o laboratório. São os mesmos para a interface (usuário) e
 //! para o MCP (agente): o nome de cada ferramenta MCP é o `acao` do comando.
 
-use crate::catalogo::{self, normalizar_pino_placa, tipo_dispositivo, tipo_peca, Categoria, Furo};
+use crate::catalogo::{self, placa_de, tipo_dispositivo, tipo_peca, Categoria, Furo};
 use crate::circuito::verificar;
 use crate::modelo::*;
 use crate::rede;
@@ -35,6 +35,13 @@ pub enum Comando {
         formato: Option<String>,
         caminho: Option<String>,
         conteudo: Option<String>,
+    },
+    /// Exporta a bancada de um microcontrolador (`diagram.json` do Wokwi ou netlist do KiCad).
+    /// Não altera o laboratório. Tratado pelo servidor com o crate `importar`.
+    LaboratorioExportar {
+        formato: String,
+        dispositivo: Option<String>,
+        caminho: Option<String>,
     },
     Desfazer,
     DispositivoAdicionar {
@@ -105,9 +112,119 @@ pub enum Comando {
     Dizer {
         texto: String,
     },
+    /// Grava o firmware no microcontrolador (fase 3). Tratado pelo servidor com o crate
+    /// `execucao`.
+    FirmwareCarregar {
+        dispositivo: Option<String>,
+        /// Arquivo (`.bin`, `.elf`, `.hex`, `.uf2`) ou pasta de um build.
+        caminho: Option<String>,
+        /// Conteúdo do firmware em base64 (alternativa ao caminho).
+        base64: Option<String>,
+        /// Só ESP32: bootloader e tabela de partições, quando o app vem sozinho.
+        bootloader: Option<String>,
+        particoes: Option<String>,
+        nome: Option<String>,
+    },
+    /// Compila um sketch Arduino com o arduino-cli (baixado sob demanda). Com `dispositivo`, o
+    /// resultado é carregado no microcontrolador.
+    Compilar {
+        /// Pasta do sketch. Pode ficar vazia quando o código vem em `codigo`.
+        #[serde(default)]
+        pasta: String,
+        /// Texto do sketch (`.ino`), enviado pelo editor da interface. O servidor grava numa
+        /// pasta de trabalho por dispositivo e compila de lá.
+        codigo: Option<String>,
+        fqbn: Option<String>,
+        dispositivo: Option<String>,
+        nucleo_versao: Option<String>,
+        bibliotecas: Option<Vec<String>>,
+        sem_baixar: Option<bool>,
+    },
+    Executar {
+        dispositivo: Option<String>,
+        /// 1 = tempo real; 0 = o mais rápido possível; 0,1 = dez vezes mais devagar.
+        velocidade: Option<f64>,
+        /// Anda só este tanto de tempo emulado e pausa.
+        por_segundos: Option<f64>,
+        /// Com `por_segundos`: só responde quando terminar.
+        esperar: Option<bool>,
+    },
+    Pausar {
+        dispositivo: Option<String>,
+    },
+    Reiniciar {
+        dispositivo: Option<String>,
+    },
+    SerialLer {
+        dispositivo: Option<String>,
+        /// Devolve tudo o que o firmware já escreveu, não só o que é novo.
+        tudo: Option<bool>,
+        /// Lê a partir desta posição absoluta (bytes) sem mexer no cursor do MCP; a resposta
+        /// traz `fim`. A interface usa isto para não roubar a leitura do agente.
+        desde: Option<u64>,
+        porta: Option<u8>,
+    },
+    SerialEscrever {
+        dispositivo: Option<String>,
+        texto: String,
+        porta: Option<u8>,
+    },
+    SerialEsperar {
+        dispositivo: Option<String>,
+        texto: String,
+        /// Segundos de espera (padrão 10).
+        timeout: Option<f64>,
+        porta: Option<u8>,
+    },
+    PinoLer {
+        dispositivo: Option<String>,
+        pino: String,
+    },
+    PinoDefinir {
+        dispositivo: Option<String>,
+        pino: String,
+        /// `1`/`0`, `true`/`false`, `"alto"`/`"baixo"` ou `"solto"`.
+        nivel: Option<Value>,
+        /// Tensão analógica no pino (ADC), em milivolts.
+        milivolts: Option<f64>,
+    },
+    PecaAjustar {
+        peca: String,
+        propriedade: String,
+        valor: Value,
+    },
+    TelaCapturar {
+        peca: Option<String>,
+        dispositivo: Option<String>,
+        /// `texto` (padrão), `png` (base64) ou `bits`.
+        formato: Option<String>,
+    },
+    ExecucaoEstado {
+        dispositivo: Option<String>,
+    },
 }
 
 impl Comando {
+    /// Comandos de execução do firmware: tratados pelo servidor, não por `aplicar`.
+    pub fn eh_execucao(&self) -> bool {
+        matches!(
+            self,
+            Comando::FirmwareCarregar { .. }
+                | Comando::Compilar { .. }
+                | Comando::Executar { .. }
+                | Comando::Pausar { .. }
+                | Comando::Reiniciar { .. }
+                | Comando::SerialLer { .. }
+                | Comando::SerialEscrever { .. }
+                | Comando::SerialEsperar { .. }
+                | Comando::PinoLer { .. }
+                | Comando::PinoDefinir { .. }
+                | Comando::PecaAjustar { .. }
+                | Comando::TelaCapturar { .. }
+                | Comando::ExecucaoEstado { .. }
+        )
+    }
+
     pub fn nome(&self) -> &'static str {
         match self {
             Comando::LaboratorioEstado => "laboratorio_estado",
@@ -118,6 +235,7 @@ impl Comando {
             Comando::LaboratorioSalvar { .. } => "laboratorio_salvar",
             Comando::LaboratorioAbrir { .. } => "laboratorio_abrir",
             Comando::LaboratorioImportar { .. } => "laboratorio_importar",
+            Comando::LaboratorioExportar { .. } => "laboratorio_exportar",
             Comando::Desfazer => "desfazer",
             Comando::DispositivoAdicionar { .. } => "dispositivo_adicionar",
             Comando::DispositivoEditar { .. } => "dispositivo_editar",
@@ -133,6 +251,19 @@ impl Comando {
             Comando::RedeConfigurar { .. } => "rede_configurar",
             Comando::VistaMostrar { .. } => "vista_mostrar",
             Comando::Dizer { .. } => "dizer",
+            Comando::FirmwareCarregar { .. } => "firmware_carregar",
+            Comando::Compilar { .. } => "compilar",
+            Comando::Executar { .. } => "executar",
+            Comando::Pausar { .. } => "pausar",
+            Comando::Reiniciar { .. } => "reiniciar",
+            Comando::SerialLer { .. } => "serial_ler",
+            Comando::SerialEscrever { .. } => "serial_escrever",
+            Comando::SerialEsperar { .. } => "serial_esperar",
+            Comando::PinoLer { .. } => "pino_ler",
+            Comando::PinoDefinir { .. } => "pino_definir",
+            Comando::PecaAjustar { .. } => "peca_ajustar",
+            Comando::TelaCapturar { .. } => "tela_capturar",
+            Comando::ExecucaoEstado { .. } => "execucao_estado",
         }
     }
 }
@@ -202,11 +333,12 @@ fn ponto(lab: &Laboratorio, disp: &str, p: &str) -> Result<String, String> {
         format!("ponto '{p}' inválido: use placa:<pino>, protoboard:<furo> ou <peça>:<pino>")
     })?;
     match dono {
-        "placa" => normalizar_pino_placa(pino)
+        "placa" => lab
+            .dispositivo(disp)
+            .and_then(|d| placa_de(&d.tipo))
+            .and_then(|placa| placa.normalizar(pino))
             .map(|x| format!("placa:{x}"))
-            .ok_or_else(|| {
-                format!("a placa não tem o pino '{pino}' (veja catalogo → placa_esp32_devkit_v1)")
-            }),
+            .ok_or_else(|| format!("a placa não tem o pino '{pino}' (veja catalogo → placas)")),
         "protoboard" => Furo::ler(pino)
             .map(|f| format!("protoboard:{}", f.nome()))
             .ok_or_else(|| {
@@ -357,6 +489,7 @@ pub fn aplicar(lab: &mut Laboratorio, cmd: Comando) -> Result<Resposta, String> 
         Comando::LaboratorioSalvar { .. }
         | Comando::LaboratorioAbrir { .. }
         | Comando::LaboratorioImportar { .. }
+        | Comando::LaboratorioExportar { .. }
         | Comando::Desfazer => Err("comando tratado pelo servidor".into()),
         Comando::DispositivoAdicionar { tipo, nome, x, y } => {
             let t = tipo_dispositivo(&tipo).ok_or_else(|| {
@@ -811,5 +944,19 @@ pub fn aplicar(lab: &mut Laboratorio, cmd: Comando) -> Result<Resposta, String> 
             foco("atual", None, Alvo::Nenhum),
             false,
         ),
+        // Execução do firmware: quem guarda as sessões é o servidor (crate `execucao`).
+        Comando::FirmwareCarregar { .. }
+        | Comando::Compilar { .. }
+        | Comando::Executar { .. }
+        | Comando::Pausar { .. }
+        | Comando::Reiniciar { .. }
+        | Comando::SerialLer { .. }
+        | Comando::SerialEscrever { .. }
+        | Comando::SerialEsperar { .. }
+        | Comando::PinoLer { .. }
+        | Comando::PinoDefinir { .. }
+        | Comando::PecaAjustar { .. }
+        | Comando::TelaCapturar { .. }
+        | Comando::ExecucaoEstado { .. } => Err("comando de execução tratado pelo servidor".into()),
     }
 }

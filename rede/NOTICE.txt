@@ -1,0 +1,15 @@
+Dependências de terceiros do crate `rede`
+=========================================
+
+smoltcp 0.12 (https://github.com/smoltcp-rs/smoltcp) — licença 0BSD ("Zero-Clause BSD").
+  Pilha TCP/IP em espaço de usuário, usada como dependência (nenhum código copiado para o
+  repositório). A 0BSD não exige aviso; ele está aqui só por transparência.
+
+  Copyright (C) smoltcp contributors
+  Permission to use, copy, modify, and/or distribute this software for any purpose with or
+  without fee is hereby granted. THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL
+  WARRANTIES (texto completo em LICENSE-0BSD.txt do crate).
+
+libloading 0.8 (ISC) — só com a feature `ponte`, no Windows: carrega o `wpcap.dll` do Npcap
+  instalado pelo usuário. O Npcap NÃO é distribuído com o app (licença gratuita não permite).
+libc 0.2 (MIT OR Apache-2.0) — só com a feature `ponte`, no Linux (AF_PACKET).

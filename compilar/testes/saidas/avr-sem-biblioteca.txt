@@ -1,0 +1,8 @@
+
+Used platform Version Path
+arduino:avr   1.8.8   C:\Users\fulano\AppData\Local\emulador-mcu\arduino\arduino-avr-1.8.8\dados\packages\arduino\hardware\avr\1.8.8
+C:\Users\fulano\AppData\Local\Temp\emu-f2-sketches\semlib\semlib.ino:1:10: fatal error: DHT.h: No such file or directory
+ #include <DHT.h>
+          ^~~~~~~
+compilation terminated.
+Error during build: exit status 1

@@ -15,35 +15,49 @@ na tela e cada ação acontece na hora. Fluxo típico: (1) laboratorio_estado e 
 dispositivo_adicionar (esp32-devkit-v1, roteador-wifi, broker-mqtt…) e rede_conectar para dar IP; \
 (3) na bancada de cada ESP32, peca_adicionar com 'encaixe' nos furos da protoboard e fio_ligar entre \
 placa:<pino>, protoboard:<furo> e <peça>:<pino>; (4) circuito_verificar e corrija os avisos. Use \
-'dizer' para narrar em frases curtas o que vai fazer. Projeto do Wokwi (diagram.json ou pasta) entra \
-como um ESP32 novo com laboratorio_importar. Tudo pode ser desfeito com 'desfazer'. A \
-execução do firmware ainda não está disponível (chega na fase 1 do roteiro).";
+'dizer' para narrar em frases curtas o que vai fazer. Projeto do Wokwi, Fritzing, SimulIDE, Arduino IDE ou PlatformIO entra \
+como um ESP32 novo com laboratorio_importar; laboratorio_exportar gera diagram.json ou netlist KiCad. Tudo pode ser desfeito com 'desfazer'. A \
+execução do firmware: firmware_carregar (ou compilar com 'dispositivo') grava o firmware e deixa PAUSADO; \
+executar põe para rodar (velocidade 1 = tempo real, 0 = máximo; por_segundos + esperar para andar um \
+trecho); serial_esperar('texto') espera a saída; pino_ler/pino_definir, peca_ajustar (DHT22, botão, \
+potenciômetro…) e tela_capturar (SSD1306) mexem e olham o circuito rodando; pausar e reiniciar controlam \
+o relógio. Placas: esp32-devkit-v1, arduino-uno (D0–D13, A0–A5) e raspberry-pi-pico (GP0–GP28); o \
+catalogo lista os pinos. Pino LED no circuito: placa:<pino> → resistor → LED → placa:GND. Rede: o ESP32 ligado a um roteador-wifi no Mapa (rede_conectar) pega IP pelo DHCP do roteador quando o firmware roda; rede_wifi ajusta SSID/senha do AP para bater com o sketch; rede_publicar abre a porta do ESP32 (ex.: servidor web) no PC; rede_estado mostra IPs e portas; eventos lista os pacotes; simulacao liga o modo Simulação (relógio parado, passo a passo, filtro por protocolo).";
 
 /// Para onde as ferramentas mandam os comandos.
 pub enum Executor {
     /// App neste mesmo processo.
     Local(Arc<App>),
-    /// App já aberto em outro processo (`emulador-mcu abrir`), na porta dada.
-    Remoto { porta: u16 },
+    /// App já aberto em outro processo (`emulador-mcu abrir`), na porta dada. O segredo da
+    /// sessão vem do arquivo só do usuário (`servidor::sessao`), lido a cada chamada; `pasta`
+    /// `None` = pasta padrão.
+    Remoto {
+        porta: u16,
+        pasta: Option<std::path::PathBuf>,
+    },
 }
 
 impl Executor {
     pub async fn executar(&self, comando: Value) -> Result<Value, String> {
         match self {
             Executor::Local(app) => app.executar(Ator::Agente, comando).await,
-            Executor::Remoto { porta } => post_comando(*porta, comando).await,
+            Executor::Remoto { porta, pasta } => {
+                let chave = servidor::sessao::ler_chave(pasta.as_deref(), *porta)?;
+                post_comando(*porta, &chave, comando).await
+            }
         }
     }
 }
 
-/// POST /api/comando no app local (HTTP/1.1 mínimo, sem dependências).
-async fn post_comando(porta: u16, comando: Value) -> Result<Value, String> {
+/// POST /api/comando no app local (HTTP/1.1 mínimo, sem dependências), com o segredo da sessão
+/// no `Authorization: Bearer` (EMU-SA-02).
+async fn post_comando(porta: u16, chave: &str, comando: Value) -> Result<Value, String> {
     let corpo = json!({ "ator": "agente", "comando": comando }).to_string();
     let mut s = tokio::net::TcpStream::connect(("127.0.0.1", porta))
         .await
         .map_err(|e| format!("o emulador não está aberto na porta {porta}: {e}"))?;
     let req = format!(
-        "POST /api/comando HTTP/1.1\r\nHost: 127.0.0.1:{porta}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{corpo}",
+        "POST /api/comando HTTP/1.1\r\nHost: 127.0.0.1:{porta}\r\nAuthorization: Bearer {chave}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{corpo}",
         corpo.len()
     );
     s.write_all(req.as_bytes())
@@ -52,7 +66,17 @@ async fn post_comando(porta: u16, comando: Value) -> Result<Value, String> {
     let mut resp = Vec::new();
     s.read_to_end(&mut resp).await.map_err(|e| e.to_string())?;
     let txt = String::from_utf8_lossy(&resp);
-    let (_, corpo) = txt.split_once("\r\n\r\n").ok_or("resposta HTTP inválida")?;
+    let (cabecalho, corpo) = txt.split_once("\r\n\r\n").ok_or("resposta HTTP inválida")?;
+    match cabecalho.split(' ').nth(1) {
+        Some("401") => {
+            return Err(format!(
+                "o app na porta {porta} recusou a chave da sessão (401). Feche e abra o emulador \
+                 de novo com `emulador-mcu abrir --porta {porta}`, com o mesmo usuário"
+            ))
+        }
+        Some("403") => return Err(format!("o app na porta {porta} recusou a origem (403)")),
+        _ => {}
+    }
     let v: Value =
         serde_json::from_str(corpo.trim()).map_err(|e| format!("resposta inválida do app: {e}"))?;
     if v["ok"].as_bool() == Some(true) {
@@ -191,6 +215,98 @@ mod testes {
             .unwrap()
             .contains("esp32-1"));
         let r = tratar(&ex, json!({"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"peca_adicionar","arguments":{"dispositivo":"esp32-1","tipo":"nada"}}})).await.unwrap();
+        assert_eq!(r["result"]["isError"], true);
+    }
+
+    /// EMU-SA-02: o MCP Remoto lê a chave do arquivo do usuário e passa; sem arquivo, erro
+    /// claro; chave velha, 401 explicado.
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn remoto_le_a_chave_do_arquivo() {
+        let listener = tokio::net::TcpListener::bind(("127.0.0.1", 0))
+            .await
+            .unwrap();
+        let porta = listener.local_addr().unwrap().port();
+        let app = App::novo(laboratorio::Laboratorio::novo("remoto"), None, porta);
+        let chave = app.chave().to_string();
+        let pasta =
+            std::env::temp_dir().join(format!("emu-mcp-remoto-{}-{porta}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&pasta);
+        let ex = Executor::Remoto {
+            porta,
+            pasta: Some(pasta.clone()),
+        };
+        // Mesmo roteamento do app, sem gravar a chave na pasta real do usuário.
+        tokio::spawn(servidor::servir_sem_arquivo(app, listener));
+        let chamar = json!({"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"laboratorio_estado","arguments":{}}});
+
+        // Sem o arquivo: erro que diz o que fazer.
+        let r = tratar(&ex, chamar.clone()).await.unwrap();
+        assert_eq!(r["result"]["isError"], true, "{r}");
+        let texto = r["result"]["content"][0]["text"].as_str().unwrap();
+        assert!(texto.contains("chave da sessão"), "{texto}");
+
+        // Chave de outra sessão: 401 explicado.
+        servidor::sessao::gravar_chave(&pasta, porta, &servidor::sessao::gerar().unwrap()).unwrap();
+        let r = tratar(&ex, chamar.clone()).await.unwrap();
+        assert_eq!(r["result"]["isError"], true, "{r}");
+        assert!(r["result"]["content"][0]["text"]
+            .as_str()
+            .unwrap()
+            .contains("401"));
+
+        // Chave desta sessão no arquivo: funciona.
+        servidor::sessao::gravar_chave(&pasta, porta, &chave).unwrap();
+        let r = tratar(&ex, chamar).await.unwrap();
+        assert_eq!(r["result"]["isError"], false, "{r}");
+        assert!(r["result"]["content"][0]["text"]
+            .as_str()
+            .unwrap()
+            .contains("remoto"));
+        let _ = std::fs::remove_dir_all(&pasta);
+    }
+
+    #[tokio::test]
+    async fn ferramentas_de_rede_e_simulacao() {
+        let app = App::novo(laboratorio::Laboratorio::novo("t"), None, 4817);
+        let ex = Executor::Local(app.clone());
+        let lista = tratar(&ex, json!({"jsonrpc":"2.0","id":1,"method":"tools/list"}))
+            .await
+            .unwrap();
+        let nomes: Vec<String> = lista["result"]["tools"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|f| f["name"].as_str().unwrap().to_string())
+            .collect();
+        for n in [
+            "eventos",
+            "simulacao",
+            "rede_estado",
+            "rede_wifi",
+            "rede_publicar",
+        ] {
+            assert!(nomes.iter().any(|x| x == n), "falta {n}");
+        }
+        let chamar = |nome: &str, args: Value| json!({"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":nome,"arguments":args}});
+        let r = tratar(&ex, chamar("eventos", json!({"protocolos":["mqtt"]})))
+            .await
+            .unwrap();
+        assert_eq!(r["result"]["isError"], false, "{r}");
+        let r = tratar(&ex, chamar("simulacao", json!({"ligar":true})))
+            .await
+            .unwrap();
+        assert!(r["result"]["content"][0]["text"]
+            .as_str()
+            .unwrap()
+            .contains("Simulação ligado"));
+        let r = tratar(&ex, chamar("eventos", json!({"protocolos":["xyz"]})))
+            .await
+            .unwrap();
+        assert_eq!(r["result"]["isError"], true);
+        // Sem roteador, rede_wifi explica o que falta.
+        let r = tratar(&ex, chamar("rede_wifi", json!({"ssid":"casa"})))
+            .await
+            .unwrap();
         assert_eq!(r["result"]["isError"], true);
     }
 }

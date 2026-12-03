@@ -1,0 +1,19 @@
+
+Used platform Version Path
+arduino:avr   1.8.8   C:\Users\fulano\AppData\Local\emulador-mcu\arduino\arduino-avr-1.8.8\dados\packages\arduino\hardware\avr\1.8.8
+C:\Users\fulano\AppData\Local\Temp\emu-f2-sketches\ledc\ledc.ino: In function 'void setup()':
+C:\Users\fulano\AppData\Local\Temp\emu-f2-sketches\ledc\ledc.ino:3:3: error: 'ledcSetup' was not declared in this scope
+   ledcSetup(0, 5000, 8);
+   ^~~~~~~~~
+C:\Users\fulano\AppData\Local\Temp\emu-f2-sketches\ledc\ledc.ino:4:3: error: 'ledcAttachPin' was not declared in this scope
+   ledcAttachPin(LED, 0);
+   ^~~~~~~~~~~~~
+C:\Users\fulano\AppData\Local\Temp\emu-f2-sketches\ledc\ledc.ino: In function 'void loop()':
+C:\Users\fulano\AppData\Local\Temp\emu-f2-sketches\ledc\ledc.ino:6:15: error: 'ledcWrite' was not declared in this scope
+ void loop() { ledcWrite(0, 128); }
+               ^~~~~~~~~
+C:\Users\fulano\AppData\Local\Temp\emu-f2-sketches\ledc\ledc.ino:6:15: note: suggested alternative: 'bitWrite'
+ void loop() { ledcWrite(0, 128); }
+               ^~~~~~~~~
+               bitWrite
+Error during build: exit status 1

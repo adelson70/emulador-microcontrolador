@@ -1,0 +1,132 @@
+# Integração contínua: formatação, clippy, testes (com os testes de ouro do ESP32 de verdade) e
+# desempenho, em Windows x86_64, Linux x86_64 e Linux arm64 (docs/11, "CI"; docs/13, seção 6).
+# Roda em todo pull request e em todo push na main; não toca em release.yml nem site.yml.
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: "0"
+  # ROMs da Espressif (D10): pasta própria no workspace, guardada no cache entre execuções.
+  # A versão, o endereço e o SHA-256 abaixo têm de ser os de mcus/esp32/src/rom.rs.
+  EMULADOR_ROM_DIR: ${{ github.workspace }}/.cache-roms
+  ROMS_VERSAO: "20260528"
+  ROMS_URL: https://github.com/espressif/esp-rom-elfs/releases/download/20260528/esp-rom-elfs-20260528.tar.gz
+  ROMS_SHA256: caa463d3cbef2430a5a35847c1d9f2f152403b17a802050927ff60c8da54fe46
+
+jobs:
+  teste:
+    name: teste (${{ matrix.nome }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: windows-latest, nome: windows-x86_64 }
+          - { os: ubuntu-22.04, nome: linux-x86_64 }
+          - { os: ubuntu-24.04-arm, nome: linux-arm64 }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: teste-${{ matrix.nome }}
+
+      - name: ROMs da Espressif (cache)
+        id: cache-roms
+        uses: actions/cache@v4
+        with:
+          path: .cache-roms
+          key: esp-rom-elfs-${{ env.ROMS_VERSAO }}-${{ env.ROMS_SHA256 }}
+      - name: ROMs da Espressif (baixar se não estiverem no cache)
+        if: steps.cache-roms.outputs.cache-hit != 'true'
+        shell: bash
+        run: |
+          mkdir -p .cache-roms
+          cd .cache-roms
+          curl -fsSL --retry 3 -o pacote.tar.gz "$ROMS_URL"
+          echo "$ROMS_SHA256  pacote.tar.gz" | sha256sum -c -
+          tar -xzf pacote.tar.gz esp32_rev300_rom.elf esp32s3_rev0_rom.elf
+          rm pacote.tar.gz
+      - name: Conferir as ROMs
+        shell: bash
+        run: ls -l .cache-roms
+
+      - name: fmt
+        run: cargo fmt --all -- --check
+      - name: clippy
+        run: cargo clippy --workspace --all-targets --locked -- -D warnings
+      - name: "testes (EMULADOR_EXIGIR_ROM=1: sem ROM os testes de ouro falham)"
+        env:
+          EMULADOR_EXIGIR_ROM: "1"
+        run: cargo test --workspace --locked
+
+  desempenho:
+    name: desempenho (${{ matrix.nome }})
+    needs: teste
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: windows-latest, nome: windows-x86_64 }
+          - { os: ubuntu-22.04, nome: linux-x86_64 }
+          - { os: ubuntu-24.04-arm, nome: linux-arm64 }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: desempenho-${{ matrix.nome }}
+
+      - name: ROMs da Espressif (cache)
+        id: cache-roms
+        uses: actions/cache@v4
+        with:
+          path: .cache-roms
+          key: esp-rom-elfs-${{ env.ROMS_VERSAO }}-${{ env.ROMS_SHA256 }}
+      - name: ROMs da Espressif (baixar se não estiverem no cache)
+        if: steps.cache-roms.outputs.cache-hit != 'true'
+        shell: bash
+        run: |
+          mkdir -p .cache-roms
+          cd .cache-roms
+          curl -fsSL --retry 3 -o pacote.tar.gz "$ROMS_URL"
+          echo "$ROMS_SHA256  pacote.tar.gz" | sha256sum -c -
+          tar -xzf pacote.tar.gz esp32_rev300_rom.elf esp32s3_rev0_rom.elf
+          rm pacote.tar.gz
+
+      - name: Compilar (release)
+        run: cargo build --release --locked -p desempenho
+      # Falha se algum cenário piorar mais de 10% contra o perfil `ci-<so>-<arquitetura>` de
+      # docs/desempenho/linha-de-base.json. Perfil ainda vazio = só publica o resultado (ver
+      # docs/desempenho/README.md, "Adotar a linha de base do CI").
+      - name: Medir e comparar com a linha de base
+        env:
+          EMULADOR_EXIGIR_ROM: "1"
+        run: >
+          cargo run --release --locked -p desempenho --
+          medir --saida resultado-desempenho.json
+          --comparar docs/desempenho/linha-de-base.json --limite 10
+      - name: Publicar o resultado
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: desempenho-${{ matrix.nome }}
+          path: resultado-desempenho.json
+          if-no-files-found: warn
+          retention-days: 90

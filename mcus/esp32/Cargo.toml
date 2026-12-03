@@ -12,7 +12,12 @@ description = "Família ESP32: executa firmware sobre o núcleo do esp32sim (D2)
 esp-soc = { git = "https://github.com/mikroverk/esp32sim", rev = "8d018ca9831631fbd5aa3f0065084d013f851769", default-features = false }
 esp32 = { git = "https://github.com/mikroverk/esp32sim", rev = "8d018ca9831631fbd5aa3f0065084d013f851769", default-features = false }
 esp32s3 = { git = "https://github.com/mikroverk/esp32sim", rev = "8d018ca9831631fbd5aa3f0065084d013f851769", default-features = false }
+# C3 e C6 (RISC-V, núcleo `riscv-rv32` do esp32sim, sem dependência externa).
+esp32c3 = { git = "https://github.com/mikroverk/esp32sim", rev = "8d018ca9831631fbd5aa3f0065084d013f851769", default-features = false }
+esp32c6 = { git = "https://github.com/mikroverk/esp32sim", rev = "8d018ca9831631fbd5aa3f0065084d013f851769", default-features = false }
+esp-periph = { git = "https://github.com/mikroverk/esp32sim", rev = "8d018ca9831631fbd5aa3f0065084d013f851769", default-features = false }
 emu-core = { git = "https://github.com/mikroverk/esp32sim", rev = "8d018ca9831631fbd5aa3f0065084d013f851769", default-features = false }
+nucleo = { path = "../../nucleo" }
 sha2 = "0.10"
 
 # Testes de ouro ficam em testes/ (padrão do projeto), não em tests/.

@@ -1,0 +1,20 @@
+# Escrito à mão no formato do g++ do núcleo ESP32 3.x (não foi gravado de um build do ESP32:
+# o núcleo esp32 tem mais de 300 MB e não foi baixado nesta fase). Mensagens conferidas na
+# documentação de migração da Espressif (arduino-esp32 "Migration from 2.x to 3.x").
+C:\Users\fulano\Documents\sirene\sirene.ino: In function 'void setup()':
+C:\Users\fulano\Documents\sirene\sirene.ino:12:30: error: too many arguments to function 'hw_timer_t* timerBegin(uint32_t)'
+   timer = timerBegin(0, 80, true);
+                              ^
+C:\Users\fulano\AppData\Local\emulador-mcu\arduino\esp32-esp32-3.3.13\dados\packages\esp32\hardware\esp32\3.3.13\cores\esp32/esp32-hal-timer.h:43:13: note: declared here
+ hw_timer_t *timerBegin(uint32_t frequency);
+             ^~~~~~~~~~
+C:\Users\fulano\Documents\sirene\sirene.ino:13:46: error: too many arguments to function 'void timerAttachInterrupt(hw_timer_t*, void (*)())'
+   timerAttachInterrupt(timer, &aoTemporizador, true);
+                                              ^
+C:\Users\fulano\Documents\sirene\sirene.ino:14:31: error: 'timerAlarmWrite' was not declared in this scope; did you mean 'timerAlarm'?
+   timerAlarmWrite(timer, 1000000, true);
+                   ^~~~~~~~~~~~~~~
+C:\Users\fulano\Documents\sirene\sirene.ino:15:3: error: 'timerAlarmEnable' was not declared in this scope; did you mean 'timerAlarm'?
+   timerAlarmEnable(timer);
+   ^~~~~~~~~~~~~~~~
+Error during build: exit status 1

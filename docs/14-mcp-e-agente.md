@@ -6,7 +6,9 @@ automatizado ali mexendo e criando o laboratório, precisa ser em tempo real, ap
 agente ali e ele vai criando as coisas"*.
 
 **Estado: implementado** (laboratório, rede, peças, fios, avisos, salvar/abrir, desfazer, cursor ao
-vivo). A **execução do firmware** entra nas ferramentas quando a fase 1 (núcleo ESP32) existir.
+vivo, importar, exportar e, desde a fase 3, **execução do firmware** no laboratório: ESP32,
+ESP32-S3, Arduino Uno e Raspberry Pi Pico, com as peças reagindo aos pinos; a interface desenha a
+execução e o agente aparece clicando nos botões dela; rede ligada à execução e modo Simulação).
 
 ## Como funciona
 
@@ -65,7 +67,11 @@ args = ["mcp"]
 
 Opções: `--porta 4810` (porta do app), `--sem-navegador`, `--arquivo lab.json`.
 
-## Ferramentas (23)
+Se o app já está aberto (`emulador-mcu abrir`), o `mcp` vira **MCP Remoto**: manda cada comando
+por HTTP ao app, com o segredo da sessão lido do arquivo do usuário (ver [Segurança](#segurança)).
+O processo do `mcp` tem de rodar com o mesmo usuário do app.
+
+## Ferramentas (42)
 
 | Grupo | Ferramenta | O que faz |
 |---|---|---|
@@ -73,28 +79,198 @@ Opções: `--porta 4810` (porta do app), `--sem-navegador`, `--arquivo lab.json`
 | | `catalogo` | tipos de dispositivos e peças, pinos, furos, formato dos pontos, coordenadas, cores |
 | | `circuito_verificar` | avisos elétricos de um dispositivo ou de todos |
 | Laboratório | `laboratorio_novo`, `laboratorio_renomear`, `laboratorio_salvar`, `laboratorio_abrir`, `desfazer` | arquivo `.json`; depois de salvo, toda mudança é gravada sozinha |
-| Importar | `laboratorio_importar` | projeto do Wokwi (`diagram.json` ou pasta) vira um ESP32 **novo** com a bancada; Fritzing só lista as peças (ver abaixo) |
-| Mapa | `dispositivo_adicionar`, `dispositivo_editar`, `dispositivo_remover`, `dispositivo_clonar` | ESP32, roteador, switch, broker MQTT, servidor HTTP, PC, celular, nuvens; clonar N com MAC/IP próprios |
+| Importar | `laboratorio_importar` | projeto do Wokwi, Fritzing, SimulIDE, Arduino IDE ou PlatformIO vira um ESP32 **novo** (ver abaixo) |
+| Exportar | `laboratorio_exportar` | a bancada de um ESP32 como `diagram.json` do Wokwi ou netlist `.net` do KiCad; não altera o laboratório |
+| Mapa | `dispositivo_adicionar`, `dispositivo_editar`, `dispositivo_remover`, `dispositivo_clonar` | ESP32, Arduino Uno, Raspberry Pi Pico, roteador, switch, broker MQTT, servidor HTTP, PC, celular, nuvens; clonar N com MAC/IP próprios |
 | Rede | `rede_conectar`, `rede_desconectar`, `rede_configurar` | Wi-Fi/cabo; DHCP por roteador (10.0.2.x, 10.0.3.x…); switch transparente; IP fixo; modo isolada/nat/publicada/ponte |
-| Bancada | `peca_adicionar`, `peca_editar`, `peca_remover` | 12 peças; **encaixe** nos furos da protoboard (`{"A":"e12","K":"e13"}`) ou solta |
+| Rede viva | `rede_estado`, `rede_wifi`, `rede_publicar`, `eventos`, `simulacao` | rede ligada à execução: membros e IPs, SSID/senha do roteador, porta do PC para um dispositivo, eventos de pacote, modo Simulação (ver "Rede e Simulação") |
+| Bancada | `peca_adicionar`, `peca_editar`, `peca_remover` | 18 peças; **encaixe** nos furos da protoboard (`{"A":"e12","K":"e13"}`) ou solta |
 | | `fio_ligar`, `fio_remover` | `placa:<pino>` (aceita `D2`, `GPIO2`, `VP`, `TX0`…), `protoboard:<furo>` (`a12`, `t-5`, `b+30`), `<peça>:<pino>` |
 | Tela | `vista_mostrar`, `dizer` | levar o usuário a uma vista; narrar |
+| Firmware | `firmware_carregar`, `compilar` | gravar um firmware no microcontrolador; compilar um sketch (e gravar) — ver "Executar" |
+| Execução | `executar`, `pausar`, `reiniciar` | relógio emulado do microcontrolador |
+| Serial | `serial_ler`, `serial_escrever`, `serial_esperar` | UART0 do firmware |
+| Pinos e peças | `pino_ler`, `pino_definir`, `peca_ajustar`, `tela_capturar`, `execucao_estado` | olhar e mexer no circuito rodando |
 
 Erros voltam com `isError: true` e uma mensagem que diz o que é válido (ex.: *"a placa não tem o
 pino 'GPIO99' (veja catalogo → placa_esp32_devkit_v1)"*), para o agente se corrigir sozinho.
 
+## Executar (fase 3)
+
+Cada microcontrolador do laboratório (`esp32-devkit-v1`, `esp32-s3-devkitc-1`, `arduino-uno`,
+`raspberry-pi-pico`) roda
+numa **thread própria**, com o relógio emulado (D13). Os pinos da placa ligam à bancada pela
+netlist do laboratório: o solver (`eletrica`) resolve LED, resistor, botão (com rebote),
+potenciômetro, LDR e NTC; as peças com protocolo (DHT22, SSD1306, LCD I2C, HC-SR04, relé, servo,
+buzzer, NeoPixel, MPU6050, microSD) são os modelos do crate `pecas`, ligados aos mesmos nós.
+
+Fluxo do agente:
+
+1. `dispositivo_adicionar` (`arduino-uno`), `peca_adicionar`, `fio_ligar` (`placa:D13` → resistor →
+   LED → `placa:GND`).
+2. `firmware_carregar` (ou `compilar` com `dispositivo`): o chip fica **pausado**.
+3. `executar` (`velocidade` 1 = tempo real, 0 = o mais rápido; `por_segundos` + `esperar` anda um
+   trecho e só responde no fim).
+4. `serial_esperar("Hello world!")`, `pino_ler`, `execucao_estado` (LED aceso, display, DHT22).
+5. `peca_ajustar` muda o mundo: temperatura do DHT22, `pressionado` do botão, posição do
+   potenciômetro. `pino_definir` força um nível ou uma tensão (ADC) num pino de entrada.
+
+| Ferramenta | Argumentos | Resposta |
+|---|---|---|
+| `firmware_carregar` | `dispositivo`, `caminho` (arquivo ou pasta de build), `base64`, `bootloader`+`particoes` (ESP32), `nome` | estado da execução (`pausado`) |
+| `compilar` | `pasta` **ou** `codigo` (texto do `.ino`), `fqbn`, `dispositivo`, `nucleo_versao`, `bibliotecas`, `sem_baixar` | `sucesso`, `saida`, `artefatos`, `uso`; com `dispositivo` também grava o firmware. `codigo` é gravado em `<temp>/emulador-mcu/esbocos/esboco_<disp>/` (nome saneado, até 1 MB); sem `pasta` nem `codigo` é erro |
+| `executar` | `dispositivo`, `velocidade`, `por_segundos`, `esperar` | estado da execução |
+| `pausar`, `reiniciar` | `dispositivo` | estado; `reiniciar` deixa pausado |
+| `serial_ler` | `dispositivo`, `tudo`, `desde` | `{texto}` desde a última leitura (até 1 MB guardado); com `desde` (posição em bytes) lê dali **sem mexer no cursor** da última leitura e devolve também `fim` (a interface usa isto para não roubar a leitura do agente) |
+| `serial_escrever` | `dispositivo`, `texto`, `porta` | `{bytes}` |
+| `serial_esperar` | `dispositivo`, `texto`, `timeout` (s, padrão 10) | `{encontrado, texto}`; erro com a serial recente se vencer o prazo, se pausar ou se o chip parar |
+| `pino_ler` | `dispositivo`, `pino` | `{nivel, tensao_v, modo}` como o circuito resolveu |
+| `pino_definir` | `dispositivo`, `pino`, `nivel` (1/0/`"solto"`) ou `milivolts` | `{mensagem}` |
+| `peca_ajustar` | `peca`, `propriedade`, `valor` | `{mensagem}`; sem firmware rodando vira `peca_editar` |
+| `tela_capturar` | `dispositivo`, `peca`, `formato` (`texto`, `png`, `bits`) | SSD1306: arte ASCII, PNG ou framebuffer em base64; LCD: texto |
+| `execucao_estado` | `dispositivo` | estado de um ou de todos |
+
+Sem `dispositivo`, vale o único microcontrolador do laboratório (ou o único com firmware). Com
+vários, o erro lista os ids.
+
+### Firmware aceito
+
+| Placa | Arquivo | Pasta de build |
+|---|---|---|
+| ESP32 | `.bin` (imagem inteira ou app), `.elf`; com `bootloader`+`particoes`, o `caminho` é o app | `*.merged.bin`, ou `bootloader.bin` + `partitions.bin` + app, ou `.elf` |
+| Arduino Uno | `.hex` (Intel HEX) ou `.bin` | `.hex` (o `with_bootloader` é ignorado) |
+| Raspberry Pi Pico | `.uf2` ou `.bin` | `.uf2` ou `.bin` |
+
+O ESP32 precisa da ROM de máscara (D10): o app procura na pasta de dados e baixa se faltar.
+ESP32-S3 aceita os mesmos formatos (boot direto no app incluso). As placas `esp32-c3-devkitm-1` e
+`esp32-c6-devkitc-1` já entram no Mapa e na bancada, com pinagem e avisos, mas **ainda não rodam
+firmware no laboratório** (`execucao/src/firmware.rs` só cria `esp32`/`esp32s3`; a CLI `rodar
+--chip esp32c3|esp32c6` roda).
+
+### Estado da execução (`execucao_estado` e mensagem `execucao`)
+
+```json
+{
+  "dispositivo": "arduino-1", "estado": "rodando", "tempo_s": 1.25, "velocidade": 1.0,
+  "familia": "avr", "chip": "atmega328p",
+  "firmware": { "nome": "pisca.hex", "bytes": 32, "formato": "App" },
+  "serial_bytes": 0,
+  "pinos":  { "D13": { "nivel": 1, "tensao_v": 4.93, "modo": "saida" } },
+  "pecas":  { "led-1": { "aceso": true, "brilho": 0.8, "corrente_ma": 14.0 },
+              "dht22-1": { "energizada": true, "propriedades": { "temperatura": 24.0, "umidade": 55.0 } },
+              "ssd1306-1": { "energizada": true, "largura": 128, "altura": 64, "bits_base64": "…" } },
+  "avisos_eletricos": []
+}
+```
+
+`estado` é `pausado`, `rodando` ou `parado` (com `parada` dizendo o motivo). `modo` do pino:
+`saida`, `entrada`, `entrada_pull_up`, `entrada_pull_down`.
+
+### WebSocket
+
+Além de `estado` e `evento`, o servidor manda, a cada mudança (no máximo 10 por segundo e por
+dispositivo):
+
+```json
+{ "tipo": "execucao", "dispositivo": "arduino-1", "execucao": { …estado acima… } }
+```
+
+O estado inicial (`{"tipo":"estado"}`) e o resultado de `laboratorio_estado` trazem a chave
+`execucao` com o estado de cada dispositivo que tem firmware. Mexer no laboratório (peça, fio…)
+com o firmware rodando refaz a netlist sem reiniciar o chip; remover o dispositivo encerra a
+execução dele. A interface desenha esse estado (`app/ui/execucao.js`, ver [05](05-telas-e-fluxo.md)).
+
+As ações de execução que mudam algo (`firmware_carregar`, `compilar`, `executar`, `pausar`,
+`reiniciar`, `serial_escrever`, `pino_definir`, `peca_ajustar`) também geram a mensagem `evento`,
+como as de montagem: o agente espera o `ack` da animação. O `foco` vai para a bancada do
+dispositivo e traz `alvo`:
+
+| `foco.alvo.tipo` | `id` | A interface |
+|---|---|---|
+| `controle` | nome da ação (`executar`, `pausar`…; `serial_escrever` aponta o campo da serial) | o cursor do agente vai até o botão da barra e clica |
+| `peca` | id da peça (`peca_ajustar`) | aponta a peça |
+| `pino` | nome do pino (`pino_definir`) | aponta o pino da placa |
+
+Leituras (`serial_ler`, `pino_ler`, `execucao_estado`…) não geram evento.
+
+### Limites conhecidos
+
+- **ESP32: direção do pino é inferida.** O crate do chip não expõe o registro de direção; um pino
+  que o firmware escreve vira "saída" até o reset. Um pino que o firmware escreve e depois **lê**
+  (linha do DHT22, I2C por software) fica preso como saída. Falta `Esp32::gpio_estado` em
+  `mcu-esp32`.
+- **I2C/SPI do hardware do ESP32** não saem dos pinos (o chip não os expõe); DHT22 e SSD1306 por
+  software só no AVR e no RP2040. O AVR emulado ainda não tem TWI/SPI.
+- A serial registrada é só a UART0. O Uno não tem ADC com leitura de volta; o RP2040 não aceita
+  tensão analógica de fora (`pino_definir` com `milivolts` devolve erro).
+- A fatia de emulação é de 500 µs (2 µs perto de peça com protocolo): um evento de pino chega à
+  bancada com até esse atraso.
+
+## Rede e Simulação (fase 3, f3-simulacao)
+
+Cada roteador Wi-Fi do Mapa vira uma rede do crate `rede`. Entram nela os dispositivos com IP
+na sub-rede do roteador. O ESP32 com firmware liga o rádio a essa rede: pega IP por DHCP (o IP
+do Mapa fica reservado para o MAC do Mapa) e troca quadros com os outros membros. Broker MQTT,
+servidor HTTP, PC virtual e celular entram como serviços e estações virtuais.
+
+| Ferramenta | Argumentos | Resposta |
+|---|---|---|
+| `rede_estado` | — | `redes` (roteador, modo, tempo, membros com `ip_concedido`), `publicacoes` (com `url`), `simulacao` |
+| `rede_wifi` | `roteador`, `ssid`, `senha` (vazia = aberta; WPA2 com 8 a 63 caracteres) | vale para o ESP32 que carregar ou reiniciar depois |
+| `rede_publicar` | `dispositivo`, `porta` (80), `porta_pc` (0 = livre), `protocolo` (`tcp`/`udp`), `alcance` (`local`/`lan`), `remover` | `{porta_pc, url}`; `lan` só no modo Publicada |
+| `eventos` | `desde`, `limite` (1–1000, padrão 100), `protocolos`, `dispositivo` | `{eventos, ultimo_id, total, descartados, simulacao}`; passe `ultimo_id` como `desde` na próxima chamada |
+| `simulacao` | `ligar` (true/false), `protocolos` (filtro), `passos` (1–100), `ate_ms` (padrão 2000, máx. 60000) | `{ativa, filtro, retidos, entregues, passos}` |
+
+Modo Simulação (D14, estilo Packet Tracer):
+
+1. `simulacao` com `ligar: true` pausa os microcontroladores que estavam rodando (relógio
+   parado). Quadros dos protocolos do filtro ficam **retidos** no switch; os outros passam.
+2. `simulacao` com `passos: N` anda o tempo em janelas de 1 ms emulado até haver um quadro
+   retido (ou vencer `ate_ms`) e entrega o mais antigo. A resposta do outro lado fica retida
+   também, e assim por diante.
+3. `simulacao` com `ligar: false` entrega o que estava retido e volta a rodar quem foi pausado.
+
+Nomes de protocolo aceitos: `arp`, `dhcp`, `dns`, `icmp` (ou `ping`), `udp`, `tcp`, `http`,
+`mqtt`, `espnow`, `outro`.
+
+WebSocket: a cada 100 ms com novidade, `{"tipo":"rede","eventos":[…],"simulacao":{…}}` (até
+200 eventos por mensagem). O estado inicial e `laboratorio_estado` trazem a chave `rede`.
+
+Interface: botão **Simulação** na barra (`app/ui/simulacao.js`). O painel lateral lista os
+eventos (ao vivo ou da simulação), tem **Passo**, **10 passos**, filtro por protocolo,
+detalhe em JSON ao clicar e os links das portas publicadas. O passo anima o pacote no Mapa.
+
+Limites:
+
+- Estas ações ainda não são variantes de `laboratorio::Comando` (o servidor as trata antes).
+  Por isso não entram em `desfazer` nem no arquivo do laboratório: SSID, senha e portas
+  publicadas ficam só na memória.
+- Uma rede por roteador; não há roteamento entre roteadores. Modo `ponte` vira NAT.
+- O relógio da rede é o maior tempo emulado entre os dispositivos dela; sem firmware rodando,
+  ele anda pelo relógio do PC.
+- ESP-NOW de firmware real ainda não sai do esp32sim (falta o quadro de ação); o ESP-NOW da
+  rede funciona entre estações virtuais.
+- Na Simulação, `executar` continua permitido e solta o relógio do dispositivo.
+
 ## Importar (`laboratorio_importar`, D19)
 
-Argumentos: `formato` (`wokwi`, `fritzing` ou `auto`, padrão), `caminho` (arquivo ou pasta) **ou**
-`conteudo` (texto do `diagram.json`). Código em `importar/`.
+Argumentos: `formato` (`wokwi`, `fritzing`, `simulide`, `arduino`, `platformio` ou `auto`, padrão),
+`caminho` (arquivo ou pasta) **ou** `conteudo` (texto do arquivo principal). Código em `importar/`.
+Com `auto`: pasta com `diagram.json` = Wokwi, com `platformio.ini` = PlatformIO, com `.ino` =
+Arduino; arquivo pela extensão (`.json`, `.fzz`/`.fz`, `.sim1`/`.simu`, `.ino`/`sketch.yaml`,
+`platformio.ini`); `conteudo` pelo começo do texto (`{` Wokwi, `<` Fritzing ou SimulIDE, `[`
+PlatformIO; sketch só com `formato: arduino`).
 
-- **Adiciona, não substitui.** Cria um ESP32 novo (nome = pasta do projeto) com a bancada
-  importada; o que já existe fica. Entra no desfazer como uma ação só. Se der erro no meio, o
-  laboratório não muda.
+- **Adiciona, não substitui.** Cria um ESP32 novo (nome = pasta ou arquivo do projeto) com a
+  bancada importada; o que já existe fica. Entra no desfazer como uma ação só. Se der erro no meio,
+  o laboratório não muda.
 - Tudo é criado por `peca_adicionar` e `fio_ligar` (`laboratorio::aplicar`): a validação é a mesma
   da interface e do agente.
 - Resposta: `dados.pecas` (id de origem → ids criados), `fios`, `encaixes`, `nao_importadas`
-  (peças sem equivalente), `avisos` (ligações ignoradas e diferenças), `codigo` e `bibliotecas`.
+  (peças sem equivalente), `avisos` (ligações ignoradas e diferenças), `codigo` e `bibliotecas`;
+  `placa` e `framework` quando o projeto citar.
+- Arquivo de até 10 MB. `.fzz` é lido com um descompressor deflate próprio (limites de tamanho e de
+  quantidade de entradas).
 
 **Wokwi** (`diagram.json`; na pasta também `sketch.ino`/`.cpp`/`.h` e `libraries.txt`):
 
@@ -116,23 +292,91 @@ Argumentos: `formato` (`wokwi`, `fritzing` ou `auto`, padrão), `caminho` (arqui
 - Ligação com rota `["$bb"]` (peça espetada) vira **encaixe**; as outras viram fios. Cor CSS ou
   `#rrggbb` → cor mais próxima da paleta; vazia ou marrom → cor automática.
 - `$serialMonitor` e peças sem equivalente: ligações ignoradas e listadas.
-- O código (`sketch.ino`) é lido e informado, mas **não é guardado**: o modelo ainda não tem lugar
-  para firmware (fase 1).
 
-**Fritzing** (`.fzz` ou `.fz`): o zip e o XML são lidos e a resposta é um **erro claro** com o
-inventário (peças e quantidade de fios). Falta: mapear `moduleIdRef` do núcleo para o catálogo,
-reconhecer o ESP32 (peça de terceiros dentro do `.fzz`), traduzir os conectores da protoboard do
-Fritzing para furos e seguir os fios. Precisa de `.fzz` reais com licença livre para os testes.
+**Fritzing** (`.fzz` = zip com o `.fz` e os `.fzp`; ou `.fz` solto): converte a **vista protoboard**.
 
-**Pendentes:** Velxio, SimulIDE, Arduino IDE (pasta do sketch), PlatformIO, ESP-IDF, KiCad,
-EasyEDA; peça genérica para o que não tem equivalente; exportar `diagram.json`.
+- `moduleIdRef` → catálogo: LED, resistor (`resistance`), botão, potenciômetro, LDR, buzzer pelos
+  ids de conector do núcleo; LED RGB, DHT22, HC-SR04, SSD1306, servo e relé (peças de terceiros)
+  pelo **nome do pino** no `.fzp` de dentro do `.fzz`.
+- ESP32 = peça cujo módulo ou título cita "esp32"; o nome do pino (`IO2`, `GND`…) vem do `.fzp`.
+  Sem o `.fzp`, o pino sem nome vira aviso.
+- Protoboard do Fritzing (`pin12E`) → furo (`e12`); perna ligada direto a furo vira **encaixe**.
+  Trilhas `W`/`X` (topo) e `Y`/`Z` (base): a polaridade vem de onde a trilha é ligada (GND → `-`,
+  3V3/VIN → `+`); sem pista, é assumida e avisada.
+- Fios (`WireModuleID`) ligados entre si (pontos de dobra) formam uma rede só e viram fios entre
+  os pontos reais; a cor vem de `wireExtras`. Fio só da vista esquemática ou de placa de circuito
+  não conta. Peça sem equivalente vai para `nao_importadas`.
+- **Não verificado com `.fzz` real do Fritzing** (sem arquivo com licença livre à mão): os ids de
+  conector do núcleo (LED: `connector0` = cátodo, `connector1` = ânodo) e a polaridade das trilhas
+  são suposições, marcadas nos avisos. Os testes usam arquivos escritos pelo projeto.
+
+**SimulIDE** (`.sim1`/`.simu`, XML; só o formato, nenhum código do SimulIDE): componentes `Resistor`
+(`Resistance` + `Unit`), `Led` (`Color`), `Ground`, `Node`, fontes de tensão e `Connector`
+(`startpinid`/`endpinid`). Terra e nós viram as redes; cada rede vira fios entre os pontos reais
+(`placa:GND`, `placa:3V3`, pinos de peça). O SimulIDE não tem ESP32: o circuito entra num ESP32
+vazio; ligações a Arduino/AVR/PIC e instrumentos (osciloscópio) vão para `nao_importadas` e
+`avisos`, e o firmware (`Program`) é só citado. Pino não reconhecido recebe o próximo pino livre da
+peça, com aviso. Também sem arquivo real à mão: os nomes de atributo e de pino são o que se sabe
+do formato.
+
+**Arduino IDE** (pasta do sketch, ou o `.ino` / `sketch.yaml` dela): lê o `.ino` e as abas (`.ino`,
+`.cpp`, `.h`) e o `sketch.yaml` do Arduino CLI (`default_fqbn`, `profiles` com `fqbn` e
+`libraries`; o perfil escolhido é o `default_profile`). Bibliotecas = as do `sketch.yaml` + os
+`#include <...>` que não são do núcleo do ESP32. Não descreve circuito: cria um ESP32 vazio e informa
+a placa em `dados.placa`. Placa de outra família (AVR, RP2040, ESP8266, ESP32-S2/S3/C3/C6) é
+**recusada** com erro claro, sem mudar o laboratório. Atenção: o laboratório já roda Arduino Uno,
+Raspberry Pi Pico e ESP32-S3, mas o importador ainda não foi atualizado (`importar/src/placas.rs`
+marca essas famílias como não suportadas). Até lá, crie o dispositivo com `dispositivo_adicionar`
+e cole o código no editor.
+
+**PlatformIO** (pasta ou `platformio.ini`): ambiente escolhido por `[platformio] default_envs` (ou
+o primeiro `[env:...]`, com aviso se houver vários), com `[env]` comum, `extends`, linhas de
+continuação e `${secao.chave}`. Lê `platform`, `board`, `framework` e `lib_deps`; o código vem de
+`src/` e `include/` (até 3 níveis). Mesma regra de placa e de ESP32 vazio do Arduino.
+
+**Código:** o firmware é lido e resumido em `dados.codigo` (arquivo, linhas, bytes), mas **não é
+guardado no laboratório**: o modelo ainda não tem lugar para ele. A interface põe o código
+importado no editor do dispositivo novo e o guarda só no navegador (`localStorage`).
+
+**Velxio: pendente.** Não achei documentação pública do formato de projeto (a pasta `docs/` do
+repositório deles não descreve o JSON de projeto) e o código tem licença AGPL/comercial, que não
+podemos copiar nem usar como referência. Pedir `formato: velxio` devolve esse motivo. Quando
+houver formato documentado, entra com arquivos de teste próprios.
+
+**Pendentes:** ESP-IDF, KiCad (importar), EasyEDA; peça genérica para o que não tem equivalente;
+código guardado no arquivo do laboratório; aceitar Uno, Pico e S3 no importador. O botão Importar/Exportar na interface existe desde a
+integração 3 (o código importado vai para o editor).
+
+## Exportar (`laboratorio_exportar`, D19)
+
+Argumentos: `formato` (`wokwi` ou `kicad`), `dispositivo` (id do ESP32; opcional se houver só um) e
+`caminho` (opcional: arquivo ou pasta; grava `<dispositivo>.json` ou `<dispositivo>.net`). O texto
+sempre volta em `dados.conteudo`. **Não altera o laboratório**, não entra no desfazer e não gera
+evento na interface. Código em `importar/src/exportar.rs`.
+
+- **`wokwi`** (`diagram.json`): placa `wokwi-esp32-devkit-v1`, peças com os atributos de volta
+  (cor, ohms, posição…), protoboard `wokwi-breadboard` (encaixe → `$bb`), fios com cor. **Ida e
+  volta:** o que sai daqui entra de novo em `laboratorio_importar` com as mesmas peças, encaixes e
+  fios (teste `ida_e_volta_do_wokwi`). Peça sem equivalente no Wokwi (LDR sozinho) vai para
+  `dados.avisos`.
+- **`kicad`** (netlist `.net`, S-expression do KiCad 6+): componentes (`comp`) e redes (`net`)
+  calculadas pela **ligação elétrica real** (fios, furos e trilhas da protoboard, pernas
+  encaixadas); a rede leva o nome do pino da placa (`GND`, `GPIO2`) ou `Net-(D1-K)`. Abre no
+  Pcbnew para desenhar a placa. Os componentes saem sem símbolo da biblioteca do KiCad e só LED,
+  resistor e botão têm footprint: o resto o usuário associa lá.
+- Ainda não existe: `projeto.json` por esta ferramenta (use `laboratorio_salvar`), PNG/SVG e lista de
+  materiais (O7).
 
 ## Avisos elétricos que o agente (e o usuário) recebem
 
-Curto 3V3/VIN–GND · 3V3 e VIN no mesmo nó · GPIO12 em alto (strapping, não dá boot) · LED sem
+Curto 3V3/VIN–GND · 3V3 e VIN no mesmo nó · pino de strapping no nível errado (por chip: GPIO12
+no ESP32; GPIO45/0/46 no S3; GPIO9/8/2 no C3; GPIO9/8 no C6) · pino já usado pela placa (USB
+nativo, console; info) · LED sem
 resistor · LED invertido · pinos da mesma peça em curto (mesma coluna) · saída em GPIO34–39 (só
 entrada) · ADC2 com Wi-Fi · SSD1306 fora de SDA 21/SCL 22 · ECHO do HC-SR04 (5 V) direto no GPIO
-· pino solto · pino que só chega a uma trilha sem alimentação · microcontrolador sem rede.
+· pino solto · pino que só chega a uma trilha sem alimentação · microcontrolador sem rede · fontes
+de tensões diferentes no mesmo microcontrolador. No Uno e no Pico valem os mesmos avisos, menos os
+de strapping e ADC2 (só do ESP32).
 
 ## Segurança
 
@@ -140,7 +384,38 @@ entrada) · ADC2 com Wi-Fi · SSD1306 fora de SDA 21/SCL 22 · ECHO do HC-SR04 (
 - Toda requisição HTTP/WebSocket precisa de `Host` local e, se houver, `Origin` local. Um site
   aberto no navegador não consegue comandar o laboratório (nem por DNS rebinding). Testado:
   WebSocket com `Origin` de outro site → **403**; `Host` estranho → **403**.
+- **Segredo por sessão** (EMU-SA-02, corrigido em 03/12/2026). O `127.0.0.1` é comum a todos os
+  usuários do PC, então Host/Origin não bastam:
+  - Ao servir, o app gera 32 bytes aleatórios do sistema (`getrandom`), em hexadecimal, e grava em
+    `sessao-<porta>.chave` na pasta privada do usuário (Windows `%LOCALAPPDATA%\emulador-mcu\`;
+    Linux `$XDG_RUNTIME_DIR/emulador-mcu/` ou `~/.local/share/emulador-mcu/`, pasta 0700 e arquivo
+    0600; ver [11](11-plataformas-windows-linux.md)). O arquivo é apagado quando o app fecha
+    (Ctrl+C no `abrir`, fim do stdin no `mcp`); se o processo for morto, sobra um arquivo com uma
+    chave que já não vale.
+  - O CLI abre o navegador em `http://127.0.0.1:<porta>/?chave=<segredo>`. A rota `/` troca a chave
+    por um cookie `emu_sessao_<porta>` (`HttpOnly; SameSite=Strict; Path=/`) e redireciona para `/`
+    sem a chave na URL. Sem chave nem cookie, `/` mostra uma página mandando abrir pelo
+    `emulador-mcu abrir`. Com `--sem-navegador`, o endereço com a chave sai só no terminal. No
+    Linux/macOS a chave não vai na linha de comando do navegador (visível no `ps` de todos): o CLI
+    abre uma página local `abrir-<porta>.html` (0600) que redireciona.
+  - `/api/*` e `/ws` exigem o cookie **ou** `Authorization: Bearer <segredo>`, comparados em tempo
+    constante; sem isso, **401**. Host/Origin continuam valendo (403).
+  - O **MCP Remoto** lê o arquivo a cada chamada e manda `Authorization: Bearer`. Sem acesso ao
+    arquivo (outro usuário, app fechado), a ferramenta devolve erro dizendo para abrir com
+    `emulador-mcu abrir --porta <porta>` com o mesmo usuário; chave velha dá 401 explicado. No MCP
+    local (app no mesmo processo) não há HTTP nem chave.
+  - Roteiros de teste com Obscura leem o mesmo arquivo: página em `/?chave=`, comandos com Bearer.
+  - Testes: `api_exige_o_segredo_da_sessao` e `servir_grava_a_chave_e_apaga_ao_sair`
+    (servidor), `remoto_le_a_chave_do_arquivo` (mcp), `sessao::testes::*`.
+  - Resíduos aceitos: cookie não separa portas, então um servidor de outro usuário em
+    `127.0.0.1:<outra porta>` que o dono abra no mesmo navegador recebe o cookie; e o MCP Remoto
+    ainda confia em quem ocupa a porta (manda a chave da sessão; se a porta for de outro, a chave
+    do arquivo já é de sessão morta, porque o dono do arquivo não está mais servindo nela).
 - `laboratorio_salvar`/`abrir` só trabalham com arquivos `.json` (a extensão é forçada).
+- O firmware emulado não alcança a API pelo NAT da rede virtual: o NAT recusa `127.x` e a porta do
+  próprio app (EMU-SA-01, corrigido em 03/12/2026; ver [seguranca](seguranca/auditoria-03-12-2026.md)).
+- O esboço do editor vai para a pasta privada do usuário (`esbocos/`), não para o `/tmp` comum
+  (EMU-SA-04, corrigido em 03/12/2026).
 
 ## Exemplo
 
@@ -148,10 +423,17 @@ entrada) · ADC2 com Wi-Fi · SSD1306 fora de SDA 21/SCL 22 · ECHO do HC-SR04 (
 10.0.2.16–19), cada um com LED verde + resistor 220 Ω no GPIO2 e DHT22 no GPIO4, sem avisos.
 Gerado inteiro pelo MCP (roteiro de teste com 24 chamadas).
 
+Outros exemplos, cada um com um `README.md` de passo a passo pelo MCP:
+
+| Pasta | O que mostra | Verificado |
+|---|---|---|
+| `exemplos/rede-wifi-apsta` | ESP32 com firmware real (`wifi-apsta` do esp32sim) pega IP por DHCP e pinga o roteador; modo Simulação com o DHCP passo a passo | sim (teste `rede_execucao.rs` e telas do site) |
+| `exemplos/uno-pisca-servo` | Arduino Uno com LED no D13 e servo no D9; `compilar` + `executar` + `serial_esperar("angulo")` | sim (compilado com `codigo` pelo MCP e pela CLI; tela principal do site) |
+| `exemplos/webserver` | sketch WebServer na porta 80, aberto no navegador do PC por `rede_publicar` | não: o núcleo ESP32 do arduino-cli não foi baixado, o sketch nunca compilou |
+| `exemplos/mqtt` | sketch MQTT falando com o broker virtual | não: mesmo motivo |
+
 ## Próximo no MCP
 
-Quando o núcleo ESP32 existir (fase 1): `firmware_carregar`, `compilar`, `executar`/`pausar`/
-`reiniciar`, `serial_ler`/`serial_escrever`/`serial_esperar`, `pino_ler`/`pino_definir`,
-`peca_ajustar` em execução (temperatura do DHT, botão apertado), `eventos` do modo Simulação e
-`tela_capturar` (imagem do display). Depois: os outros importadores (D19) dentro de
-`laboratorio_importar` e o botão Importar na interface.
+Na rede: virar `rede_*`, `eventos` e `simulacao` em variantes de `Comando` (com `desfazer` e
+gravação no arquivo). C3 e C6 rodando firmware no laboratório (`criar_por_chip`) e o mapa de ADC
+por placa (`execucao/src/bancada.rs`).

@@ -78,8 +78,9 @@ O regime é escolhido automaticamente (ligou nuvem → tempo real) e pode ser fo
 
 ## 5. Desempenho: metas
 
-Metas iniciais, a confirmar com medição na fase 1 (L2, L22). Viram **testes de desempenho no CI**
-— regressão acima de 10% quebra o build.
+Metas iniciais, a confirmar com medição na fase 1 (L2, L22, L24). Viram **testes de desempenho no CI**
+— regressão acima de 10% quebra o build (job `desempenho` do `ci.yml`, linha de base em
+[desempenho/linha-de-base.json](desempenho/linha-de-base.json)).
 
 | Medida | Meta | Observação |
 |---|---|---|
@@ -91,6 +92,37 @@ Metas iniciais, a confirmar com medição na fase 1 (L2, L22). Viram **testes de
 | Memória por ESP32 (sem PSRAM) | ≤ 30 MB | SRAM 520 KB + flash 4 MB (mapeada do arquivo) + cache de blocos/JIT |
 | Abrir projeto e dar boot | < 1 s até o primeiro byte na serial | ROM e flash mapeadas, sem cópia |
 | Interface | 60 fps com 100 dispositivos no Mapa e 200 peças na bancada | estado enviado em lote por quadro, só o que mudou |
+
+### Metas × medido (03/12/2026, release, Windows x86_64)
+
+Primeira medição em release, no PC do dono (Ryzen 5 4600G, interpretador, sem JIT x86_64), com o
+crate `desempenho`. Detalhes, máquina e ressalvas em
+[desempenho/medicoes-2026-12-03.md](desempenho/medicoes-2026-12-03.md). Linux x86_64 e arm64 só
+saem do CI (ver [desempenho/README.md](desempenho/README.md)).
+
+| Medida | Meta | Medido | Situação |
+|---|---|---|---|
+| ESP32 ocioso | < 1% de um núcleo | 3,35% de um núcleo (29,9× o tempo real) | **não atingida**; falta pular mais tempo ocioso (item 1 de "Emulação") |
+| ESP32 "IoT" (hello em laço; sem Wi-Fi/MQTT ainda) | ≥ 1,0× com < 10% de um núcleo | 22,2× com 4,5% de um núcleo | atingida (com a ressalva do cenário) |
+| 20 ESP32 IoT em 4 núcleos | tempo real | 4 chips em 4 threads: 71× no total, eficiência 90% | extrapolação: 20 × 4,5% = 0,9 núcleo; **não medido com 20** |
+| 100 ESP32 IoT em 8 núcleos | tempo real | 100 × 4,5% = 4,5 núcleos | extrapolação; **não medido com 100** |
+| ESP32 a 100% de CPU | ≥ 0,5× (interpretador) | 1,84× (73,6 MIPS; teto, laço de 2 instruções) | atingida (e acima de 1,0× mesmo sem JIT, mas só no teto) |
+| Memória por ESP32 | ≤ 30 MB | 16,4 MB por chip (9 no processo: 158,5 MB) | atingida |
+| Abrir projeto e dar boot | < 1 s até o primeiro byte na serial | 12 ms (até o `Hello world!`: 100 ms) | atingida |
+| Interface | 60 fps com 100 dispositivos | — | não medido (fora do crate `desempenho`) |
+
+Operações do laboratório (sem meta ainda; viram linha de base): 1000 comandos em 1,8 ms
+(1,8 µs por comando); montar 100 ESP32 com DHCP em 17 ms, com o estado público de 22 KB em 0,24 ms.
+
+**Fechamento das lacunas ([06](06-lacunas-e-pendencias.md)):**
+
+- **L2** (desempenho no Windows x86_64): medido em release. O interpretador chega a 1,84× no pior
+  caso e 22× no hello; **não precisa de JIT x86_64 para a meta de 1,0× nos casos medidos**. Falta
+  WiFiClient, que depende da pilha de rede do esp32sim.
+- **L22** (custo por ESP32): ocioso 3,35% e IoT 4,5% de um núcleo; 16,4 MB. Falta arm64 (CI).
+- **L24** (vários ESP32 no processo): 9 no mesmo processo funcionam, 16,4 MB marginais por chip e
+  90% de eficiência em 4 threads. Compartilhar ROM/código entre clones (item 6 de "Emulação") ainda não
+  foi feito: é aí que estão os 16 MB por chip.
 
 ## 6. Desempenho: como
 
@@ -124,6 +156,9 @@ Metas iniciais, a confirmar com medição na fase 1 (L2, L22). Viram **testes de
 
 **Medir sempre**
 
-12. `cargo bench` com cenários fixos (1 ocioso, 1 IoT, 1 a 100%, 20 IoT, 100 IoT) em Windows e
-    Linux no CI; resultado publicado a cada release em `docs/desempenho/`.
+12. `cargo bench -p desempenho` (ou `desempenho medir`) com cenários fixos em Windows x86_64,
+    Linux x86_64 e Linux arm64 no CI; cada execução publica o JSON como artefato e **falha com
+    piora > 10%** contra `docs/desempenho/linha-de-base.json`. Feito: ocioso, IoT, 100% de CPU,
+    boot, memória, 4 chips em paralelo, 1000 comandos e DHCP com 100 dispositivos. Falta: 20 e
+    100 IoT juntos (precisa de Wi-Fi no esp32sim). Resultado de cada medição em `docs/desempenho/`.
 13. Perfilamento (`perf` no Linux, ETW/WPA no Windows) documentado em `docs/desempenho/como-medir.md`.

@@ -1,0 +1,18 @@
+[package]
+name = "compilar"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Compila sketches Arduino com o arduino-cli baixado sob demanda (D9) e traduz erros comuns para dicas em pt-BR"
+
+[dependencies]
+sha2 = "0.10"
+
+# Testes ficam em testes/ (padrão do projeto), não em tests/.
+[[test]]
+name = "dicas"
+path = "testes/dicas.rs"
+
+[[test]]
+name = "real"
+path = "testes/real.rs"

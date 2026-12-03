@@ -1,0 +1,16 @@
+[package]
+name = "pecas"
+description = "Comportamento das peças (DHT22, HC-SR04, SSD1306, LCD, servo, NeoPixel…) e decodificadores I2C/SPI, sem depender do núcleo"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+# Sem dependências: o crate só trabalha com eventos de pino datados em ns.
+[dev-dependencies]
+# Só nos testes: confere se os pinos das peças batem com o catálogo do laboratório.
+laboratorio = { path = "../laboratorio" }
+
+# Testes de ouro ficam em testes/ (padrão do projeto), não em tests/.
+[[test]]
+name = "ouro"
+path = "testes/ouro.rs"

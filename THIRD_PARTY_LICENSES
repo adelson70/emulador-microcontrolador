@@ -8,10 +8,11 @@ esp32sim
 --------
 
 Uso: dependência Git do crate mcus/esp32 (crates emu-core, esp-periph, esp-soc,
-xtensa-lx7, esp32, esp32s3), fixada no commit
+xtensa-lx7, esp32, esp32s3, riscv-rv32, esp32c3, esp32c6), fixada no commit
 8d018ca9831631fbd5aa3f0065084d013f851769 de https://github.com/mikroverk/esp32sim.
 Também: mcus/esp32/testes/hello-classico/esperado-uart0.txt (saída de ouro do
-esp32sim, tests/golden/hello-classic.console.txt).
+esp32sim, tests/golden/hello-classic.console.txt) e
+mcus/esp32/testes/hello-s3/esperado-uart0.txt (tests/golden/hello-s3.console.txt).
 
 MIT License
 
@@ -46,6 +47,40 @@ Vêm do esp32sim (web/wasm/fw/public/classic-hello-*). Fonte do exemplo: CC0-1.0
 runtime do GCC (GPLv3 com a GCC Runtime Library Exception 3.1). Os textos das
 licenças estão em mcus/esp32/testes/hello-classico/NOTICE.txt.
 
+Firmware hello_world do ESP32-S3, ESP32-C3 e ESP32-C6 (testes)
+---------------------------------------------------------------
+
+Arquivos: mcus/esp32/testes/hello-s3/, hello-c3/ e hello-c6/ (bootloader.bin,
+particoes.bin, app.bin). Vêm do esp32sim (web/wasm/fw/public/hello-*, c3-hello-*,
+c6-hello-*), sem alteração. Fonte do exemplo: CC0-1.0 (Espressif). O esp32sim
+não publica um NOTICE próprio para estes três; supomos as mesmas bibliotecas do
+hello do ESP32 clássico (ESP-IDF e Mbed TLS Apache-2.0, FreeRTOS MIT, TLSF
+BSD-3-Clause, newlib, runtime do GCC com a exceção 3.1; Xtensa HAL MIT só no S3),
+sem conferir no mapa de ligação. Os textos das licenças estão no NOTICE.txt de
+cada pasta.
+
+Firmware Wi-Fi AP+STA do ESP32 clássico (testes de rede)
+--------------------------------------------------------
+
+Arquivos: execucao/testes/wifi-apsta-classico/app.bin, bootloader.bin e
+particoes.bin. Vêm do esp32sim (web/wasm/fw/public/classic-wifi_apsta.bin,
+classic-softap-bootloader.bin e classic-softap-ptable.bin), sem alteração. Fonte
+do exemplo: examples/wifi-apsta do esp32sim (MIT). O binário liga ESP-IDF v5.5.4 e
+as bibliotecas Wi-Fi/PHY da Espressif (Apache-2.0), Mbed TLS (Apache-2.0),
+wpa_supplicant (BSD), FreeRTOS (MIT), lwIP (BSD-3-Clause), TLSF (BSD-3-Clause),
+newlib (licenças por arquivo) e o runtime do GCC (GPLv3 com a GCC Runtime Library
+Exception 3.1). Os textos das licenças estão em
+execucao/testes/wifi-apsta-classico/NOTICE.txt. Usado também por
+exemplos/rede-wifi-apsta/.
+
+Bootloader e tabela de partições embutidos no executável (ESP32 clássico)
+-------------------------------------------------------------------------
+
+Arquivos: mcus/esp32/dados/classico/bootloader.bin e particoes.bin (cópias dos de
+hello-classico). Usados quando o firmware é um ELF com segmentos de flash e a
+flash ainda não tem bootloader. Mesma origem e mesmas licenças do item acima;
+textos em mcus/esp32/dados/classico/NOTICE.txt.
+
 
 ROMs de máscara da Espressif (esp-rom-elfs, Apache-2.0)
 -------------------------------------------------------
@@ -53,3 +88,115 @@ ROMs de máscara da Espressif (esp-rom-elfs, Apache-2.0)
 Não estão no repositório nem no executável. São baixadas no primeiro uso de
 https://github.com/espressif/esp-rom-elfs (release 20260528), com SHA-256
 conferido, para a pasta de dados do usuário.
+
+
+avr8js (port para Rust em mcus/avr)
+-----------------------------------
+
+Uso: o crate mcus/avr (mcu-avr) é um port para Rust do núcleo do avr8js
+(https://github.com/wokwi/avr8js), commit bee6f0a94e0e27786f6bc21aee3c775849fb50fd.
+Portados ou baseados nele: decodificação e flags das instruções (cpu.rs), tabelas de modo
+dos timers e regra de saída de comparação (timer.rs), GPIO (gpio.rs), USART (usart.rs), ADC
+(adc.rs), EEPROM (eeprom.rs) e a estrutura da memória e dos vetores (mcu.rs, regs.rs). O
+cabeçalho de cada arquivo diz o que veio de lá e o que mudou.
+
+The MIT License (MIT)
+
+Copyright (c) 2019-2025 Uri Shaked
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in
+all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+THE SOFTWARE.
+
+
+rp2040js (port para Rust)
+-------------------------
+
+Uso: o crate mcus/rp2040 (núcleo Cortex-M0+, NVIC/SysTick, SIO, GPIO, UART, TIMER, relógios,
+RESETS, watchdog, interpoladores) é um port para Rust do rp2040js, commit
+a4068f7b65aafd313a9bf41c1256252f7a0df0c6 de https://github.com/wokwi/rp2040js. Cada arquivo
+portado diz no cabeçalho de qual arquivo TypeScript veio. O leitor de UF2 (mcus/rp2040/src/uf2.rs)
+e os testes foram escritos do zero a partir da especificação do formato.
+
+The MIT License (MIT)
+
+Copyright (c) 2021 Uri Shaked
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in
+all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+THE SOFTWARE.
+
+
+Bootrom do RP2040 (BSD-3-Clause, não incluída)
+----------------------------------------------
+
+A bootrom oficial da Raspberry Pi (https://github.com/raspberrypi/pico-bootrom, BSD-3-Clause) não
+está no repositório nem no executável. O emulador inicia sem ela (pula o boot2). Se um dia for
+usada, entra só baixada sob demanda, com o SHA-256 conferido (Rp2040::carregar_bootrom).
+
+
+smoltcp (0BSD, dependência do crate rede)
+-----------------------------------------
+
+Uso: dependência do crates.io (smoltcp 0.12, https://github.com/smoltcp-rs/smoltcp), pilha TCP/IP
+em espaço de usuário usada pelo roteador virtual (NAT, DHCP, sockets). Nenhum código copiado para
+o repositório. A 0BSD não exige aviso; ele fica aqui só por transparência (ver rede/NOTICE.txt).
+
+Zero-Clause BSD
+
+Copyright (C) smoltcp contributors
+
+Permission to use, copy, modify, and/or distribute this software for any
+purpose with or without fee is hereby granted.
+
+THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES
+WITH REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF
+MERCHANTABILITY AND FITNESS. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR ANY
+SPECIAL, DIRECT, INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES WHATSOEVER
+RESULTING FROM LOSS OF USE, DATA OR PROFITS, WHETHER IN AN ACTION OF
+CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF OR IN
+CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
+
+Só com a feature `ponte` do crate rede (desligada por padrão): libloading 0.8 (ISC), que carrega
+o wpcap.dll do Npcap instalado pelo usuário no Windows, e libc 0.2 (MIT OR Apache-2.0) no Linux.
+O Npcap não é distribuído com o app (a licença gratuita não permite).
+
+
+getrandom, libc e signal-hook-registry (MIT OR Apache-2.0, segredo da sessão)
+-----------------------------------------------------------------------------
+
+Uso: dependências do crate servidor e do CLI para o segredo por sessão da API local (EMU-SA-02,
+docs/14): getrandom 0.3 (gerador aleatório do sistema operacional), libc 0.2 (geteuid, só
+Linux/macOS, para conferir o dono da pasta privada) e a feature `signal` do tokio, que puxa
+signal-hook-registry 1.4 e errno 0.3 no Linux/macOS (Ctrl+C apaga o arquivo da chave). Nenhum
+código copiado. Licença MIT OR Apache-2.0 (a mesma do projeto); os textos completos estão em
+LICENSE-MIT e LICENSE-APACHE. Copyright: The Rust Project Developers e colaboradores de cada
+crate (rust-random/getrandom, rust-lang/libc, vorner/signal-hook, lambda-fairy/rust-errno).

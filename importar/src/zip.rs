@@ -61,16 +61,8 @@ fn entradas(b: &[u8]) -> Result<Vec<Entrada>, String> {
     Ok(v)
 }
 
-/// Conteúdo da primeira entrada cujo nome satisfaz `filtro`. `limite` em bytes descomprimidos.
-pub fn extrair(
-    b: &[u8],
-    filtro: impl Fn(&str) -> bool,
-    limite: usize,
-) -> Result<Option<(String, Vec<u8>)>, String> {
+fn ler_entrada(b: &[u8], e: &Entrada, limite: usize) -> Result<Vec<u8>, String> {
     let ruim = || "zip inválido ou corrompido".to_string();
-    let Some(e) = entradas(b)?.into_iter().find(|e| filtro(&e.nome)) else {
-        return Ok(None);
-    };
     if e.tamanho > limite {
         return Err(format!(
             "'{}' tem {} bytes descomprimido (limite {limite})",
@@ -84,18 +76,47 @@ pub fn extrair(
     let x = u16_em(b, e.local + 28).ok_or_else(ruim)?;
     let ini = e.local + 30 + n + x;
     let dados = b.get(ini..ini + e.comprimido).ok_or_else(ruim)?;
-    let conteudo = match e.metodo {
-        0 => dados.to_vec(),
+    match e.metodo {
+        0 => Ok(dados.to_vec()),
         8 => miniz_oxide::inflate::decompress_to_vec_with_limit(dados, limite)
-            .map_err(|_| format!("não consegui descomprimir '{}'", e.nome))?,
-        m => {
-            return Err(format!(
-                "'{}' usa compressão {m}, que não é suportada",
-                e.nome
-            ))
-        }
+            .map_err(|_| format!("não consegui descomprimir '{}'", e.nome)),
+        m => Err(format!(
+            "'{}' usa compressão {m}, que não é suportada",
+            e.nome
+        )),
+    }
+}
+
+/// Conteúdo da primeira entrada cujo nome satisfaz `filtro`. `limite` em bytes descomprimidos.
+pub fn extrair(
+    b: &[u8],
+    filtro: impl Fn(&str) -> bool,
+    limite: usize,
+) -> Result<Option<(String, Vec<u8>)>, String> {
+    let Some(e) = entradas(b)?.into_iter().find(|e| filtro(&e.nome)) else {
+        return Ok(None);
     };
+    let conteudo = ler_entrada(b, &e, limite)?;
     Ok(Some((e.nome, conteudo)))
+}
+
+/// Conteúdo de todas as entradas cujo nome satisfaz `filtro` (no máximo `maximo` entradas).
+/// `limite` em bytes descomprimidos, por entrada.
+pub fn extrair_todas(
+    b: &[u8],
+    filtro: impl Fn(&str) -> bool,
+    limite: usize,
+    maximo: usize,
+) -> Result<Vec<(String, Vec<u8>)>, String> {
+    let mut v = vec![];
+    for e in entradas(b)?.into_iter().filter(|e| filtro(&e.nome)) {
+        if v.len() >= maximo {
+            break;
+        }
+        let conteudo = ler_entrada(b, &e, limite)?;
+        v.push((e.nome, conteudo));
+    }
+    Ok(v)
 }
 
 /// Monta um zip sem compressão (só para testes).

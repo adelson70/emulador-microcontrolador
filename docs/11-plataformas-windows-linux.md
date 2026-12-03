@@ -37,6 +37,8 @@ Todos os arquivos com `SHA256SUMS` e assinatura (ver L9 em [06](06-lacunas-e-pen
 | **Pasta de dados** (toolchains, ROMs, cache) | `%LOCALAPPDATA%\emulador-mcu\` | `~/.local/share/emulador-mcu/` (XDG) |
 | **Download das ROMs** (fase 1, `mcus/esp32/src/rom.rs`) | `curl.exe` e `tar.exe` do `System32` (o `tar` do Git confunde `C:` com host remoto); SHA-256 conferido | `curl` e `tar` do sistema; SHA-256 conferido |
 | **Configurações** | `%APPDATA%\emulador-mcu\` | `~/.config/emulador-mcu/` |
+| **Pasta privada do usuário** (segredo da sessão `sessao-<porta>.chave` e esboços do editor `esbocos/`; `servidor/src/sessao.rs`, EMU-SA-02/04) | `%LOCALAPPDATA%\emulador-mcu\` (o perfil já é só do usuário) | `$XDG_RUNTIME_DIR/emulador-mcu/`, senão `$XDG_DATA_HOME/emulador-mcu/` ou `~/.local/share/emulador-mcu/`; pasta criada 0700, recusada se for link simbólico ou de outro dono; chave em arquivo 0600. Nunca `/tmp`. `EMULADOR_SESSAO_DIR` troca a pasta (testes). O modo portátil não vale aqui: a pasta `dados/` ao lado do exe pode ser de todos |
+| **Abrir o navegador com a chave** | `cmd /C start "" <url com chave>` (a linha de comando de processos de outro usuário não é legível sem admin) | `xdg-open`/`open` de uma página local `abrir-<porta>.html` (0600) que redireciona: a linha de comando aparece no `ps` de todos |
 | **Modo portátil** | pasta `dados/` ao lado do `.exe` tem prioridade | idem ao lado do AppImage |
 | **Serial do MCU para ferramentas externas** | TCP e RFC2217 (`rfc2217://localhost:4000`, aceito pelo esptool e PlatformIO). COM virtual exige driver assinado → opcional, depois | **pty** (`/dev/pts/N` + link `~/.local/share/emulador-mcu/ttyESP0`): Arduino IDE, `screen`, `minicom`, `esptool` abrem direto |
 | **Rede padrão (NAT modo usuário)** | sockets do sistema, sem admin | idem |
@@ -50,15 +52,53 @@ Todos os arquivos com `SHA256SUMS` e assinatura (ver L9 em [06](06-lacunas-e-pen
 | **Desempenho** | x86_64 interpretado até existir JIT x86_64 (O1 de [10](10-dores-e-oportunidades.md)) | idem em x86_64; arm64 já tem JIT do esp32sim |
 | **Atualização automática** | updater do Tauri (assinado) ou winget | AppImage: updater do Tauri; `.deb`/`.rpm`: repositório apt/dnf depois |
 
+## Downloads sob demanda do compilador (fase 2, crate `compilar`)
+
+Nada disto vai dentro do executável. Tudo cai na pasta de dados, na primeira vez que o usuário
+compila (`emulador-mcu compilar <pasta>`). Download com `curl` e extração com `tar` do sistema
+(no Windows, os de `System32`); SHA-256 conferido antes de gravar; arquivo errado é apagado.
+
+| Item | Versão | Tamanho | Onde fica |
+|---|---|---|---|
+| `arduino-cli` | 1.6.0 (hashes do `1.6.0-checksums.txt` da release) | ≈ 15 MB | `ferramentas/arduino-cli-1.6.0/` |
+| `mklittlefs` (LittleFS a partir de `data/`) | 4.1.0 (hashes calculados por nós; a release não publica) | ≈ 1 MB | `ferramentas/mklittlefs-4.1.0/` |
+| núcleo `arduino:avr` | 1.8.8 | ≈ 60 MB | `arduino/arduino-avr-1.8.8/` |
+| núcleo `esp32:esp32` | 3.3.13 (2.0.17 por projeto, `--nucleo-versao`) | **> 300 MB** | `arduino/esp32-esp32-3.3.13/` |
+| núcleo `rp2040:rp2040` | 6.4.0 | grande | `arduino/rp2040-rp2040-6.4.0/` |
+
+- Cada núcleo + versão tem pasta isolada (dados, downloads, bibliotecas, cache): o ESP32 2.x e o
+  3.x convivem e não tocam no Arduino IDE do usuário.
+- Pasta de dados: `$EMULADOR_DADOS_DIR`, senão `dados/` ao lado do executável (portátil), senão
+  `%LOCALAPPDATA%\emulador-mcu` (Windows) ou `$XDG_DATA_HOME`/`~/.local/share/emulador-mcu` (Linux).
+- `EMULADOR_ARDUINO_CLI=<caminho>` usa um `arduino-cli` já instalado e dispensa o download.
+- `--sem-baixar` recusa qualquer download (ambientes offline).
+- Antivírus: o Defender deixa a compilação lenta; o app só **sugere** a exclusão da pasta de dados,
+  nunca a cria.
+- Testes que baixam de verdade ficam desligados: `EMULADOR_TESTE_COMPILAR=1` (arduino-cli + AVR) e
+  `EMULADOR_TESTE_ESP32=1` (núcleo ESP32, > 300 MB, nunca rodado na fase 2).
+
 ## CI (GitHub Actions)
+
+Workflow `.github/workflows/ci.yml` (em todo pull request e em todo push na `main`; o
+`release.yml` e o `site.yml` ficam à parte):
 
 | Job | Runner | O que faz |
 |---|---|---|
-| `teste-windows` | `windows-latest` (x86_64) | `cargo test`, testes de ouro do ESP32, build do app |
-| `teste-linux` | `ubuntu-22.04` (x86_64) | idem + `clippy` + `fmt` (baseline glibc 2.35) |
-| `teste-linux-arm` | `ubuntu-24.04-arm` | `cargo test` + testes de ouro (valida o JIT AArch64) |
-| `release` | os três acima + `windows-11-arm` | pacotes da tabela acima, `SHA256SUMS`, rascunho de release |
-| `interface` | `ubuntu-22.04` | teste da interface pelo **Obscura** via CDP (nunca Chrome headless) |
+| `teste (windows-x86_64)` | `windows-latest` (x86_64) | `fmt`, `clippy -D warnings`, `cargo test --workspace` com `EMULADOR_EXIGIR_ROM=1` |
+| `teste (linux-x86_64)` | `ubuntu-22.04` (x86_64) | idem (baseline glibc 2.35) |
+| `teste (linux-arm64)` | `ubuntu-24.04-arm` | idem; valida o JIT AArch64 do esp32sim |
+| `desempenho (...)` | os mesmos três | `desempenho medir` em release; publica `resultado-desempenho.json` como artefato e falha se algum cenário piorar mais de 10% contra o perfil `ci-<so>-<arquitetura>` de [`desempenho/linha-de-base.json`](desempenho/linha-de-base.json) ([13](13-laboratorio-e-desempenho.md), seção 6) |
+| `release` | os três acima + `windows-11-arm` | pacotes da tabela acima, `SHA256SUMS`, rascunho de release (`release.yml`) |
+| `interface` | `ubuntu-22.04` | teste da interface pelo **Obscura** via CDP (nunca Chrome headless); a fazer |
+
+**ROMs da Espressif nos testes de ouro.** A ROM não vai no repositório (D10). O CI baixa o pacote
+`esp-rom-elfs` (versão, endereço e SHA-256 iguais aos de `mcus/esp32/src/rom.rs`), confere o
+hash, extrai só `esp32_rev300_rom.elf` e `esp32s3_rev0_rom.elf` em `.cache-roms` e guarda essa
+pasta no cache do Actions (chave: versão + hash). `EMULADOR_ROM_DIR` aponta para ela e
+`EMULADOR_EXIGIR_ROM=1` faz o teste **falhar** se a ROM faltar, em vez de passar sem rodar.
+Cache de `cargo`: `Swatinem/rust-cache`, uma chave por runner. O workflow não foi executado no
+GitHub ainda (só validado por sintaxe); o perfil `ci-*` da linha de base nasce da primeira
+execução (ver [desempenho/README.md](desempenho/README.md)).
 
 ## Como desenvolvemos no dia a dia
 

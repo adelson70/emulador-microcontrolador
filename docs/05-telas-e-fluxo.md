@@ -1,5 +1,8 @@
 # 05 — Telas e fluxo
 
+Estado em 03/12/2026: o que está implementado tem a marca *(implementado)*; o resto é o plano.
+O resumo de cada tela, com as telas de verdade, está no fim ("Estado das telas").
+
 ## Fluxo principal
 
 ```
@@ -20,7 +23,10 @@ Abrir app ─► Tela inicial ─► Escolher MCU/placa ─► Bancada (projeto 
 
 ## Telas
 
-### 1. Tela inicial
+### 1. Tela inicial (planejada)
+
+Ainda não existe: `emulador-mcu abrir` abre direto no Mapa (ou no laboratório do arquivo), e a
+placa é escolhida na paleta do Mapa.
 
 - Cartões de microcontrolador agrupados por família (ESP32 ▸ DevKit V1, ESP32 38 pinos,
   S3 DevKitC, C3…; depois AVR ▸ Uno, Nano…). Os ainda não suportados aparecem esmaecidos com
@@ -33,7 +39,7 @@ Abrir app ─► Tela inicial ─► Escolher MCU/placa ─► Bancada (projeto 
 ┌───────────────────────────────────────────────────────────────────────────┐
 │ ▶ Rodar  ⏸  ⏭  ⟳ │ ESP32 DevKit V1 ▾ │ 0:12,4 · 1,0× tempo real │ Wi-Fi ● │
 ├──────────────┬────────────────────────────────────────┬───────────────────┤
-│ Peças        │                                        │ Código (Monaco)   │
+│ Peças        │                                        │ Código (editor)   │
 │ 🔎 buscar    │        protoboard + placa + fios        │ sketch.ino        │
 │ ▸ Básicos    │                                        │                   │
 │ ▸ Sensores   │                                        │                   │
@@ -57,6 +63,15 @@ Abrir app ─► Tela inicial ─► Escolher MCU/placa ─► Bancada (projeto 
 
 Aparece quando o projeto tem mais de um dispositivo ou uma nuvem de rede. Alterna com a Bancada
 pelo botão **Mapa ⇄ Bancada** (como Lógica ⇄ Física no Packet Tracer).
+
+*(implementado, com diferenças do desenho abaixo)* Hoje o app sempre abre no Mapa; a barra de cima
+tem **Mapa**, o seletor **Bancada: …**, **Importar**, **Exportar** e **Simulação**. A paleta da
+esquerda lista os dispositivos. O painel de rede fica no topo da coluna lateral: **Eventos de
+rede** em tempo real, ou **Simulação** com **Passo**, **10 passos**, **limpar**, filtro por
+protocolo (ARP, DHCP, DNS, ICMP, UDP, TCP, HTTP, MQTT, ESP-NOW), detalhe em JSON ao clicar e os
+links das portas publicadas. O passo anima o pacote no link do Mapa. Ainda não existem: o seletor
+de modo de rede na barra, a janela do dispositivo com abas, a nuvem "Rede do PC" com a placa real
+e eventos de barramento (I2C) e de GPIO na lista.
 
 ```
 ┌───────────────────────────────────────────────────────────────────────────┐
@@ -101,25 +116,142 @@ pelo botão **Mapa ⇄ Bancada** (como Lógica ⇄ Física no Packet Tracer).
 
 ### 3. Painéis inferiores
 
-| Aba | Conteúdo |
-|---|---|
-| Serial | saída da UART0, envio de texto, baud, limpar, salvar log |
-| Plotter | gráfico de números impressos na serial (formato do Arduino IDE) |
-| Rede | modo de rede (Isolada/NAT/Publicada/Ponte/Hotspot), SSID virtual, IP, **o que está exposto na LAN**, redirecionamentos, tráfego ao vivo, "gravar pcap" |
-| Avisos | problemas elétricos (LED sem resistor, curto, pino só-entrada…) com link para a peça |
-| Lógica | analisador lógico dos GPIO marcados (exporta VCD) |
+| Aba | Conteúdo | Estado |
+|---|---|---|
+| Serial | saída da UART0, envio de texto (LF, CR+LF ou nada), rolar, limpar | implementado (sem baud nem salvar log) |
+| Plotter | gráfico de números impressos na serial (formato do Arduino IDE) | implementado |
+| Lógica | traço dos pinos ligados ao circuito, janela de 2 a 30 s, exporta VCD | implementado (amostra até 10 por segundo) |
+| Compilação | saída do arduino-cli, flash/RAM, dicas em pt-BR | implementado |
+| Rede | modo de rede, SSID virtual, IP, **o que está exposto na LAN**, redirecionamentos, tráfego ao vivo, "gravar pcap" | planejado; hoje os eventos e as portas publicadas ficam no painel lateral de rede (2b) |
+| Avisos | problemas elétricos com link para a peça | fica na aba lateral **Atividade**, não embaixo |
 
 ### 4. Configurações
 
 Pasta das toolchains, idioma, tema, velocidade (tempo real / máximo), atalhos.
 
+## Execução no laboratório (fase 3)
+
+Quem manda é o servidor (`servidor/src/exec.rs`); a interface e o MCP usam os mesmos comandos.
+
+```
+firmware_carregar ─► (pausado) ─► executar ─► rodando ─► pausar / reiniciar
+        │                              │
+        │                              ├─► serial (UART0): serial_ler / serial_esperar
+        │                              ├─► pinos ligados ao circuito ─► LED, botão, DHT22, SSD1306…
+        └─ compilar (arduino-cli)      └─► mensagem "execucao" no WebSocket (≤ 10 por segundo)
+```
+
+- Uma thread por microcontrolador; o relógio emulado anda em passos de 10 ms (1 ms se o
+  dispositivo está numa rede), em fatias de 500 µs (2 µs perto de peça com protocolo); velocidade
+  1 = tempo real, 0 = o mais rápido.
+- Mudar peça ou fio com o firmware rodando refaz a netlist sem reiniciar o chip.
+- Sem firmware carregado, `peca_ajustar` só edita a propriedade da peça no laboratório.
+- A tela desenha a execução (seção abaixo) a partir das mensagens `execucao` (formato em
+  [14](14-mcp-e-agente.md#executar-fase-3)).
+
+## Bancada em execução (f2-ui-execucao, 03/12/2026)
+
+```
+┌───────────────────────────────────────────────────────────────────────────────────┐
+│ emulador-mcu  Lab  [Mapa] [Bancada: ESP32 #1 ▾] [Importar] [Exportar]  … Agente ● │
+├───────────────────────────────────────────────────────────────────────────────────┤
+│ Firmware… Compilar │ ▶ Executar  ❚❚ Pausar  ⟳ Reiniciar │ Velocidade 1× ▾ │ rodando · 0:04,20 │
+├──────────┬─────────────────────────────────────────────┬──────────────────────────┤
+│ Peças    │ placa (ESP32 / Uno / Pico) + protoboard     │ [Código] [Peça] [Ativid.]│
+│          │ LED com brilho, OLED, LCD, servo, NeoPixel… │ editor com realce        │
+│          ├─────────────────────────────────────────────┤ Compilar (Ctrl+Enter)    │
+│          │ [Serial] [Plotter] [Lógica] [Compilação]    │                          │
+└──────────┴─────────────────────────────────────────────┴──────────────────────────┘
+```
+
+- **Barra de execução** (só na Bancada de um microcontrolador): `Firmware…` abre um diálogo com
+  arquivo (`.hex`, `.bin`, `.elf`, `.uf2`, vai em base64) ou caminho no disco (arquivo ou pasta do
+  build); `Compilar` compila o código do editor e carrega; `Executar`, `Pausar`, `Reiniciar`;
+  velocidade 1×, 0,5×, 0,1× ou máxima (muda na hora se estiver rodando). Selo com estado
+  (`pausado`, `rodando`, `parado` com o motivo no título) e tempo emulado; nome do firmware e chip.
+- **Placas**: ESP32 DevKit V1 (preta), Arduino Uno (azul-petróleo, pinos de energia/analógicos à
+  esquerda e digitais à direita) e Raspberry Pi Pico (verde, 20 + 18 pinos). Os pinos vêm do
+  catálogo (`placas`). O LED da placa (GPIO2, D13, GP25) acende pelo nível do pino.
+- **Peças vivas**: LED com brilho proporcional (`brilho`), LED RGB, botão (segurar com o mouse
+  aperta quando há firmware), SSD1306 com o framebuffer (bits linha a linha), LCD 16x2/20x4 com o
+  texto, servo com o braço no ângulo, buzzer com a frequência, relé com o LED de acionado, NeoPixel
+  com as cores, DHT22 e HC-SR04 com o valor. Passar o mouse num pino mostra nível, tensão e modo.
+- **Peças novas desenhadas**: NTC, LCD 16x2 e 20x4 (I2C), NeoPixel, MPU6050, microSD e relé com
+  6 pinos (VCC, GND, IN | NC, COM, NO).
+- **Serial**: saída da UART0, envio de texto (fim de linha LF, CR+LF ou nenhum), rolar, limpar. A
+  interface lê com `serial_ler` + `desde` (posição absoluta): não rouba a leitura do agente.
+- **Plotter**: números de cada linha da serial (`1 2 3`, `a:1,b:2`), até 300 pontos por série.
+- **Lógica**: traço dos pinos ligados ao circuito, janela de 2 a 30 s de tempo emulado, exporta
+  VCD. Amostra o estado publicado (até 10 por segundo): pulsos mais curtos não aparecem.
+- **Compilação**: saída do arduino-cli, uso de flash/RAM e dicas em pt-BR.
+- **Código**: editor próprio (sem biblioteca de fora): realce de C/C++/Arduino, números de linha,
+  recuo automático, Tab/Shift+Tab, Ctrl+Enter compila, Ctrl+S guarda no navegador
+  (`localStorage`, por dispositivo). Exemplo por placa no botão `Exemplo`. O servidor grava o código
+  em `<temp>/emulador-mcu/esbocos/esboco_<dispositivo>/` e compila de lá.
+- **Peça**: ao clicar numa peça, a aba mostra as propriedades (controle deslizante para
+  temperatura, umidade, posição, distância, lux, acelerações…) e o estado ao vivo. Com firmware
+  rodando vira `peca_ajustar`; sem firmware, edita a peça.
+- **Importar/Exportar** (barra de cima): importar por arquivo (texto) ou caminho (também `.fzz`);
+  o código importado vai para o editor do dispositivo novo. Exportar Wokwi (`diagram.json`) ou
+  KiCad (`.net`) baixa o arquivo.
+- **Agente**: as ações de execução do agente (`firmware_carregar`, `compilar`, `executar`,
+  `pausar`, `reiniciar`, `serial_escrever`) viram evento; o cursor do agente sai do desenho, vai até
+  o botão da barra (ou o campo da serial) e "clica". `peca_ajustar` aponta para a peça e
+  `pino_definir` para o pino da placa.
+
+### Protocolo usado pela tela (pequenas adições no servidor)
+
+| Mudança | Para quê |
+|---|---|
+| `serial_ler` aceita `desde` (posição absoluta) e devolve `fim` | a tela lê a serial sem mexer no cursor do MCP |
+| `compilar` aceita `codigo` (texto do `.ino`); `pasta` fica opcional | compilar o que está no editor |
+| ações de execução que mudam algo geram `evento` (com `foco.alvo` `controle`, `peca` ou `pino`) | animar o cursor do agente e registrar na Atividade |
+| rotas `/editor.js` e `/execucao.js` | os scripts novos da tela (embutidos no executável) |
+
 ## Linha de comando (sem tela)
 
+Comandos que existem hoje (`emulador-mcu --help`):
+
 ```
-emulador-mcu run --mcu esp32 --placa devkit-v1 --firmware build/merged.bin \
-    --projeto projeto.json --serial - --segundos 10 --esperar "Conectado"
-emulador-mcu listar-mcus
-emulador-mcu compilar sketch.ino --placa devkit-v1
+emulador-mcu abrir [lab.json] [--porta 4810] [--sem-navegador]   # abre /?chave=<segredo da sessão>
+emulador-mcu mcp [--porta 4810] [--sem-navegador] [--arquivo lab.json]
+emulador-mcu rodar <firmware> [--chip esp32|esp32s3|esp32c3|esp32c6|atmega328p|rp2040]
+    [--placa devkit-v1|esp32-wrover|s3-devkitc-1|s3-devkitc-1-n16r8] [--segundos 5]
+    [--bootloader b.bin --particoes p.bin] [--flash flash.bin] [--trace-gpio[=arquivo]]
+    [--rom rom.elf] [--sem-baixar]
+emulador-mcu compilar <pasta> [--fqbn arduino:avr:uno] [--nucleo-versao 2.0.17]
+    [--biblioteca Nome]... [--saida pasta] [--sem-baixar] [--littlefs[=bytes]]
 ```
 
-Código de saída ≠ 0 se o texto esperado não aparecer — serve para CI.
+Exemplos:
+
+```
+emulador-mcu rodar app.bin --bootloader bootloader.bin --particoes particoes.bin
+emulador-mcu rodar pisca.hex --chip atmega328p --segundos 2 --trace-gpio
+emulador-mcu rodar app.uf2 --chip rp2040
+emulador-mcu compilar exemplos/uno-pisca-servo --fqbn arduino:avr:uno
+```
+
+`rodar` mostra a UART0 e, com `--trace-gpio`, o nível de cada pino datado no relógio emulado (o
+AVR usa a numeração do Uno: GPIO13 = D13). Sai depois de `--segundos` de tempo emulado.
+
+Planejado e **ainda não existe**: `--projeto`, `--serial`, `--esperar "texto"` com código de saída
+≠ 0 para CI, e `listar-mcus`.
+
+## Estado das telas (03/12/2026)
+
+Telas tiradas do app rodando, com o Obscura (roteiro em
+`docs/progresso/docs-site/telas-site.mjs`); as mesmas estão no site (`site/img/`).
+
+| Tela | Estado | Imagem |
+|---|---|---|
+| Mapa com dispositivos, links Wi-Fi/cabo e IPs | implementado | `site/img/simulacao-dhcp-1600.webp` |
+| Modo Simulação (botão na barra, painel lateral com Passo, 10 passos, filtro, detalhe JSON, portas publicadas; pacote animado no Mapa) | implementado | `site/img/simulacao-dhcp-1600.webp` |
+| Bancada do Arduino Uno com firmware compilado no editor, LED e servo vivos, Serial | implementado | `site/img/bancada-uno-1600.webp` |
+| Aba Lógica | implementado | `site/img/logica-uno-1600.webp` |
+| Bancada do ESP32 com boot pela ROM na Serial | implementado | `site/img/esp32-serial-1600.webp` |
+| Cursor do agente clicando na barra de execução | implementado | `site/img/bancada-uno-1600.webp` |
+| Tela inicial, janela do dispositivo com abas, nuvem "Rede do PC" com placa real, aba Rede, Configurações, tema escuro | planejado | — |
+
+O painel de rede fica no topo da coluna lateral, acima das abas Código/Peça/Atividade, também na
+Bancada (ver o limite em [08](08-roteiro.md)).

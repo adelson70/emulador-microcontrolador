@@ -1,0 +1,120 @@
+{
+  "resultados": [
+    {
+      "nome": "LED no GPIO2 montado pela interface",
+      "ok": true,
+      "extra": ""
+    },
+    {
+      "nome": "firmware carregado (pausado)",
+      "ok": true,
+      "extra": "app.bin · esp32"
+    },
+    {
+      "nome": "serial mostra \"Hello world!\"",
+      "ok": true,
+      "extra": ""
+    },
+    {
+      "nome": "LED do GPIO2 apagado (o hello não mexe no pino)",
+      "ok": true,
+      "extra": ""
+    },
+    {
+      "nome": "agente pausou e a barra mostra pausado",
+      "ok": true,
+      "extra": ""
+    },
+    {
+      "nome": "atividade registra a ação do agente",
+      "ok": true,
+      "extra": ""
+    },
+    {
+      "nome": "editor recebeu o código",
+      "ok": true,
+      "extra": ""
+    },
+    {
+      "nome": "compilou pelo editor (arduino-cli real)",
+      "ok": true,
+      "extra": "Compilado para arduino:avr:uno (arduino:avr@1.8.8). | Flash: 4402 de 32256 bytes. RAM: 228 de 2048 bytes."
+    },
+    {
+      "nome": "LED do D13 acende pelo estado real do pino",
+      "ok": true,
+      "extra": ""
+    },
+    {
+      "nome": "servo tem ângulo vindo do firmware",
+      "ok": true,
+      "extra": "angulo=110.75634000000002"
+    },
+    {
+      "nome": "plotter tem séries onda e angulo",
+      "ok": true,
+      "extra": ""
+    },
+    {
+      "nome": "aba Lógica desenha D13 e D9",
+      "ok": true,
+      "extra": ""
+    },
+    {
+      "nome": "exporta VCD",
+      "ok": true,
+      "extra": "arduino-1.vcd"
+    },
+    {
+      "nome": "envio pela serial aceito",
+      "ok": true,
+      "extra": ""
+    },
+    {
+      "nome": "velocidade 0,1× aplicada",
+      "ok": true,
+      "extra": ""
+    },
+    {
+      "nome": "pausar pela barra",
+      "ok": true,
+      "extra": ""
+    },
+    {
+      "nome": "SSD1306 desenha o framebuffer",
+      "ok": true,
+      "extra": ""
+    },
+    {
+      "nome": "LCD mostra o texto",
+      "ok": true,
+      "extra": ""
+    },
+    {
+      "nome": "bancada do Pico com 38 pinos",
+      "ok": true,
+      "extra": ""
+    },
+    {
+      "nome": "exporta diagram.json do Wokwi",
+      "ok": true,
+      "extra": "esp32-1.json"
+    },
+    {
+      "nome": "importa de volta como dispositivo novo",
+      "ok": true,
+      "extra": "esp32-2"
+    },
+    {
+      "nome": "sem erros no console",
+      "ok": true,
+      "extra": ""
+    },
+    {
+      "nome": "sem recurso externo",
+      "ok": true,
+      "extra": ""
+    }
+  ],
+  "errosConsole": []
+}

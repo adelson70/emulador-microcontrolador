@@ -1,0 +1,108 @@
+{
+  "formato": "emulador-microcontrolador/laboratorio",
+  "versao": 1,
+  "nome": "Uno: pisca e servo",
+  "dispositivos": [
+    {
+      "id": "arduino-1",
+      "tipo": "arduino-uno",
+      "nome": "uno",
+      "x": 180.0,
+      "y": 140.0,
+      "rede": {
+        "modo": "nat",
+        "ip": null,
+        "ip_fixo": false,
+        "mac": null
+      }
+    }
+  ],
+  "pecas": [
+    {
+      "id": "resistor-1",
+      "dispositivo": "arduino-1",
+      "tipo": "resistor",
+      "x": 380.0,
+      "y": 120.0,
+      "rotacao": 0,
+      "propriedades": {
+        "ohms": 220
+      },
+      "encaixe": {}
+    },
+    {
+      "id": "led-1",
+      "dispositivo": "arduino-1",
+      "tipo": "led",
+      "x": 470.0,
+      "y": 120.0,
+      "rotacao": 0,
+      "propriedades": {
+        "cor": "verde"
+      },
+      "encaixe": {}
+    },
+    {
+      "id": "servo-1",
+      "dispositivo": "arduino-1",
+      "tipo": "servo",
+      "x": 640.0,
+      "y": 690.0,
+      "rotacao": 0,
+      "propriedades": {},
+      "encaixe": {}
+    }
+  ],
+  "fios": [
+    {
+      "id": "fio-1",
+      "dispositivo": "arduino-1",
+      "de": "placa:D13",
+      "para": "resistor-1:1",
+      "cor": "amarelo"
+    },
+    {
+      "id": "fio-2",
+      "dispositivo": "arduino-1",
+      "de": "resistor-1:2",
+      "para": "led-1:A",
+      "cor": "verde"
+    },
+    {
+      "id": "fio-3",
+      "dispositivo": "arduino-1",
+      "de": "led-1:K",
+      "para": "placa:GND",
+      "cor": "preto"
+    },
+    {
+      "id": "fio-4",
+      "dispositivo": "arduino-1",
+      "de": "placa:D9",
+      "para": "servo-1:PWM",
+      "cor": "laranja"
+    },
+    {
+      "id": "fio-5",
+      "dispositivo": "arduino-1",
+      "de": "placa:5V",
+      "para": "servo-1:V+",
+      "cor": "vermelho"
+    },
+    {
+      "id": "fio-6",
+      "dispositivo": "arduino-1",
+      "de": "placa:GND2",
+      "para": "servo-1:GND",
+      "cor": "preto"
+    }
+  ],
+  "links": [],
+  "contadores": {
+    "arduino": 2,
+    "fio": 7,
+    "led": 2,
+    "resistor": 2,
+    "servo": 2
+  }
+}

@@ -29,6 +29,11 @@ Simulação é um losango colorido por protocolo (MQTT, HTTP, DNS, DHCP, I2C…)
 | Protoboard | `#F7F7F2` (corpo) / `#D9D9D4` (furos) | idem |
 | Trilha + (vermelha) / − (azul) | `#D0342C` / `#2B5BB8` | idem |
 | Placa ESP32 DevKit | `#1C1C1C` com serigrafia `#FFFFFF` | idem |
+| Placa Arduino Uno | `#00878F` | idem |
+| Placa Raspberry Pi Pico | `#1E7A3C` | idem |
+| LED apagado | lente `#3A3A3A` com a cor a 50 % | idem |
+| Pino em nível alto (passar o mouse) | `#3CC46F` | idem |
+| Monitor serial e editor | fundo `#1E1F22`, texto `#E6E6E6`, cursor `#FF8A3D` | idem |
 | Destaque / ação | `#E86A17` | `#FF8A3D` |
 | Rodando | `#2E9E5B` | `#3CC46F` |
 | Erro / curto | `#C62828` | `#FF5A4E` |
@@ -46,3 +51,14 @@ Interface: Inter. Código e monitor serial: JetBrains Mono.
 
 A fazer: um chip estilizado com um pino "ligado" a uma trilha. Vetor em `assets/`, exportado com
 resvg — não desenhado à mão em PNG.
+
+## Execução (f2-ui-execucao)
+
+- **LED aceso**: lente na cor cheia (opacidade pelo `brilho`), um anel da mesma cor em baixa
+  opacidade e seis raios curtos. Tudo chapado, sem degradê nem desfoque.
+- **Displays**: OLED com fundo `#0A0A0A` e pixels `#8FD3FF`; LCD com fundo `#9BC53D` (apagado
+  `#5E7A2A`) e texto `#1F3A10` em fonte mono.
+- **Selo de estado** da barra: `rodando` = cor de rodando, `pausado` = âmbar claro, `parado` = cor
+  de erro.
+- **Cursor do agente** fora do desenho (barra de execução, serial): mesma seta e etiqueta laranja,
+  com a onda do clique e um contorno laranja no botão acionado.

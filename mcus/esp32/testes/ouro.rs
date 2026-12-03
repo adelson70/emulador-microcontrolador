@@ -2,10 +2,12 @@
 //!
 //! Precisam da ROM de máscara (D10), que não fica no repositório. Sem ela, o teste avisa no
 //! stderr e passa; com `EMULADOR_EXIGIR_ROM=1` (no CI, depois de baixar as ROMs) ele falha.
-//! Para rodar de verdade: `emulador-mcu rodar ...` uma vez (baixa a ROM) ou aponte
-//! `EMULADOR_ROM_DIR` para a pasta com `esp32_rev300_rom.elf`.
+//! Para rodar de verdade: `emulador-mcu rodar ...` uma vez (baixa as ROMs) ou aponte
+//! `EMULADOR_ROM_DIR` para a pasta com `esp32_rev300_rom.elf`, `esp32s3_rev0_rom.elf`,
+//! `esp32c3_rev3_rom.elf` e `esp32c6_rev0_rom.elf`.
 
-use mcu_esp32::{rom, Chip, Esp32, Estado};
+use mcu_esp32::{amostras, rom, Chip, Esp32, Estado, Placa};
+use nucleo::{Instante, Microcontrolador, Nivel};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
@@ -31,18 +33,16 @@ fn pasta(nome: &str) -> PathBuf {
         .join(nome)
 }
 
-/// hello_world do ESP-IDF 5.5.4 no ESP32 clássico (firmware e saída esperada vêm do esp32sim:
-/// `web/wasm/fw/public/classic-hello-*` e `tests/golden/hello-classic.console.txt`).
-/// ROM → bootloader → app, 3 s emulados.
-#[test]
-fn hello_world_classico() {
-    let Some(caminho_rom) = rom_ou_pula(Chip::Esp32) else {
-        return;
-    };
-    let dir = pasta("hello-classico");
+/// Roda o hello_world de `pasta` (bootloader, partições e app) na placa, pela ROM, por 3 s
+/// emulados, e compara a UART0 byte a byte com `esperado-uart0.txt`. Devolve o chip para o
+/// teste seguir. `EMULADOR_REGERAR_OURO=1` reescreve o arquivo esperado.
+fn conferir_hello(chip: Chip, placa: &str, nome: &str) -> Option<Esp32> {
+    let caminho_rom = rom_ou_pula(chip)?;
+    let dir = pasta(nome);
     let ler = |n: &str| std::fs::read(dir.join(n)).unwrap();
-    let mut mcu = Esp32::novo(Chip::Esp32);
-    mcu.carregar_rom(&rom::ler_verificada(Chip::Esp32, &caminho_rom).unwrap())
+    let mut mcu = Esp32::da_placa(Placa::buscar(placa).unwrap());
+    assert_eq!(mcu.chip(), chip);
+    mcu.carregar_rom(&rom::ler_verificada(chip, &caminho_rom).unwrap())
         .unwrap();
     mcu.carregar_partes(
         &ler("bootloader.bin"),
@@ -52,10 +52,15 @@ fn hello_world_classico() {
     .unwrap();
     assert_eq!(mcu.rodar_por(Duration::from_secs(3)), Estado::Rodando);
     let saida = String::from_utf8_lossy(&mcu.uart_saida()).into_owned();
+    assert!(saida.contains("Hello world!"), "{saida}");
+    let arquivo = dir.join("esperado-uart0.txt");
+    if std::env::var_os("EMULADOR_REGERAR_OURO").is_some() {
+        std::fs::write(&arquivo, &saida).unwrap();
+    }
     // Bytes exatos: o firmware manda "\r\n" (ver testes/.gitattributes).
-    let esperado = std::fs::read_to_string(dir.join("esperado-uart0.txt")).unwrap();
+    let esperado = std::fs::read_to_string(&arquivo).unwrap();
     if saida != esperado {
-        let atual = std::env::temp_dir().join("hello-classico.uart0.atual.txt");
+        let atual = std::env::temp_dir().join(format!("{nome}.uart0.atual.txt"));
         std::fs::write(&atual, &saida).unwrap();
         for (n, (e, a)) in esperado.lines().zip(saida.lines()).enumerate() {
             assert_eq!(
@@ -73,10 +78,87 @@ fn hello_world_classico() {
             atual.display()
         );
     }
+    Some(mcu)
+}
+
+/// hello_world do ESP-IDF 5.5.4 no ESP32 clássico (firmware e saída esperada vêm do esp32sim:
+/// `web/wasm/fw/public/classic-hello-*` e `tests/golden/hello-classic.console.txt`).
+/// ROM → bootloader → app, 3 s emulados.
+#[test]
+fn hello_world_classico() {
+    let Some(mut mcu) = conferir_hello(Chip::Esp32, "devkit-v1", "hello-classico") else {
+        return;
+    };
     // O app segue vivo: a contagem regressiva continua.
     assert_eq!(mcu.rodar_por(Duration::from_secs(1)), Estado::Rodando);
     let mais = String::from_utf8_lossy(&mcu.uart_saida()).into_owned();
     assert!(mais.contains("Restarting in 7 seconds..."), "{mais}");
+}
+
+/// hello_world do ESP-IDF 5.5.4 no ESP32-S3 DevKitC-1 (firmware do esp32sim:
+/// `web/wasm/fw/public/hello-*`; a saída esperada é igual a `tests/golden/hello-s3.console.txt`
+/// do esp32sim, que roda o mesmo firmware com `--board none`).
+#[test]
+fn hello_world_s3() {
+    let Some(mut mcu) = conferir_hello(Chip::Esp32S3, "s3-devkitc-1", "hello-s3") else {
+        return;
+    };
+    assert_eq!(mcu.rodar_por(Duration::from_secs(1)), Estado::Rodando);
+    let mais = String::from_utf8_lossy(&mcu.uart_saida()).into_owned();
+    assert!(mais.contains("Restarting in 7 seconds..."), "{mais}");
+}
+
+/// O mesmo app do S3 sem bootloader (boot direto no app em 0x10000). Antes da correção em
+/// `Esp32::boot_direto`, o IDF parava em "Unhandled debug exception" (exceção dupla no
+/// `WindowOverflow8`).
+#[test]
+fn hello_world_s3_boot_direto() {
+    let Some(caminho_rom) = rom_ou_pula(Chip::Esp32S3) else {
+        return;
+    };
+    let app = std::fs::read(pasta("hello-s3").join("app.bin")).unwrap();
+    let mut mcu = Esp32::da_placa(Placa::buscar("s3-devkitc-1").unwrap());
+    mcu.carregar_rom(&rom::ler_verificada(Chip::Esp32S3, &caminho_rom).unwrap())
+        .unwrap();
+    assert_eq!(
+        mcu.carregar_firmware(&app).unwrap(),
+        mcu_esp32::FormatoFirmware::App
+    );
+    assert_eq!(mcu.rodar_por(Duration::from_secs(2)), Estado::Rodando);
+    let saida = String::from_utf8_lossy(&mcu.uart_saida()).into_owned();
+    assert!(!saida.contains("Guru Meditation"), "{saida}");
+    assert!(!saida.contains("RTC_XTAL_FREQ_REG"), "{saida}");
+    assert!(saida.contains("Hello world!"), "{saida}");
+    assert!(saida.contains("Restarting in 9 seconds..."), "{saida}");
+    // O reset da placa volta ao app pelo mesmo caminho.
+    mcu.reset();
+    assert_eq!(mcu.rodar_por(Duration::from_secs(2)), Estado::Rodando);
+    let depois = String::from_utf8_lossy(&mcu.uart_saida()).into_owned();
+    assert!(depois.contains("Hello world!"), "{depois}");
+}
+
+/// hello_world do ESP-IDF no ESP32-C3 DevKitM-1 (RISC-V; firmware do esp32sim,
+/// `web/wasm/fw/public/c3-hello-*`). A saída difere da de ouro do esp32sim só na linha `rst:` e
+/// em 1 ms de um carimbo: lá o teste imita um módulo real (`--reset-cause 0x15 --strap 0xd
+/// --mac ...`). Ver docs/07.
+#[test]
+fn hello_world_c3() {
+    let Some(mcu) = conferir_hello(Chip::Esp32C3, "c3-devkitm-1", "hello-c3") else {
+        return;
+    };
+    assert_eq!(mcu.info().nucleos, 1);
+    assert_eq!(mcu.info().frequencia_hz, 160_000_000);
+}
+
+/// hello_world do ESP-IDF no ESP32-C6 DevKitC-1 (RISC-V; firmware do esp32sim,
+/// `web/wasm/fw/public/c6-hello-*`). Difere do ouro do esp32sim na linha `rst:`, em carimbos de
+/// 1 ms e no tamanho da flash (a DevKitC-1 tem 8 MB; o teste deles usa 4 MB).
+#[test]
+fn hello_world_c6() {
+    let Some(mcu) = conferir_hello(Chip::Esp32C6, "c6-devkitc-1", "hello-c6") else {
+        return;
+    };
+    assert_eq!(mcu.info().nucleos, 1);
 }
 
 /// A mesma coisa vinda de uma imagem inteira da flash (como o `esptool merge_bin` gera).
@@ -103,4 +185,92 @@ fn hello_world_classico_imagem_flash() {
     assert_eq!(mcu.rodar_por(Duration::from_secs(3)), Estado::Rodando);
     let saida = String::from_utf8_lossy(&mcu.uart_saida()).into_owned();
     assert!(saida.contains("Hello world!"), "{saida}");
+}
+
+/// Flash persistente com firmware real: a primeira execução grava o arquivo; a segunda dá boot
+/// só pelo arquivo, sem receber firmware nenhum.
+#[test]
+fn hello_world_classico_flash_persistente() {
+    let Some(caminho_rom) = rom_ou_pula(Chip::Esp32) else {
+        return;
+    };
+    let rom_elf = rom::ler_verificada(Chip::Esp32, &caminho_rom).unwrap();
+    let dir = pasta("hello-classico");
+    let ler = |n: &str| std::fs::read(dir.join(n)).unwrap();
+    let arquivo = std::env::temp_dir().join(format!("emu-ouro-flash-{}.bin", std::process::id()));
+    let _ = std::fs::remove_file(&arquivo);
+    let placa = Placa::buscar("devkit-v1").unwrap();
+    {
+        let mut mcu = Esp32::da_placa(placa);
+        assert!(!mcu.usar_flash_em_arquivo(&arquivo).unwrap());
+        mcu.carregar_rom(&rom_elf).unwrap();
+        mcu.carregar_partes(
+            &ler("bootloader.bin"),
+            &ler("particoes.bin"),
+            &ler("app.bin"),
+        )
+        .unwrap();
+        assert_eq!(mcu.rodar_por(Duration::from_secs(1)), Estado::Rodando);
+        mcu.persistir().unwrap();
+    }
+    assert_eq!(
+        std::fs::metadata(&arquivo).unwrap().len() as usize,
+        placa.flash_bytes
+    );
+    // Só o arquivo: nem bootloader nem app passados de novo.
+    let mut mcu = Esp32::da_placa(placa);
+    assert!(mcu.usar_flash_em_arquivo(&arquivo).unwrap());
+    mcu.carregar_rom(&rom_elf).unwrap();
+    assert_eq!(mcu.rodar_por(Duration::from_secs(3)), Estado::Rodando);
+    let saida = String::from_utf8_lossy(&mcu.uart_saida()).into_owned();
+    assert!(saida.contains("Hello world!"), "{saida}");
+    std::fs::remove_file(&arquivo).unwrap();
+}
+
+/// Ouro de GPIO: o firmware de amostra (montado à mão em `amostras`, sem ROM) pisca o GPIO2 e
+/// os eventos datados saem idênticos à lista guardada em `testes/blink-gpio/esperado-eventos.txt`
+/// (40 primeiros eventos, uma linha por evento: `<ns> GPIO<n> <alto|baixo>`). `EMULADOR_REGERAR_OURO=1` reescreve o
+/// arquivo (só depois de entender por que o modelo de tempo do chip mudou).
+#[test]
+fn blink_gpio_eventos_datados() {
+    let mut mcu = Esp32::da_placa(Placa::buscar("devkit-v1").unwrap());
+    mcu.carregar(nucleo::Firmware::Arquivo(&amostras::elf_blink(2, 100)))
+        .unwrap();
+    mcu.observar_pinos(true);
+    mcu.executar_ate(Instante::de_ms(1));
+    let atual: String = mcu
+        .eventos_pino()
+        .iter()
+        .take(40)
+        .map(|e| {
+            let nivel = if e.nivel == Nivel::Alto {
+                "alto"
+            } else {
+                "baixo"
+            };
+            format!("{} {} {nivel}\n", e.t.ns(), e.pino)
+        })
+        .collect();
+    let arquivo = pasta("blink-gpio").join("esperado-eventos.txt");
+    if std::env::var_os("EMULADOR_REGERAR_OURO").is_some() {
+        std::fs::create_dir_all(arquivo.parent().unwrap()).unwrap();
+        std::fs::write(&arquivo, &atual).unwrap();
+    }
+    let esperado = std::fs::read_to_string(&arquivo).unwrap();
+    assert_eq!(atual, esperado, "eventos de GPIO mudaram");
+}
+
+/// O `blink.elf` guardado (para rodar na linha de comando) é exatamente o que `amostras` gera.
+#[test]
+fn blink_elf_guardado_confere() {
+    let guardado = std::fs::read(pasta("blink-gpio").join("blink.elf")).unwrap();
+    if std::env::var_os("EMULADOR_REGERAR_OURO").is_some() {
+        std::fs::write(
+            pasta("blink-gpio").join("blink.elf"),
+            amostras::elf_blink(2, 100),
+        )
+        .unwrap();
+        return;
+    }
+    assert_eq!(guardado, amostras::elf_blink(2, 100));
 }

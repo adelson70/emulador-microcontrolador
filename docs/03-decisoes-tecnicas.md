@@ -119,6 +119,28 @@ de um jeito que impede o boot.
 
 **Por quê.** Cobre 95% do que se monta com microcontrolador sem o custo de um SPICE.
 
+**Estado (fase 2, crate `eletrica`, 03/12/2026).** Implementado e testado; ainda não ligado ao
+`laboratorio` (a integração é do passo seguinte). O que há:
+
+- **Análise nodal** com eliminação de Gauss (pivô parcial), sem dependências. Fios unem nós
+  (union-find); fontes fixam a tensão do nó; cada nó ganha uma condutância mínima de 1 pS ao
+  terra para não ficar singular.
+- **Peças não lineares por iteração de estados** (LED, NPN, MOSFET-N): resolve, confere o
+  estado de cada peça, refaz até estabilizar (máx. 60 passadas; senão aviso `NaoConvergiu`).
+- **Modelos:** pino de saída 25 Ω (push-pull e dreno aberto), pull-up/down 45 kΩ, limiares de
+  entrada 25%/75% de Vdd; LED por cor (Vf 2,0 a 3,0 V + 5 Ω); botão 0,1 Ω com rebote
+  configurável e determinístico; potenciômetro em dois resistores; LDR (GL5528) e NTC 10k (β 3950)
+  como resistor variável; NPN β 100, Vbe 0,7 V, Vce(sat) 0,2 V (corte, ativo, saturado); MOSFET-N
+  com Vth e Rds(on) (sem diodo do corpo).
+- **Avisos:** curto entre fontes de tensões diferentes, pino > 40 mA, LED > 30 mA, fonte > 1 A,
+  entrada fora de 0..Vdd, entrada flutuante, não convergiu. Os limites são configuráveis.
+- **Rápido:** `resolver()` só recalcula se algo mudou; setters só sujam se o valor mudou;
+  `resolver_com` avisa os pinos cujo nível lido mudou, sem alocar. Medido: ~5 µs por recálculo
+  real num circuito de ~30 nós (ver `docs/progresso/f2-eletrica.md`).
+- **Limites conhecidos:** matriz densa (O(n³); serve para bancadas de dezenas de nós, não para
+  centenas); sem PNP/MOSFET-P, capacitor, indutor ou transitório; ADC ideal (sem a
+  não linearidade do ESP32); regime estático (o tempo só entra no rebote do botão).
+
 ---
 
 ## D7 — Componentes ("peças") são plugins
@@ -210,6 +232,14 @@ determinístico e pode ser gravada para reprodução.
 
 **Por quê.** Dor C6 (RTC no tempo do PC e simulação em outro ritmo) e confiança nos testes.
 
+**Estado (03/12/2026, fase 1).** O crate `nucleo` tem o relógio: `Instante` (nanossegundos inteiros
+desde o boot) e `Relogio` (ciclos ⇄ instante, conta inteira, sem `f64`). O trait `Microcontrolador`
+só anda por `executar_ate(Instante)` e todo evento sai datado nele (`EventoPino`). O ESP32
+converte com 240 MHz de referência (`CICLOS_POR_SEGUNDO`) e é determinístico: mesma entrada, mesmos
+eventos (teste `mesma_entrada_mesmos_eventos` e o ouro `blink_gpio_eventos_datados`). O ritmo
+(tempo real ou o mais rápido possível) fica com quem chama; o `rodar` anda o mais rápido que dá.
+Falta: relógio compartilhado entre vários dispositivos e peças (fase 2/3).
+
 ---
 
 ## D14 — Interface com os conceitos do Packet Tracer
@@ -291,6 +321,10 @@ iniciais e serão recalibrados com a medição da fase 1 (L2, L22).
 - Ações do agente viram eventos animados (cursor, clique, fio desenhado seguindo o cursor, balão).
   O servidor espera o *ack* da animação antes de responder, então o agente anda no ritmo da tela.
 - Segurança: só `127.0.0.1`, `Host`/`Origin` locais obrigatórios, arquivos só `.json`.
+- Segurança, complemento de 03/12/2026 (auditoria, EMU-SA-02): `/api/*` e `/ws` também exigem o
+  segredo aleatório da sessão (cookie `HttpOnly; SameSite=Strict` trocado em `/?chave=`, ou
+  `Authorization: Bearer`). O MCP Remoto lê o segredo de um arquivo só do usuário. Detalhes em
+  [14](14-mcp-e-agente.md#segurança).
 
 **Interface, por enquanto, no navegador local.** A janela própria (Tauri, D3) vem depois e usa a
 mesma interface. Nos dois casos é página local servida pelo próprio executável, sem internet.
@@ -338,19 +372,29 @@ guardá-los em `testes/importar/`).
 Exportar: `projeto.json`, `diagram.json` (Wokwi), netlist KiCad (O12), PNG/SVG e lista de
 materiais.
 
-**Estado em 03/12/2026** (crate `importar`, ferramenta `laboratorio_importar` — ver
-[14](14-mcp-e-agente.md#importar-laboratorio_importar-d19)):
+**Estado em 03/12/2026** (crate `importar`; ferramentas `laboratorio_importar` e
+`laboratorio_exportar` — ver [14](14-mcp-e-agente.md#importar-laboratorio_importar-d19)):
 
-- ✅ **Wokwi** adiantado da fase 4: placa ESP32, 13 tipos de peça, protoboard (encaixes `$bb`),
-  fios com cor, atributos. A importação **adiciona** um ESP32 novo (não substitui o laboratório).
-  `sketch.ino` e `libraries.txt` são lidos e informados, mas o código ainda não é guardado (o
-  modelo não tem lugar para firmware até a fase 1).
-- 🟡 **Fritzing**: lê o `.fzz`/`.fz` e lista as peças; a conversão devolve erro claro.
+- ✅ **Wokwi**: placa ESP32, 13 tipos de peça, protoboard (encaixes `$bb`), fios com cor, atributos.
+  A importação **adiciona** um ESP32 novo (não substitui o laboratório).
+- ✅ **Fritzing** (`.fzz`/`.fz`): `moduleIdRef` → catálogo, protoboard do Fritzing → furos, fios
+  (com pontos de dobra), ESP32 pelos nomes de pino do `.fzp`. Ids de conector do núcleo e
+  polaridade das trilhas são suposições (sem `.fzz` real à mão).
+- ✅ **SimulIDE** (`.sim1`/`.simu`): só o formato; circuito vai para um ESP32 vazio (o SimulIDE não
+  tem ESP32); microcontroladores do SimulIDE ficam em `nao_importadas`.
+- ✅ **Arduino IDE** (pasta do sketch + `sketch.yaml`) e **PlatformIO** (`platformio.ini` + `src/`):
+  placa, framework, bibliotecas e código; criam um ESP32 vazio. Placa de outra família é recusada
+  até as fases 6 a 8.
+- ✅ **Exportar**: `diagram.json` do Wokwi (ida e volta com o importador) e netlist KiCad (.net).
+- 🟡 **Velxio**: pendente. Sem formato de projeto documentado publicamente; o código deles é
+  AGPL/comercial e não é usado como referência.
+- O código dos sketches é lido e informado, mas ainda **não é guardado** (o modelo não tem lugar
+  para firmware até a fase 1).
 - Diferença desta decisão: ainda **não há "peça genérica"**. Peça sem equivalente fica de fora,
   listada em `nao_importadas`, e as ligações dela vão para `avisos` (nada some em silêncio).
-- Os testes usam arquivos escritos pelo projeto (`importar/testes/wokwi/`), não projetos de
-  terceiros. Arquivos reais com licença livre ainda faltam.
-- Velxio, SimulIDE, Arduino IDE, PlatformIO, ESP-IDF, KiCad, EasyEDA: não começados.
+- Os testes usam arquivos escritos pelo projeto (`importar/testes/`), não projetos de terceiros.
+  Arquivos reais com licença livre ainda faltam, principalmente do Fritzing e do SimulIDE.
+- ESP-IDF, KiCad (importar), EasyEDA: não começados.
 
 ---
 

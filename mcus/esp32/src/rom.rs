@@ -28,6 +28,8 @@ pub fn sha256_esperado(chip: Chip) -> &'static str {
     match chip {
         Chip::Esp32 => "920b70635440517866aab2230964a570d2cf2b676658d93c52fbac108c1cca31",
         Chip::Esp32S3 => "c0ce0f338d1de1bdc6efbef1591779a2a42c1ab7d759d3c6ae8ae63a7dd34cfd",
+        Chip::Esp32C3 => "19ac22e08707df926fb0cf4c54795d4067b983fae8635f396ded173a6d78fc3c",
+        Chip::Esp32C6 => "788e1d38724aeb8fd974fa10c4a7b089c02627d35342ce84b9e0b12b239f3551",
     }
 }
 
@@ -111,7 +113,7 @@ pub fn ler_verificada(chip: Chip, caminho: &Path) -> Result<Vec<u8>, String> {
 }
 
 /// Baixa o pacote `esp-rom-elfs` (≈ 5 MB), confere o SHA-256 do pacote e de cada ROM e grava as
-/// ROMs do ESP32 e do ESP32-S3 em `pasta`. Usa o `curl` e o `tar` do sistema (vêm no Windows 10+
+/// ROMs do ESP32, do S3, do C3 e do C6 em `pasta`. Usa o `curl` e o `tar` do sistema (vêm no Windows 10+
 /// e em toda distribuição Linux), sem biblioteca de rede no executável.
 pub fn baixar(pasta: &Path) -> Result<(), String> {
     std::fs::create_dir_all(pasta)
@@ -132,7 +134,7 @@ pub fn baixar(pasta: &Path) -> Result<(), String> {
                 "o pacote baixado tem SHA-256 {hash}, esperado {SHA256_PACOTE}"
             ));
         }
-        let chips = [Chip::Esp32, Chip::Esp32S3];
+        let chips = crate::CHIPS;
         let mut tar = Command::new(programa("tar"));
         tar.current_dir(pasta).args(["-xzf", pacote]);
         tar.args(chips.iter().map(|c| c.arquivo_rom()));

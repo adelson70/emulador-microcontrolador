@@ -1,0 +1,30 @@
+[package]
+name = "rede"
+description = "Rede virtual do laboratório: switch/AP, DHCP, DNS, NAT, portas publicadas, ESP-NOW, MQTT e HTTP virtuais"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[features]
+default = []
+# Modo Ponte com a placa de rede do PC (Npcap no Windows, AF_PACKET no Linux).
+# Desligada por padrão: mexe na LAN real e precisa de privilégio (docs/12).
+ponte = ["dep:libloading", "dep:libc"]
+
+[dependencies]
+serde.workspace = true
+smoltcp = { version = "0.12", default-features = false, features = ["std", "alloc", "medium-ethernet", "proto-ipv4", "socket-tcp", "socket-udp", "socket-dhcpv4"] }
+
+# Testes ficam em testes/ (padrão do projeto), não em tests/.
+[[test]]
+name = "rede"
+path = "testes/rede.rs"
+
+[dev-dependencies]
+serde_json.workspace = true
+
+[target.'cfg(windows)'.dependencies]
+libloading = { version = "0.8", optional = true }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+libc = { version = "0.2", optional = true }

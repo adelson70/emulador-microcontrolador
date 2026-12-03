@@ -10,3 +10,12 @@ servidor = { path = "../servidor" }
 laboratorio = { path = "../laboratorio" }
 serde_json.workspace = true
 tokio.workspace = true
+
+[dev-dependencies]
+execucao = { path = "../execucao" }
+mcu-esp32 = { path = "../mcus/esp32" }
+
+# Testes ficam em testes/ (padrão do projeto), não em tests/.
+[[test]]
+name = "execucao"
+path = "testes/execucao.rs"

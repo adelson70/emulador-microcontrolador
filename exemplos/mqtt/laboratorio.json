@@ -1,0 +1,89 @@
+{
+  "formato": "emulador-microcontrolador/laboratorio",
+  "versao": 1,
+  "nome": "MQTT: ESP32 publica no broker",
+  "dispositivos": [
+    {
+      "id": "roteador-1",
+      "tipo": "roteador-wifi",
+      "nome": "Roteador",
+      "x": 700.0,
+      "y": 200.0,
+      "rede": {
+        "modo": "nat",
+        "ip": "10.0.2.2",
+        "ip_fixo": false,
+        "mac": null,
+        "sub_rede": "10.0.2"
+      }
+    },
+    {
+      "id": "esp32-1",
+      "tipo": "esp32-devkit-v1",
+      "nome": "sensor",
+      "x": 350.0,
+      "y": 450.0,
+      "rede": {
+        "modo": "nat",
+        "ip": "10.0.2.15",
+        "ip_fixo": false,
+        "mac": "24:0a:c4:00:00:02"
+      }
+    },
+    {
+      "id": "broker-1",
+      "tipo": "broker-mqtt",
+      "nome": "Broker",
+      "x": 1050.0,
+      "y": 450.0,
+      "rede": {
+        "modo": "nat",
+        "ip": "10.0.2.16",
+        "ip_fixo": false,
+        "mac": "02:00:00:00:00:03"
+      }
+    },
+    {
+      "id": "pc-1",
+      "tipo": "pc-virtual",
+      "nome": "PC",
+      "x": 700.0,
+      "y": 600.0,
+      "rede": {
+        "modo": "nat",
+        "ip": "10.0.2.17",
+        "ip_fixo": false,
+        "mac": "02:00:00:00:00:04"
+      }
+    }
+  ],
+  "pecas": [],
+  "fios": [],
+  "links": [
+    {
+      "id": "link-1",
+      "a": "esp32-1",
+      "b": "roteador-1",
+      "meio": "wifi"
+    },
+    {
+      "id": "link-2",
+      "a": "broker-1",
+      "b": "roteador-1",
+      "meio": "cabo"
+    },
+    {
+      "id": "link-3",
+      "a": "pc-1",
+      "b": "roteador-1",
+      "meio": "wifi"
+    }
+  ],
+  "contadores": {
+    "broker": 2,
+    "esp32": 2,
+    "link": 4,
+    "pc": 2,
+    "roteador": 2
+  }
+}
