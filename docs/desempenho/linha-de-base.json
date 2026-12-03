@@ -1,0 +1,115 @@
+{
+  "formato": 1,
+  "perfis": {
+    "local-windows-x86_64": {
+      "cenarios": {
+        "esp32_100pct": {
+          "chave": "fator_tempo_real",
+          "comparar": true,
+          "metricas": {
+            "cpu_percent_nucleo": 54.33,
+            "fator_tempo_real": 1.84,
+            "instrucoes": 80000000.0,
+            "mips": 73.62,
+            "tempo_emulado_s": 2.0,
+            "tempo_parede_ms": 1087.0
+          },
+          "sentido": "maior_melhor"
+        },
+        "esp32_boot": {
+          "chave": "ate_app_ms",
+          "comparar": true,
+          "metricas": {
+            "abrir_ms": 10.63,
+            "ate_app_ms": 100.5,
+            "ate_primeiro_byte_ms": 12.13,
+            "tempo_emulado_ms": 44.0
+          },
+          "sentido": "menor_melhor"
+        },
+        "esp32_iot": {
+          "chave": "fator_tempo_real",
+          "comparar": true,
+          "metricas": {
+            "cpu_percent_nucleo": 4.504,
+            "fator_tempo_real": 22.2,
+            "instrucoes": 19870000.0,
+            "mips": 17.65,
+            "reinicios": 2.0,
+            "tempo_emulado_s": 25.0,
+            "tempo_parede_ms": 1126.0
+          },
+          "sentido": "maior_melhor"
+        },
+        "esp32_memoria": {
+          "chave": "mb_por_chip",
+          "comparar": true,
+          "metricas": {
+            "chips": 9.0,
+            "mb_por_chip": 16.39,
+            "mb_primeiro_chip": 16.88,
+            "mb_processo_com_todos": 158.5
+          },
+          "sentido": "menor_melhor"
+        },
+        "esp32_ocioso": {
+          "chave": "fator_tempo_real",
+          "comparar": true,
+          "metricas": {
+            "cpu_percent_nucleo": 3.349,
+            "fator_tempo_real": 29.86,
+            "instrucoes": 1261000.0,
+            "mips": 7.534,
+            "tempo_emulado_s": 5.0,
+            "tempo_parede_ms": 167.4
+          },
+          "sentido": "maior_melhor"
+        },
+        "esp32_paralelo": {
+          "chave": "fator_total",
+          "comparar": false,
+          "metricas": {
+            "chips": 4.0,
+            "eficiencia_pct": 89.56,
+            "fator_por_chip": 17.84,
+            "fator_total": 71.38,
+            "fator_um_chip": 19.92
+          },
+          "sentido": "maior_melhor"
+        },
+        "lab_1000_comandos": {
+          "chave": "tempo_ms",
+          "comparar": true,
+          "metricas": {
+            "comandos": 1000.0,
+            "tempo_ms": 1.826,
+            "us_por_comando": 1.826
+          },
+          "sentido": "menor_melhor"
+        },
+        "lab_dhcp_100": {
+          "chave": "tempo_ms",
+          "comparar": true,
+          "metricas": {
+            "dispositivos": 100.0,
+            "estado_publico_kb": 22.31,
+            "estado_publico_ms": 0.2425,
+            "tempo_ms": 17.08
+          },
+          "sentido": "menor_melhor"
+        }
+      },
+      "commit": "desconhecido",
+      "data": "2026-12-03T13:07:34Z",
+      "formato": 1,
+      "maquina": {
+        "arquitetura": "x86_64",
+        "cpu": "AMD64 Family 23 Model 96 Stepping 1, AuthenticAMD",
+        "nucleos": 12,
+        "so": "windows"
+      },
+      "perfil": "local-windows-x86_64",
+      "versao": "0.1.0"
+    }
+  }
+}
