@@ -87,6 +87,18 @@ pelo botão **Mapa ⇄ Bancada** (como Lógica ⇄ Física no Packet Tracer).
   num evento mostra o conteúdo (camadas do pacote, bytes do I2C). Com a ponte ligada, a LAN real
   continua andando — os pacotes dela ficam em espera e há aviso (L21).
 
+### 2c. Agente de IA na tela (implementado — D17, [14](14-mcp-e-agente.md))
+
+- Cursor laranja com a etiqueta **Agente**: vai até o alvo, "clica" (onda), a peça aparece com um
+  pulso; no fio, o traço é desenhado seguindo o cursor; no link, idem no Mapa.
+- Balão de fala (ferramenta `dizer`); abre para a esquerda perto da borda.
+- Barra: **Seguir o agente** (troca de vista sozinho) e **velocidade** (lento/normal/rápido/
+  instantâneo); selo de status "Agente: …".
+- Painel **Atividade** com selo **IA** / **Você**; **Avisos** clicáveis levam à peça.
+- Edição pelo usuário: paleta (clique adiciona), arrastar, clique pino→pino cria fio, Shift+clique
+  em dois dispositivos cria link, duplo clique abre a bancada, Delete remove, Ctrl+Z desfaz.
+- Link direto: `#mapa` ou `#bancada/esp32-1`.
+
 ### 3. Painéis inferiores
 
 | Aba | Conteúdo |

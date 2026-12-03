@@ -1,0 +1,18 @@
+[package]
+name = "emulador-mcu"
+description = "Emulador de microcontroladores: laboratório com protoboard, rede e MCP para agentes de IA"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "emulador-mcu"
+path = "src/main.rs"
+
+[dependencies]
+servidor = { path = "../../servidor" }
+laboratorio = { path = "../../laboratorio" }
+mcp = { path = "../../mcp" }
+tokio.workspace = true
+clap.workspace = true
+anyhow.workspace = true

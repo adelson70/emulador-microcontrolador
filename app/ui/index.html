@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Emulador de Microcontroladores</title>
+  <link rel="stylesheet" href="/estilo.css">
+</head>
+<body>
+  <header id="barra">
+    <div class="marca"><span class="chip"></span>emulador-mcu</div>
+    <div id="nome-lab" title="Nome do laboratório"></div>
+    <nav class="vistas">
+      <button id="btn-mapa" class="aba ativa" title="Dispositivos e rede">Mapa</button>
+      <select id="sel-bancada" title="Bancada de um microcontrolador"><option value="">Bancada…</option></select>
+    </nav>
+    <div class="espaco"></div>
+    <label class="opcao"><input type="checkbox" id="seguir" checked> Seguir o agente</label>
+    <label class="opcao">Agente
+      <select id="velocidade">
+        <option value="2">lento</option>
+        <option value="1" selected>normal</option>
+        <option value="0.5">rápido</option>
+        <option value="0">instantâneo</option>
+      </select>
+    </label>
+    <div id="status-agente" class="status">Agente: aguardando</div>
+    <div id="conexao" class="conexao" title="Conexão com o app">●</div>
+  </header>
+
+  <main>
+    <aside id="paleta">
+      <h3 id="titulo-paleta">Dispositivos</h3>
+      <div id="lista-paleta"></div>
+      <p class="dica" id="dica-paleta"></p>
+    </aside>
+
+    <section id="palco">
+      <svg id="tela" viewBox="0 0 1400 800" preserveAspectRatio="xMidYMid meet">
+        <g id="camada-conteudo"></g>
+        <g id="camada-cursor" class="oculto">
+          <path d="M0 0 L0 22 L6 16 L10 26 L14 24 L10 15 L18 15 Z" class="seta"></path>
+          <rect class="etiqueta" x="18" y="20" rx="5" width="84" height="20"></rect>
+          <text class="etiqueta-texto" x="60" y="34">Agente</text>
+          <g id="balao" class="oculto">
+            <rect class="balao-fundo" x="20" y="-56" rx="8"></rect>
+            <text class="balao-texto" x="32" y="-36"></text>
+          </g>
+        </g>
+      </svg>
+      <div id="toast" class="oculto"></div>
+    </section>
+
+    <aside id="lateral">
+      <h3>Avisos <span id="n-avisos" class="contador">0</span></h3>
+      <ul id="avisos"></ul>
+      <h3>Atividade</h3>
+      <ol id="atividade"></ol>
+    </aside>
+  </main>
+  <script src="/app.js"></script>
+</body>
+</html>

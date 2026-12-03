@@ -6,7 +6,21 @@ oportunidades de [10](10-dores-e-oportunidades.md) que a entrega resolve.
 
 ## Fase 0 — Documentação e arquitetura ✅ *03/12/2026*
 
-Docs 00–13, licença, AGENTS.md, repositório público em `adelson70/emulador-microcontrolador`.
+Docs 00–14, licença, AGENTS.md, repositório público em `adelson70/emulador-microcontrolador`.
+
+## Adiantado — Laboratório ao vivo + MCP ✅ *03/12/2026*
+
+Pedido R19 (ver [14](14-mcp-e-agente.md)). Puxa para frente partes das fases 2 e 3, **sem
+emulação do chip ainda**:
+
+- Workspace Cargo: `laboratorio` (modelo, comandos, rede/DHCP, avisos), `servidor` (app local,
+  WebSocket, desfazer, salvar), `mcp` (22 ferramentas), `app/cli` (`emulador-mcu abrir | mcp`),
+  `app/ui` (Mapa, Bancada, cursor do agente).
+- Mapa com 9 tipos de dispositivo, links Wi-Fi/cabo, DHCP por roteador, switch, clones com MAC/IP.
+- Bancada com ESP32 DevKit V1, protoboard 830 furos, 12 peças (encaixe nos furos ou soltas), fios.
+- Avisos elétricos (14 regras), desfazer, salvar/abrir com gravação automática.
+- Usuário edita com o mouse; agente edita pelo MCP com cursor animado e espera da animação.
+- 11 testes automáticos; roteiro MCP de 24 chamadas; telas conferidas com o Obscura.
 
 ## Fase 1 — ESP32 sem tela (prova de vida)
 
@@ -33,7 +47,7 @@ registrado.
 - Editor Monaco, uma aba por UART, plotter, aba Lógica [F2] [F3].
 - Compilar Arduino com `arduino-cli` baixado sob demanda, **versão do core por projeto**, dicas
   de migração 2.x→3.x e de include com caixa errada [A2] [E1] [E2] [E3].
-- Abrir projetos ESP-IDF/PlatformIO/Rust [E4].
+- Abrir/importar projetos Arduino IDE, PlatformIO, ESP-IDF e Rust (D19) [E4].
 - Pasta `data/` → imagem LittleFS/SPIFFS [D2].
 - Salvar/abrir `projeto.json` e `.zip`; exportar PNG/SVG + **lista de materiais** [G2] [G3] [O7].
 - Interface em pt-BR [A6].
@@ -57,7 +71,7 @@ Windows limpo **e** num Ubuntu 22.04 limpo, instalando pelo pacote, sem Docker/P
   regimes sincronizado/tempo real; benchmarks de 20 e 100 ESP32 no CI [B1] [B6].
 - Interoperar com placas físicas na LAN (MQTT/HTTP/UDP/mDNS via ponte) e com a internet.
 - Serial externa: pty no Linux, TCP/RFC2217 no Windows; gravar com `esptool` no emulador [O2].
-- Servidor **MCP** para agentes de IA [O9].
+- MCP ganha ferramentas de execução: firmware, serial, pinos, eventos (já existe o MCP de montagem) [O9].
 
 **Pronto quando:** os exemplos rodam, o servidor web do ESP32 abre em `localhost` e dois ESP32
 trocam mensagens por ESP-NOW — em Windows e Linux; um celular na mesma rede abre o servidor web
@@ -67,10 +81,10 @@ do ESP32 emulado em modo Ponte; o modo Simulação mostra o MQTT passo a passo.
 
 - DHT22, HC-SR04, SSD1306, LCD 16x2 I2C, NeoPixel, servo, relé, LDR, NTC, MPU6050, cartão SD,
   L298N, motor DC, motor de passo, touch [C2] [C3] [D3].
-- Peças declarativas (JSON/SVG), nativas e `.wasm`; editor visual de pinos (D7) [G1].
+- Peças declarativas (JSON/SVG) e nativas; editor visual de pinos (D7) [G1].
 - BLE (L5) [B2]; rádio virtual genérico (LoRa, nRF24) [B5].
 - Scan com as redes Wi-Fi reais do PC; ponte BLE com o adaptador do PC [O14] [O15].
-- Importar `diagram.json` do Wokwi; exportar netlist KiCad [O12].
+- Importadores Wokwi, Velxio, Fritzing e SimulIDE; exportar `diagram.json` e netlist KiCad (D19) [O12].
 
 ## Fase 5 — Família ESP32 e desempenho
 
@@ -95,9 +109,7 @@ Port do avr8js para Rust em `mcus/avr`; compilar com `arduino-cli` + `arduino:av
 
 Port do rp2040js em `mcus/rp2040`.
 
-## Fase 9 — Navegador
-
-Núcleo em WebAssembly + mesma interface servida como site estático (celular/tablet) [G4].
+~~Fase 9 — Navegador (WebAssembly)~~ — removida em 03/12/2026 (D18: sem WebAssembly, tudo local).
 
 ## Depois
 

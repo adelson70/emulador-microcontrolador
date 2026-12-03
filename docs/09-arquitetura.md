@@ -3,7 +3,26 @@
 Estrutura planejada. Nada disso existe ainda (fase 0); este doc é o mapa para a fase 1 em diante
 e deve ser atualizado junto com o código.
 
-## Pastas
+## O que já existe (03/12/2026)
+
+```
+emulador-microcontrolador/
+├── Cargo.toml            workspace
+├── laboratorio/          modelo (Laboratorio, Dispositivo, Peca, Fio, Link), catálogo, comandos,
+│                         rede (DHCP/sub-redes/MAC), circuito (netlist + avisos) — sem E/S
+├── servidor/             app local: estado + desfazer + salvar, rotas HTTP, WebSocket, espera da
+│                         animação do agente, proteção de Host/Origin; embute app/ui
+├── mcp/                  servidor MCP stdio (JSON-RPC), 22 ferramentas = comandos
+├── app/cli/              binário emulador-mcu (abrir | mcp)
+├── app/ui/               index.html, app.js, estilo.css (Mapa, Bancada, cursor do agente)
+└── exemplos/             laboratorio-iot.json
+```
+
+Rodar: `cargo run -p emulador-mcu -- abrir exemplos/laboratorio-iot.json`. Testes: `cargo test --workspace`.
+
+O resto deste documento é o **plano** para as próximas fases.
+
+## Pastas (plano)
 
 ```
 emulador-microcontrolador/
@@ -20,7 +39,7 @@ emulador-microcontrolador/
 │   ├── avr/                  (fase 6) ATmega328P/2560, port do avr8js
 │   └── rp2040/               (fase 7) port do rp2040js
 ├── circuito/               netlist, solver digital + resistivo, avisos elétricos
-├── pecas/                  peças nativas (uma por arquivo) + host de peças .wasm
+├── pecas/                  peças nativas (uma por arquivo) + carregador de peças declarativas (JSON/SVG)
 ├── rede/                   modos Isolada/NAT/Publicada/Ponte/Hotspot (D15), roteador e switch
 │   │                         virtuais, redirecionamento de porta, mDNS, pcap, falhas, MAC-NAT
 │   └── auxiliar/             binário mínimo com privilégio (raw socket/TAP/Npcap) que só troca
@@ -30,7 +49,7 @@ emulador-microcontrolador/
 │                           gravação em lote, roteiros de cenário, monitor de recursos
 ├── benches/                cenários de desempenho (1 ocioso, 1 IoT, 1 a 100%, 20 e 100 IoT)
 ├── compilador/             integração arduino-cli / idf.py / pio / cargo, download sob demanda
-├── projeto/                formato projeto.json (versão, migrações) + importador Wokwi
+├── importar/               importadores (Wokwi, Velxio, Fritzing, SimulIDE, PlatformIO…) e exportadores (D19)
 ├── app/
 │   ├── cli/                  binário emulador-mcu (sem tela)
 │   └── desktop/              Tauri 2: src-tauri (Rust) + ui/ (TypeScript, wokwi-elements, Monaco;

@@ -1,0 +1,409 @@
+//! Servidor local do app: guarda o laboratório (com desfazer e salvamento), serve a interface e
+//! transmite cada mudança ao vivo por WebSocket. Quando quem age é o agente (MCP), espera a
+//! interface terminar a animação do cursor antes de responder — assim o usuário vê o agente
+//! trabalhar em tempo real.
+
+use axum::extract::ws::{Message, WebSocket, WebSocketUpgrade};
+use axum::extract::State;
+use axum::http::{header, HeaderMap, StatusCode};
+use axum::response::{Html, IntoResponse, Response};
+use axum::routing::{get, post};
+use axum::{Json, Router};
+use futures_util::{SinkExt, StreamExt};
+use laboratorio::{aplicar, estado_publico, Comando, Laboratorio};
+use serde_json::{json, Value};
+use std::collections::HashMap;
+use std::path::PathBuf;
+use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
+use std::sync::Arc;
+use std::time::Duration;
+use tokio::sync::{broadcast, mpsc, oneshot, Mutex};
+
+const INDEX: &str = include_str!("../../app/ui/index.html");
+const APP_JS: &str = include_str!("../../app/ui/app.js");
+const ESTILO: &str = include_str!("../../app/ui/estilo.css");
+
+/// Quanto o agente espera, no máximo, a interface terminar uma animação.
+const ESPERA_ANIMACAO: Duration = Duration::from_secs(20);
+const MAX_HISTORICO: usize = 200;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Ator {
+    Agente,
+    Usuario,
+}
+
+impl Ator {
+    pub fn nome(self) -> &'static str {
+        match self {
+            Ator::Agente => "agente",
+            Ator::Usuario => "usuario",
+        }
+    }
+}
+
+struct Interno {
+    lab: Laboratorio,
+    historico: Vec<Laboratorio>,
+    arquivo: Option<PathBuf>,
+}
+
+pub struct App {
+    interno: Mutex<Interno>,
+    tx: broadcast::Sender<String>,
+    acks: std::sync::Mutex<HashMap<u64, oneshot::Sender<()>>>,
+    clientes: AtomicUsize,
+    seq: AtomicU64,
+    porta: u16,
+}
+
+/// Lê um laboratório de um arquivo JSON.
+pub async fn ler_arquivo(caminho: &std::path::Path) -> Result<Laboratorio, String> {
+    let txt = tokio::fs::read_to_string(caminho)
+        .await
+        .map_err(|e| format!("não consegui ler {}: {e}", caminho.display()))?;
+    serde_json::from_str(&txt)
+        .map_err(|e| format!("{} não é um laboratório válido: {e}", caminho.display()))
+}
+
+fn caminho_json(c: &str) -> PathBuf {
+    let mut p = PathBuf::from(c);
+    if p.extension().and_then(|e| e.to_str()) != Some("json") {
+        p.set_extension("json");
+    }
+    p
+}
+
+impl App {
+    pub fn novo(lab: Laboratorio, arquivo: Option<PathBuf>, porta: u16) -> Arc<App> {
+        let (tx, _) = broadcast::channel(256);
+        Arc::new(App {
+            interno: Mutex::new(Interno {
+                lab,
+                historico: vec![],
+                arquivo,
+            }),
+            tx,
+            acks: std::sync::Mutex::new(HashMap::new()),
+            clientes: AtomicUsize::new(0),
+            seq: AtomicU64::new(1),
+            porta,
+        })
+    }
+
+    pub fn porta(&self) -> u16 {
+        self.porta
+    }
+
+    pub fn url(&self) -> String {
+        format!("http://127.0.0.1:{}/", self.porta)
+    }
+
+    pub fn clientes(&self) -> usize {
+        self.clientes.load(Ordering::SeqCst)
+    }
+
+    pub async fn estado(&self) -> Value {
+        estado_publico(&self.interno.lock().await.lab)
+    }
+
+    fn ack(&self, seq: u64) {
+        if let Some(tx) = self.acks.lock().unwrap().remove(&seq) {
+            let _ = tx.send(());
+        }
+    }
+
+    /// Executa um comando (JSON com `acao`). Devolve `{mensagem, dados}`.
+    pub async fn executar(&self, ator: Ator, valor: Value) -> Result<Value, String> {
+        let cmd: Comando =
+            serde_json::from_value(valor).map_err(|e| format!("comando inválido: {e}"))?;
+        let acao = cmd.nome();
+        let (mensagem, dados, foco, estado) = {
+            let mut i = self.interno.lock().await;
+            let (mensagem, dados, foco) = match cmd {
+                Comando::Desfazer => {
+                    let anterior = i.historico.pop().ok_or("não há nada para desfazer")?;
+                    i.lab = anterior;
+                    salvar_auto(&i).await;
+                    (
+                        "última ação desfeita".to_string(),
+                        json!({}),
+                        Some(json!({"vista":"atual","dispositivo":null,"alvo":{"tipo":"nenhum"}})),
+                    )
+                }
+                Comando::LaboratorioSalvar { caminho } => {
+                    let destino = match caminho {
+                        Some(c) => caminho_json(&c),
+                        None => i
+                            .arquivo
+                            .clone()
+                            .ok_or("informe o caminho (ainda não há arquivo aberto)")?,
+                    };
+                    let txt = serde_json::to_string_pretty(&i.lab).map_err(|e| e.to_string())?;
+                    tokio::fs::write(&destino, txt).await.map_err(|e| {
+                        format!("não consegui salvar em {}: {e}", destino.display())
+                    })?;
+                    let msg = format!("salvo em {}", destino.display());
+                    i.arquivo = Some(destino.clone());
+                    (msg, json!({ "arquivo": destino }), None)
+                }
+                Comando::LaboratorioAbrir { caminho } => {
+                    let origem = caminho_json(&caminho);
+                    let novo = ler_arquivo(&origem).await?;
+                    let antigo = std::mem::replace(&mut i.lab, novo);
+                    empilhar(&mut i.historico, antigo);
+                    i.arquivo = Some(origem.clone());
+                    (
+                        format!("aberto {}", origem.display()),
+                        json!({ "arquivo": origem }),
+                        Some(json!({"vista":"mapa","dispositivo":null,"alvo":{"tipo":"nenhum"}})),
+                    )
+                }
+                outro => {
+                    let antes = i.lab.clone();
+                    let r = aplicar(&mut i.lab, outro)?;
+                    if r.mudou {
+                        empilhar(&mut i.historico, antes);
+                        salvar_auto(&i).await;
+                    }
+                    (
+                        r.mensagem,
+                        r.dados,
+                        r.foco.map(|f| serde_json::to_value(f).unwrap()),
+                    )
+                }
+            };
+            let estado = foco.as_ref().map(|_| estado_publico(&i.lab));
+            (mensagem, dados, foco, estado)
+        };
+
+        if let (Some(foco), Some(estado)) = (foco, estado) {
+            let seq = self.seq.fetch_add(1, Ordering::SeqCst);
+            let evento = json!({
+                "tipo": "evento", "seq": seq, "ator": ator.nome(), "acao": acao,
+                "mensagem": mensagem, "foco": foco, "estado": estado,
+            })
+            .to_string();
+            let espera = if ator == Ator::Agente && self.clientes() > 0 {
+                let (tx, rx) = oneshot::channel();
+                self.acks.lock().unwrap().insert(seq, tx);
+                Some(rx)
+            } else {
+                None
+            };
+            let _ = self.tx.send(evento);
+            if let Some(rx) = espera {
+                let _ = tokio::time::timeout(ESPERA_ANIMACAO, rx).await;
+                self.acks.lock().unwrap().remove(&seq);
+            }
+        }
+        Ok(json!({ "mensagem": mensagem, "dados": dados }))
+    }
+}
+
+fn empilhar(h: &mut Vec<Laboratorio>, lab: Laboratorio) {
+    h.push(lab);
+    if h.len() > MAX_HISTORICO {
+        h.remove(0);
+    }
+}
+
+async fn salvar_auto(i: &Interno) {
+    if let Some(arq) = &i.arquivo {
+        if let Ok(txt) = serde_json::to_string_pretty(&i.lab) {
+            if let Err(e) = tokio::fs::write(arq, txt).await {
+                eprintln!(
+                    "aviso: salvamento automático falhou em {}: {e}",
+                    arq.display()
+                );
+            }
+        }
+    }
+}
+
+/// Aceita só requisições do próprio app: Host local e, se houver, Origin local (bloqueia sites
+/// abertos no navegador e DNS rebinding).
+fn origem_local(headers: &HeaderMap, porta: u16) -> bool {
+    let locais = [format!("127.0.0.1:{porta}"), format!("localhost:{porta}")];
+    let host_ok = headers
+        .get(header::HOST)
+        .and_then(|h| h.to_str().ok())
+        .is_some_and(|h| locais.iter().any(|l| l == h));
+    let origem_ok = match headers.get(header::ORIGIN).and_then(|h| h.to_str().ok()) {
+        None => true,
+        Some(o) => locais.iter().any(|l| o == format!("http://{l}")),
+    };
+    host_ok && origem_ok
+}
+
+fn proibido() -> Response {
+    (StatusCode::FORBIDDEN, "origem não permitida").into_response()
+}
+
+pub fn rotas(app: Arc<App>) -> Router {
+    Router::new()
+        .route("/", get(|| async { Html(INDEX) }))
+        .route(
+            "/app.js",
+            get(|| async {
+                (
+                    [(header::CONTENT_TYPE, "text/javascript; charset=utf-8")],
+                    APP_JS,
+                )
+            }),
+        )
+        .route(
+            "/estilo.css",
+            get(|| async { ([(header::CONTENT_TYPE, "text/css; charset=utf-8")], ESTILO) }),
+        )
+        .route("/api/estado", get(api_estado))
+        .route(
+            "/api/catalogo",
+            get(|| async { Json(laboratorio::catalogo::catalogo_json()) }),
+        )
+        .route("/api/comando", post(api_comando))
+        .route("/ws", get(api_ws))
+        .with_state(app)
+}
+
+/// Serve o app no listener dado (normalmente 127.0.0.1:4810).
+pub async fn servir(app: Arc<App>, listener: tokio::net::TcpListener) -> std::io::Result<()> {
+    axum::serve(listener, rotas(app)).await
+}
+
+async fn api_estado(State(app): State<Arc<App>>, headers: HeaderMap) -> Response {
+    if !origem_local(&headers, app.porta) {
+        return proibido();
+    }
+    Json(app.estado().await).into_response()
+}
+
+/// Corpo: `{"ator": "agente"|"usuario", "comando": {"acao": ..., ...}}`.
+async fn api_comando(
+    State(app): State<Arc<App>>,
+    headers: HeaderMap,
+    Json(corpo): Json<Value>,
+) -> Response {
+    if !origem_local(&headers, app.porta) {
+        return proibido();
+    }
+    let ator = if corpo.get("ator").and_then(Value::as_str) == Some("usuario") {
+        Ator::Usuario
+    } else {
+        Ator::Agente
+    };
+    let comando = corpo.get("comando").cloned().unwrap_or(Value::Null);
+    match app.executar(ator, comando).await {
+        Ok(r) => Json(json!({ "ok": true, "resultado": r })).into_response(),
+        Err(e) => Json(json!({ "ok": false, "erro": e })).into_response(),
+    }
+}
+
+async fn api_ws(State(app): State<Arc<App>>, headers: HeaderMap, ws: WebSocketUpgrade) -> Response {
+    if !origem_local(&headers, app.porta) {
+        return proibido();
+    }
+    ws.on_upgrade(move |s| cliente(s, app))
+}
+
+async fn cliente(socket: WebSocket, app: Arc<App>) {
+    app.clientes.fetch_add(1, Ordering::SeqCst);
+    let (mut saida, mut entrada) = socket.split();
+    let mut eventos = app.tx.subscribe();
+    let (tx_privado, mut rx_privado) = mpsc::unbounded_channel::<String>();
+    let inicial = json!({ "tipo": "estado", "estado": app.estado().await }).to_string();
+    let _ = tx_privado.send(inicial);
+
+    let app_envio = app.clone();
+    let envio = tokio::spawn(async move {
+        loop {
+            let texto = tokio::select! {
+                m = eventos.recv() => match m {
+                    Ok(t) => t,
+                    Err(broadcast::error::RecvError::Lagged(_)) => {
+                        json!({ "tipo": "estado", "estado": app_envio.estado().await }).to_string()
+                    }
+                    Err(broadcast::error::RecvError::Closed) => break,
+                },
+                Some(t) = rx_privado.recv() => t,
+            };
+            if saida.send(Message::Text(texto.into())).await.is_err() {
+                break;
+            }
+        }
+    });
+
+    while let Some(Ok(msg)) = entrada.next().await {
+        let Message::Text(texto) = msg else { continue };
+        let Ok(v) = serde_json::from_str::<Value>(texto.as_str()) else {
+            continue;
+        };
+        match v.get("tipo").and_then(Value::as_str) {
+            Some("ack") => {
+                if let Some(seq) = v.get("seq").and_then(Value::as_u64) {
+                    app.ack(seq);
+                }
+            }
+            Some("comando") => {
+                let comando = v.get("comando").cloned().unwrap_or(Value::Null);
+                let (app2, tx) = (app.clone(), tx_privado.clone());
+                tokio::spawn(async move {
+                    if let Err(e) = app2.executar(Ator::Usuario, comando).await {
+                        let _ = tx.send(json!({ "tipo": "erro", "mensagem": e }).to_string());
+                    }
+                });
+            }
+            _ => {}
+        }
+    }
+    envio.abort();
+    app.clientes.fetch_sub(1, Ordering::SeqCst);
+}
+
+#[cfg(test)]
+mod testes {
+    use super::*;
+
+    #[test]
+    fn so_aceita_origem_local() {
+        let mut h = HeaderMap::new();
+        h.insert(header::HOST, "127.0.0.1:4810".parse().unwrap());
+        assert!(origem_local(&h, 4810));
+        h.insert(header::ORIGIN, "http://127.0.0.1:4810".parse().unwrap());
+        assert!(origem_local(&h, 4810));
+        h.insert(
+            header::ORIGIN,
+            "https://site-malicioso.com".parse().unwrap(),
+        );
+        assert!(!origem_local(&h, 4810));
+        let mut h = HeaderMap::new();
+        h.insert(header::HOST, "evil.com:4810".parse().unwrap());
+        assert!(!origem_local(&h, 4810));
+    }
+
+    #[tokio::test]
+    async fn desfazer_volta_o_estado() {
+        let app = App::novo(Laboratorio::novo("t"), None, 4810);
+        app.executar(
+            Ator::Agente,
+            json!({"acao":"dispositivo_adicionar","tipo":"esp32-devkit-v1"}),
+        )
+        .await
+        .unwrap();
+        assert_eq!(
+            app.estado().await["dispositivos"].as_array().unwrap().len(),
+            1
+        );
+        app.executar(Ator::Agente, json!({"acao":"desfazer"}))
+            .await
+            .unwrap();
+        assert_eq!(
+            app.estado().await["dispositivos"].as_array().unwrap().len(),
+            0
+        );
+        assert!(app
+            .executar(Ator::Agente, json!({"acao":"desfazer"}))
+            .await
+            .is_err());
+    }
+}

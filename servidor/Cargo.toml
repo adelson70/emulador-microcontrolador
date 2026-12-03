@@ -1,0 +1,14 @@
+[package]
+name = "servidor"
+description = "Servidor local do app: estado do laboratório, interface web e eventos ao vivo (WebSocket)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+laboratorio = { path = "../laboratorio" }
+serde.workspace = true
+serde_json.workspace = true
+tokio.workspace = true
+axum.workspace = true
+futures-util.workspace = true

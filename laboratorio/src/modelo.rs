@@ -1,0 +1,143 @@
+//! Estado do laboratório (é o que vai para o `projeto.json`).
+
+use serde::{Deserialize, Serialize};
+use serde_json::{Map, Value};
+use std::collections::BTreeMap;
+
+pub const FORMATO: &str = "emulador-microcontrolador/laboratorio";
+pub const VERSAO_FORMATO: u32 = 1;
+
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+pub struct Laboratorio {
+    pub formato: String,
+    pub versao: u32,
+    pub nome: String,
+    #[serde(default)]
+    pub dispositivos: Vec<Dispositivo>,
+    #[serde(default)]
+    pub pecas: Vec<Peca>,
+    #[serde(default)]
+    pub fios: Vec<Fio>,
+    #[serde(default)]
+    pub links: Vec<Link>,
+    /// Próximo número de cada prefixo de id (`led` → 3 gera `led-3`).
+    #[serde(default)]
+    pub contadores: BTreeMap<String, u32>,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+pub struct Dispositivo {
+    pub id: String,
+    pub tipo: String,
+    pub nome: String,
+    pub x: f64,
+    pub y: f64,
+    #[serde(default)]
+    pub rede: RedeDispositivo,
+}
+
+#[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq, Default)]
+#[serde(rename_all = "snake_case")]
+pub enum ModoRede {
+    Isolada,
+    #[default]
+    Nat,
+    Publicada,
+    Ponte,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Default)]
+pub struct RedeDispositivo {
+    #[serde(default)]
+    pub modo: ModoRede,
+    /// IP na rede virtual do laboratório (DHCP do roteador ou fixo).
+    #[serde(default)]
+    pub ip: Option<String>,
+    #[serde(default)]
+    pub ip_fixo: bool,
+    #[serde(default)]
+    pub mac: Option<String>,
+    /// Sub-rede quando o dispositivo é um roteador (ex.: "10.0.2").
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sub_rede: Option<String>,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+pub struct Peca {
+    pub id: String,
+    /// Dispositivo em cuja bancada a peça está.
+    pub dispositivo: String,
+    pub tipo: String,
+    pub x: f64,
+    pub y: f64,
+    #[serde(default)]
+    pub rotacao: i32,
+    #[serde(default)]
+    pub propriedades: Map<String, Value>,
+    /// Pino da peça → furo da protoboard onde está encaixado (ex.: {"A": "e12", "K": "e13"}).
+    #[serde(default)]
+    pub encaixe: BTreeMap<String, String>,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+pub struct Fio {
+    pub id: String,
+    pub dispositivo: String,
+    /// Ponto de ligação: `placa:GPIO2`, `protoboard:a12` ou `<peça>:<pino>`.
+    pub de: String,
+    pub para: String,
+    pub cor: String,
+}
+
+#[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum Meio {
+    Wifi,
+    Cabo,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+pub struct Link {
+    pub id: String,
+    pub a: String,
+    pub b: String,
+    pub meio: Meio,
+}
+
+impl Laboratorio {
+    pub fn novo(nome: impl Into<String>) -> Self {
+        Laboratorio {
+            formato: FORMATO.to_string(),
+            versao: VERSAO_FORMATO,
+            nome: nome.into(),
+            dispositivos: vec![],
+            pecas: vec![],
+            fios: vec![],
+            links: vec![],
+            contadores: BTreeMap::new(),
+        }
+    }
+
+    pub fn proximo_id(&mut self, prefixo: &str) -> String {
+        let n = self.contadores.entry(prefixo.to_string()).or_insert(1);
+        let id = format!("{prefixo}-{n}");
+        *n += 1;
+        id
+    }
+
+    pub fn dispositivo(&self, id: &str) -> Option<&Dispositivo> {
+        self.dispositivos.iter().find(|d| d.id == id)
+    }
+
+    pub fn dispositivo_mut(&mut self, id: &str) -> Option<&mut Dispositivo> {
+        self.dispositivos.iter_mut().find(|d| d.id == id)
+    }
+
+    pub fn peca(&self, id: &str) -> Option<&Peca> {
+        self.pecas.iter().find(|p| p.id == id)
+    }
+
+    pub fn peca_mut(&mut self, id: &str) -> Option<&mut Peca> {
+        self.pecas.iter_mut().find(|p| p.id == id)
+    }
+}

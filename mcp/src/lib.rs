@@ -1,0 +1,195 @@
+//! Servidor MCP por stdio (JSON-RPC 2.0, uma mensagem por linha). Cada ferramenta vira um
+//! comando no app aberto: se o app está rodando, o agente aparece ao vivo na tela do usuário.
+
+mod ferramentas;
+
+use serde_json::{json, Value};
+use servidor::{App, Ator};
+use std::sync::Arc;
+use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader};
+
+const VERSOES: &[&str] = &["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"];
+
+const INSTRUCOES: &str = "Você controla o emulador-microcontrolador AO VIVO: o usuário vê o seu cursor \
+na tela e cada ação acontece na hora. Fluxo típico: (1) laboratorio_estado e catalogo; (2) no Mapa, \
+dispositivo_adicionar (esp32-devkit-v1, roteador-wifi, broker-mqtt…) e rede_conectar para dar IP; \
+(3) na bancada de cada ESP32, peca_adicionar com 'encaixe' nos furos da protoboard e fio_ligar entre \
+placa:<pino>, protoboard:<furo> e <peça>:<pino>; (4) circuito_verificar e corrija os avisos. Use \
+'dizer' para narrar em frases curtas o que vai fazer. Tudo pode ser desfeito com 'desfazer'. A \
+execução do firmware ainda não está disponível (chega na fase 1 do roteiro).";
+
+/// Para onde as ferramentas mandam os comandos.
+pub enum Executor {
+    /// App neste mesmo processo.
+    Local(Arc<App>),
+    /// App já aberto em outro processo (`emulador-mcu abrir`), na porta dada.
+    Remoto { porta: u16 },
+}
+
+impl Executor {
+    pub async fn executar(&self, comando: Value) -> Result<Value, String> {
+        match self {
+            Executor::Local(app) => app.executar(Ator::Agente, comando).await,
+            Executor::Remoto { porta } => post_comando(*porta, comando).await,
+        }
+    }
+}
+
+/// POST /api/comando no app local (HTTP/1.1 mínimo, sem dependências).
+async fn post_comando(porta: u16, comando: Value) -> Result<Value, String> {
+    let corpo = json!({ "ator": "agente", "comando": comando }).to_string();
+    let mut s = tokio::net::TcpStream::connect(("127.0.0.1", porta))
+        .await
+        .map_err(|e| format!("o emulador não está aberto na porta {porta}: {e}"))?;
+    let req = format!(
+        "POST /api/comando HTTP/1.1\r\nHost: 127.0.0.1:{porta}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{corpo}",
+        corpo.len()
+    );
+    s.write_all(req.as_bytes())
+        .await
+        .map_err(|e| e.to_string())?;
+    let mut resp = Vec::new();
+    s.read_to_end(&mut resp).await.map_err(|e| e.to_string())?;
+    let txt = String::from_utf8_lossy(&resp);
+    let (_, corpo) = txt.split_once("\r\n\r\n").ok_or("resposta HTTP inválida")?;
+    let v: Value =
+        serde_json::from_str(corpo.trim()).map_err(|e| format!("resposta inválida do app: {e}"))?;
+    if v["ok"].as_bool() == Some(true) {
+        Ok(v["resultado"].clone())
+    } else {
+        Err(v["erro"]
+            .as_str()
+            .unwrap_or("erro desconhecido")
+            .to_string())
+    }
+}
+
+fn resposta(id: Value, resultado: Value) -> Value {
+    json!({ "jsonrpc": "2.0", "id": id, "result": resultado })
+}
+
+fn erro(id: Value, codigo: i64, mensagem: &str) -> Value {
+    json!({ "jsonrpc": "2.0", "id": id, "error": { "code": codigo, "message": mensagem } })
+}
+
+/// Trata uma mensagem JSON-RPC. Notificações devolvem `None`.
+pub async fn tratar(executor: &Executor, msg: Value) -> Option<Value> {
+    let id = msg.get("id").cloned();
+    let metodo = msg.get("method").and_then(Value::as_str).unwrap_or("");
+    let params = msg.get("params").cloned().unwrap_or(Value::Null);
+    let id = id?; // sem id = notificação (initialized, cancelled…)
+    Some(match metodo {
+        "initialize" => {
+            let pedida = params
+                .get("protocolVersion")
+                .and_then(Value::as_str)
+                .unwrap_or(VERSOES[1]);
+            let versao = if VERSOES.contains(&pedida) {
+                pedida
+            } else {
+                VERSOES[1]
+            };
+            resposta(
+                id,
+                json!({
+                    "protocolVersion": versao,
+                    "capabilities": { "tools": { "listChanged": false } },
+                    "serverInfo": { "name": "emulador-microcontrolador", "title": "Emulador de Microcontroladores", "version": env!("CARGO_PKG_VERSION") },
+                    "instructions": INSTRUCOES,
+                }),
+            )
+        }
+        "ping" => resposta(id, json!({})),
+        "tools/list" => resposta(id, json!({ "tools": ferramentas::lista() })),
+        "resources/list" => resposta(id, json!({ "resources": [] })),
+        "resources/templates/list" => resposta(id, json!({ "resourceTemplates": [] })),
+        "prompts/list" => resposta(id, json!({ "prompts": [] })),
+        "tools/call" => {
+            let nome = params.get("name").and_then(Value::as_str).unwrap_or("");
+            if !ferramentas::lista().iter().any(|f| f["name"] == nome) {
+                return Some(erro(
+                    id,
+                    -32602,
+                    &format!("ferramenta desconhecida: {nome}"),
+                ));
+            }
+            let mut comando = params
+                .get("arguments")
+                .cloned()
+                .filter(Value::is_object)
+                .unwrap_or_else(|| json!({}));
+            comando["acao"] = json!(nome);
+            match executor.executar(comando).await {
+                Ok(r) => {
+                    let mensagem = r["mensagem"].as_str().unwrap_or("").to_string();
+                    let dados = serde_json::to_string_pretty(&r["dados"]).unwrap_or_default();
+                    let texto = if dados == "{}" || dados == "null" {
+                        mensagem
+                    } else {
+                        format!("{mensagem}\n{dados}")
+                    };
+                    resposta(
+                        id,
+                        json!({ "content": [{ "type": "text", "text": texto }], "isError": false }),
+                    )
+                }
+                Err(e) => resposta(
+                    id,
+                    json!({ "content": [{ "type": "text", "text": e }], "isError": true }),
+                ),
+            }
+        }
+        outro => erro(id, -32601, &format!("método não suportado: {outro}")),
+    })
+}
+
+/// Lê mensagens do stdin e responde no stdout até o cliente fechar. Logs só no stderr.
+pub async fn rodar(executor: Executor) -> std::io::Result<()> {
+    let mut linhas = BufReader::new(tokio::io::stdin()).lines();
+    let mut saida = tokio::io::stdout();
+    while let Some(linha) = linhas.next_line().await? {
+        if linha.trim().is_empty() {
+            continue;
+        }
+        let resposta = match serde_json::from_str::<Value>(&linha) {
+            Ok(msg) => tratar(&executor, msg).await,
+            Err(e) => Some(erro(Value::Null, -32700, &format!("JSON inválido: {e}"))),
+        };
+        if let Some(r) = resposta {
+            saida.write_all(format!("{r}\n").as_bytes()).await?;
+            saida.flush().await?;
+        }
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod testes {
+    use super::*;
+
+    #[tokio::test]
+    async fn fluxo_mcp_basico() {
+        let app = App::novo(laboratorio::Laboratorio::novo("t"), None, 4810);
+        let ex = Executor::Local(app.clone());
+        let init = tratar(&ex, json!({"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18"}})).await.unwrap();
+        assert_eq!(init["result"]["protocolVersion"], "2025-06-18");
+        assert!(tratar(
+            &ex,
+            json!({"jsonrpc":"2.0","method":"notifications/initialized"})
+        )
+        .await
+        .is_none());
+        let lista = tratar(&ex, json!({"jsonrpc":"2.0","id":2,"method":"tools/list"}))
+            .await
+            .unwrap();
+        assert!(lista["result"]["tools"].as_array().unwrap().len() >= 20);
+        let r = tratar(&ex, json!({"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"dispositivo_adicionar","arguments":{"tipo":"esp32-devkit-v1"}}})).await.unwrap();
+        assert_eq!(r["result"]["isError"], false);
+        assert!(r["result"]["content"][0]["text"]
+            .as_str()
+            .unwrap()
+            .contains("esp32-1"));
+        let r = tratar(&ex, json!({"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"peca_adicionar","arguments":{"dispositivo":"esp32-1","tipo":"nada"}}})).await.unwrap();
+        assert_eq!(r["result"]["isError"], true);
+    }
+}

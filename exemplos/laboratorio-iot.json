@@ -1,0 +1,540 @@
+{
+  "formato": "emulador-microcontrolador/laboratorio",
+  "versao": 1,
+  "nome": "Lab IoT — teste",
+  "dispositivos": [
+    {
+      "id": "roteador-1",
+      "tipo": "roteador-wifi",
+      "nome": "Roteador",
+      "x": 700.0,
+      "y": 150.0,
+      "rede": {
+        "modo": "nat",
+        "ip": "10.0.2.2",
+        "ip_fixo": false,
+        "mac": null,
+        "sub_rede": "10.0.2"
+      }
+    },
+    {
+      "id": "internet-1",
+      "tipo": "nuvem-internet",
+      "nome": "Internet",
+      "x": 1100.0,
+      "y": 150.0,
+      "rede": {
+        "modo": "nat",
+        "ip": null,
+        "ip_fixo": false,
+        "mac": null
+      }
+    },
+    {
+      "id": "broker-1",
+      "tipo": "broker-mqtt",
+      "nome": "Broker",
+      "x": 1100.0,
+      "y": 420.0,
+      "rede": {
+        "modo": "nat",
+        "ip": "10.0.2.15",
+        "ip_fixo": false,
+        "mac": "02:00:00:00:00:03"
+      }
+    },
+    {
+      "id": "esp32-1",
+      "tipo": "esp32-devkit-v1",
+      "nome": "sensor",
+      "x": 350.0,
+      "y": 420.0,
+      "rede": {
+        "modo": "nat",
+        "ip": "10.0.2.16",
+        "ip_fixo": false,
+        "mac": "24:0a:c4:00:00:04"
+      }
+    },
+    {
+      "id": "esp32-2",
+      "tipo": "esp32-devkit-v1",
+      "nome": "sensor-02",
+      "x": 180.0,
+      "y": 140.0,
+      "rede": {
+        "modo": "nat",
+        "ip": "10.0.2.17",
+        "ip_fixo": false,
+        "mac": "24:0a:c4:00:00:05"
+      }
+    },
+    {
+      "id": "esp32-3",
+      "tipo": "esp32-devkit-v1",
+      "nome": "sensor-03",
+      "x": 390.0,
+      "y": 140.0,
+      "rede": {
+        "modo": "nat",
+        "ip": "10.0.2.18",
+        "ip_fixo": false,
+        "mac": "24:0a:c4:00:00:06"
+      }
+    },
+    {
+      "id": "esp32-4",
+      "tipo": "esp32-devkit-v1",
+      "nome": "sensor-04",
+      "x": 180.0,
+      "y": 310.0,
+      "rede": {
+        "modo": "nat",
+        "ip": "10.0.2.19",
+        "ip_fixo": false,
+        "mac": "24:0a:c4:00:00:07"
+      }
+    }
+  ],
+  "pecas": [
+    {
+      "id": "led-1",
+      "dispositivo": "esp32-1",
+      "tipo": "led",
+      "x": 400.0,
+      "y": 110.0,
+      "rotacao": 0,
+      "propriedades": {
+        "cor": "verde"
+      },
+      "encaixe": {
+        "A": "e10",
+        "K": "e11"
+      }
+    },
+    {
+      "id": "resistor-1",
+      "dispositivo": "esp32-1",
+      "tipo": "resistor",
+      "x": 400.0,
+      "y": 110.0,
+      "rotacao": 0,
+      "propriedades": {
+        "ohms": 220
+      },
+      "encaixe": {
+        "1": "c11",
+        "2": "c15"
+      }
+    },
+    {
+      "id": "dht22-1",
+      "dispositivo": "esp32-1",
+      "tipo": "dht22",
+      "x": 400.0,
+      "y": 110.0,
+      "rotacao": 0,
+      "propriedades": {
+        "temperatura": 24.0,
+        "umidade": 55.0
+      },
+      "encaixe": {
+        "GND": "f23",
+        "NC": "f22",
+        "SDA": "f21",
+        "VCC": "f20"
+      }
+    },
+    {
+      "id": "led-2",
+      "dispositivo": "esp32-2",
+      "tipo": "led",
+      "x": 400.0,
+      "y": 110.0,
+      "rotacao": 0,
+      "propriedades": {
+        "cor": "verde"
+      },
+      "encaixe": {
+        "A": "e10",
+        "K": "e11"
+      }
+    },
+    {
+      "id": "resistor-2",
+      "dispositivo": "esp32-2",
+      "tipo": "resistor",
+      "x": 400.0,
+      "y": 110.0,
+      "rotacao": 0,
+      "propriedades": {
+        "ohms": 220
+      },
+      "encaixe": {
+        "1": "c11",
+        "2": "c15"
+      }
+    },
+    {
+      "id": "dht22-2",
+      "dispositivo": "esp32-2",
+      "tipo": "dht22",
+      "x": 400.0,
+      "y": 110.0,
+      "rotacao": 0,
+      "propriedades": {
+        "temperatura": 24.0,
+        "umidade": 55.0
+      },
+      "encaixe": {
+        "GND": "f23",
+        "NC": "f22",
+        "SDA": "f21",
+        "VCC": "f20"
+      }
+    },
+    {
+      "id": "led-3",
+      "dispositivo": "esp32-3",
+      "tipo": "led",
+      "x": 400.0,
+      "y": 110.0,
+      "rotacao": 0,
+      "propriedades": {
+        "cor": "verde"
+      },
+      "encaixe": {
+        "A": "e10",
+        "K": "e11"
+      }
+    },
+    {
+      "id": "resistor-3",
+      "dispositivo": "esp32-3",
+      "tipo": "resistor",
+      "x": 400.0,
+      "y": 110.0,
+      "rotacao": 0,
+      "propriedades": {
+        "ohms": 220
+      },
+      "encaixe": {
+        "1": "c11",
+        "2": "c15"
+      }
+    },
+    {
+      "id": "dht22-3",
+      "dispositivo": "esp32-3",
+      "tipo": "dht22",
+      "x": 400.0,
+      "y": 110.0,
+      "rotacao": 0,
+      "propriedades": {
+        "temperatura": 24.0,
+        "umidade": 55.0
+      },
+      "encaixe": {
+        "GND": "f23",
+        "NC": "f22",
+        "SDA": "f21",
+        "VCC": "f20"
+      }
+    },
+    {
+      "id": "led-4",
+      "dispositivo": "esp32-4",
+      "tipo": "led",
+      "x": 400.0,
+      "y": 110.0,
+      "rotacao": 0,
+      "propriedades": {
+        "cor": "verde"
+      },
+      "encaixe": {
+        "A": "e10",
+        "K": "e11"
+      }
+    },
+    {
+      "id": "resistor-4",
+      "dispositivo": "esp32-4",
+      "tipo": "resistor",
+      "x": 400.0,
+      "y": 110.0,
+      "rotacao": 0,
+      "propriedades": {
+        "ohms": 220
+      },
+      "encaixe": {
+        "1": "c11",
+        "2": "c15"
+      }
+    },
+    {
+      "id": "dht22-4",
+      "dispositivo": "esp32-4",
+      "tipo": "dht22",
+      "x": 400.0,
+      "y": 110.0,
+      "rotacao": 0,
+      "propriedades": {
+        "temperatura": 24.0,
+        "umidade": 55.0
+      },
+      "encaixe": {
+        "GND": "f23",
+        "NC": "f22",
+        "SDA": "f21",
+        "VCC": "f20"
+      }
+    }
+  ],
+  "fios": [
+    {
+      "id": "fio-1",
+      "dispositivo": "esp32-1",
+      "de": "placa:GPIO2",
+      "para": "protoboard:a10",
+      "cor": "amarelo"
+    },
+    {
+      "id": "fio-2",
+      "dispositivo": "esp32-1",
+      "de": "placa:GND2",
+      "para": "protoboard:t-1",
+      "cor": "preto"
+    },
+    {
+      "id": "fio-3",
+      "dispositivo": "esp32-1",
+      "de": "protoboard:a15",
+      "para": "protoboard:t-15",
+      "cor": "preto"
+    },
+    {
+      "id": "fio-4",
+      "dispositivo": "esp32-1",
+      "de": "placa:3V3",
+      "para": "protoboard:j20",
+      "cor": "vermelho"
+    },
+    {
+      "id": "fio-5",
+      "dispositivo": "esp32-1",
+      "de": "placa:GPIO4",
+      "para": "protoboard:j21",
+      "cor": "amarelo"
+    },
+    {
+      "id": "fio-6",
+      "dispositivo": "esp32-1",
+      "de": "protoboard:j23",
+      "para": "protoboard:b-23",
+      "cor": "preto"
+    },
+    {
+      "id": "fio-7",
+      "dispositivo": "esp32-1",
+      "de": "placa:GND",
+      "para": "protoboard:b-1",
+      "cor": "preto"
+    },
+    {
+      "id": "fio-8",
+      "dispositivo": "esp32-2",
+      "de": "placa:GPIO2",
+      "para": "protoboard:a10",
+      "cor": "amarelo"
+    },
+    {
+      "id": "fio-9",
+      "dispositivo": "esp32-2",
+      "de": "placa:GND2",
+      "para": "protoboard:t-1",
+      "cor": "preto"
+    },
+    {
+      "id": "fio-10",
+      "dispositivo": "esp32-2",
+      "de": "protoboard:a15",
+      "para": "protoboard:t-15",
+      "cor": "preto"
+    },
+    {
+      "id": "fio-11",
+      "dispositivo": "esp32-2",
+      "de": "placa:3V3",
+      "para": "protoboard:j20",
+      "cor": "vermelho"
+    },
+    {
+      "id": "fio-12",
+      "dispositivo": "esp32-2",
+      "de": "placa:GPIO4",
+      "para": "protoboard:j21",
+      "cor": "amarelo"
+    },
+    {
+      "id": "fio-13",
+      "dispositivo": "esp32-2",
+      "de": "protoboard:j23",
+      "para": "protoboard:b-23",
+      "cor": "preto"
+    },
+    {
+      "id": "fio-14",
+      "dispositivo": "esp32-2",
+      "de": "placa:GND",
+      "para": "protoboard:b-1",
+      "cor": "preto"
+    },
+    {
+      "id": "fio-15",
+      "dispositivo": "esp32-3",
+      "de": "placa:GPIO2",
+      "para": "protoboard:a10",
+      "cor": "amarelo"
+    },
+    {
+      "id": "fio-16",
+      "dispositivo": "esp32-3",
+      "de": "placa:GND2",
+      "para": "protoboard:t-1",
+      "cor": "preto"
+    },
+    {
+      "id": "fio-17",
+      "dispositivo": "esp32-3",
+      "de": "protoboard:a15",
+      "para": "protoboard:t-15",
+      "cor": "preto"
+    },
+    {
+      "id": "fio-18",
+      "dispositivo": "esp32-3",
+      "de": "placa:3V3",
+      "para": "protoboard:j20",
+      "cor": "vermelho"
+    },
+    {
+      "id": "fio-19",
+      "dispositivo": "esp32-3",
+      "de": "placa:GPIO4",
+      "para": "protoboard:j21",
+      "cor": "amarelo"
+    },
+    {
+      "id": "fio-20",
+      "dispositivo": "esp32-3",
+      "de": "protoboard:j23",
+      "para": "protoboard:b-23",
+      "cor": "preto"
+    },
+    {
+      "id": "fio-21",
+      "dispositivo": "esp32-3",
+      "de": "placa:GND",
+      "para": "protoboard:b-1",
+      "cor": "preto"
+    },
+    {
+      "id": "fio-22",
+      "dispositivo": "esp32-4",
+      "de": "placa:GPIO2",
+      "para": "protoboard:a10",
+      "cor": "amarelo"
+    },
+    {
+      "id": "fio-23",
+      "dispositivo": "esp32-4",
+      "de": "placa:GND2",
+      "para": "protoboard:t-1",
+      "cor": "preto"
+    },
+    {
+      "id": "fio-24",
+      "dispositivo": "esp32-4",
+      "de": "protoboard:a15",
+      "para": "protoboard:t-15",
+      "cor": "preto"
+    },
+    {
+      "id": "fio-25",
+      "dispositivo": "esp32-4",
+      "de": "placa:3V3",
+      "para": "protoboard:j20",
+      "cor": "vermelho"
+    },
+    {
+      "id": "fio-26",
+      "dispositivo": "esp32-4",
+      "de": "placa:GPIO4",
+      "para": "protoboard:j21",
+      "cor": "amarelo"
+    },
+    {
+      "id": "fio-27",
+      "dispositivo": "esp32-4",
+      "de": "protoboard:j23",
+      "para": "protoboard:b-23",
+      "cor": "preto"
+    },
+    {
+      "id": "fio-28",
+      "dispositivo": "esp32-4",
+      "de": "placa:GND",
+      "para": "protoboard:b-1",
+      "cor": "preto"
+    }
+  ],
+  "links": [
+    {
+      "id": "link-1",
+      "a": "roteador-1",
+      "b": "internet-1",
+      "meio": "cabo"
+    },
+    {
+      "id": "link-2",
+      "a": "broker-1",
+      "b": "roteador-1",
+      "meio": "cabo"
+    },
+    {
+      "id": "link-3",
+      "a": "esp32-1",
+      "b": "roteador-1",
+      "meio": "wifi"
+    },
+    {
+      "id": "link-4",
+      "a": "esp32-2",
+      "b": "roteador-1",
+      "meio": "wifi"
+    },
+    {
+      "id": "link-5",
+      "a": "esp32-3",
+      "b": "roteador-1",
+      "meio": "wifi"
+    },
+    {
+      "id": "link-6",
+      "a": "esp32-4",
+      "b": "roteador-1",
+      "meio": "wifi"
+    }
+  ],
+  "contadores": {
+    "broker": 2,
+    "dht22": 5,
+    "esp32": 5,
+    "fio": 29,
+    "internet": 2,
+    "led": 5,
+    "link": 7,
+    "resistor": 5,
+    "roteador": 2
+  }
+}

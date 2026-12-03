@@ -5,8 +5,21 @@ abra o programa, escolha o microcontrolador (começando pelo **ESP32**), monte o
 **protoboard virtual**, coloque o seu código e rode — com **rede de verdade** (Wi-Fi virtual com
 saída para a internet), monitor serial e componentes (LED, botão, sensores, displays…).
 
-> **Estado:** fase 0 — documentação e arquitetura. Ainda não há código. Veja o
-> [roteiro](docs/08-roteiro.md).
+> **Estado (03/12/2026):** laboratório ao vivo + **MCP para agentes de IA** funcionando (montar
+> Mapa, rede, bancada, peças e fios, com o cursor do agente na tela). A emulação do chip (rodar o
+> firmware) é a fase 1, ainda por fazer. Veja o [roteiro](docs/08-roteiro.md).
+
+## Usar agora
+
+```bash
+cargo build --release
+./target/release/emulador-mcu abrir exemplos/laboratorio-iot.json   # abre a interface
+claude mcp add emulador -- /caminho/emulador-mcu mcp                # liga na sua IA
+```
+
+Depois peça à IA, por exemplo: *"monte um laboratório com 3 ESP32 num roteador com broker MQTT,
+cada um com um LED e resistor no GPIO2 e um DHT22 no GPIO4"* — e acompanhe o cursor dela
+montando. Detalhes em [docs/14](docs/14-mcp-e-agente.md).
 
 *Open-source microcontroller emulator in Rust: one executable, pick the MCU (ESP32 first),
 wire parts on a virtual breadboard, run your firmware with real networking. Docs are in
@@ -32,7 +45,11 @@ Brazilian Portuguese for now.*
   transações I2C animados passo a passo.
 - **Código dentro do app.** Editor, botão *Compilar e rodar* (Arduino via `arduino-cli`) ou
   carregue um `.bin`/`.elf` pronto.
-- **Sem nuvem, sem assinatura.** Tudo roda na sua máquina, inclusive a compilação.
+- **Sem nuvem, sem assinatura, sem WebAssembly.** Tudo roda no executável local, inclusive a
+  compilação.
+- **Agente de IA ao vivo (MCP).** Claude, Codex e outros montam o laboratório e você vê o cursor
+  deles trabalhando.
+- **Importa de outros serviços:** Wokwi, Velxio, Fritzing, SimulIDE, Arduino IDE, PlatformIO…
 - **Windows e Linux de primeira classe.** Instalador `.exe`/`.msi`/portátil no Windows;
   AppImage/`.deb`/`.rpm` no Linux. Sem Docker, sem Python, sem MSYS2.
 
@@ -61,6 +78,7 @@ em [docs/10](docs/10-dores-e-oportunidades.md).
 | [11 — Windows e Linux](docs/11-plataformas-windows-linux.md) | plataformas suportadas, pacotes, diferenças entre os sistemas e CI |
 | [12 — Rede](docs/12-rede.md) | modos de rede, da rede isolada à ponte com a placa de rede do PC e hotspot real |
 | [13 — Laboratório e desempenho](docs/13-laboratorio-e-desempenho.md) | vários dispositivos com IP próprio, mundo real, regimes de tempo, metas e técnicas de desempenho |
+| [14 — MCP e agente ao vivo](docs/14-mcp-e-agente.md) | como ligar na IA, as 22 ferramentas, cursor do agente, segurança |
 
 Para contribuir, leia [CONTRIBUTING.md](CONTRIBUTING.md). Agentes de IA (Codex, Claude Code)
 seguem o [AGENTS.md](AGENTS.md).

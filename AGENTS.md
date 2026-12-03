@@ -26,6 +26,7 @@ commit**:
 | algo específico de Windows ou Linux | `docs/11` |
 | rede (modos, ponte, hotspot, segurança) | `docs/12` |
 | vários dispositivos, tempo, desempenho (metas, benchmarks) | `docs/13` e `docs/desempenho/` |
+| ferramenta MCP nova ou alterada | `docs/14` (tabela de ferramentas) + `mcp/src/ferramentas.rs` |
 | microcontrolador/placa/peça nova | `mcus/<familia>/README.md` ou doc da peça |
 
 Docs em português do Brasil, frases curtas, sem marketing.
@@ -36,6 +37,12 @@ O projeto é MIT OR Apache-2.0. **Nunca** copie código GPL, AGPL ou sem licenç
 simulador do Wokwi). Código MIT/Apache de fora entra só com atribuição (ver `docs/07`).
 
 ## Código
+
+- Comando novo = variante em `laboratorio/src/comandos.rs` + ferramenta em `mcp/src/ferramentas.rs`
+  (mesmo nome) + tratamento na interface se mudar o visual. Usuário e agente usam o mesmo caminho.
+- Nada de WebAssembly nem recurso externo (CDN, fonte web): tudo embutido no executável (D18).
+- Verificar: `cargo fmt --all`, `cargo clippy --workspace --all-targets -- -D warnings`,
+  `cargo test --workspace`.
 
 - Rust estável, `cargo fmt` e `cargo clippy -- -D warnings` limpos.
 - Nomes do nosso domínio em português (`Microcontrolador`, `Peca`, `Circuito`); termos técnicos
