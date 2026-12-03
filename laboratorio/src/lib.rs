@@ -251,4 +251,136 @@ mod testes {
         let volta: Laboratorio = serde_json::from_str(&txt).unwrap();
         assert_eq!(volta, lab);
     }
+
+    #[test]
+    fn uno_e_pico_tem_bancada_com_os_proprios_pinos() {
+        let mut lab = Laboratorio::novo("t");
+        for t in ["arduino-uno", "raspberry-pi-pico"] {
+            aplicar(
+                &mut lab,
+                cmd(json!({"acao":"dispositivo_adicionar","tipo":t})),
+            )
+            .unwrap();
+        }
+        let (uno, pico) = (
+            lab.dispositivos[0].id.clone(),
+            lab.dispositivos[1].id.clone(),
+        );
+        for (d, de, esperado) in [
+            (&uno, "placa:13", "placa:D13"),
+            (&uno, "placa:PB5", "placa:D13"),
+            (&uno, "placa:A0", "placa:A0"),
+            (&uno, "placa:GND", "placa:GND"),
+            (&pico, "placa:LED", "placa:GP25"),
+            (&pico, "placa:GPIO5", "placa:GP5"),
+            (&pico, "placa:3V3", "placa:3V3"),
+        ] {
+            let r = aplicar(
+                &mut lab,
+                cmd(json!({"acao":"fio_ligar","dispositivo":d,"de":de,"para":"protoboard:a1"})),
+            )
+            .unwrap_or_else(|e| panic!("{d} {de}: {e}"));
+            assert_eq!(r.dados["de"], esperado);
+        }
+        // pino que a placa não tem
+        for (d, p) in [
+            (&uno, "placa:D40"),
+            (&uno, "placa:GPIO20"),
+            (&pico, "placa:D13x"),
+        ] {
+            let e = aplicar(
+                &mut lab,
+                cmd(json!({"acao":"fio_ligar","dispositivo":d,"de":p,"para":"protoboard:b2"})),
+            )
+            .unwrap_err();
+            assert!(e.contains("não tem o pino"), "{e}");
+        }
+        let cat = aplicar(&mut lab, cmd(json!({"acao":"catalogo"})))
+            .unwrap()
+            .dados;
+        let placas = cat["placas"].as_array().expect("catálogo lista as placas");
+        assert_eq!(placas.len(), 3);
+    }
+
+    #[test]
+    fn pecas_novas_tem_pinos_e_padroes() {
+        let mut lab = Laboratorio::novo("t");
+        aplicar(
+            &mut lab,
+            cmd(json!({"acao":"dispositivo_adicionar","tipo":"arduino-uno"})),
+        )
+        .unwrap();
+        let d = lab.dispositivos[0].id.clone();
+        for t in [
+            "ntc",
+            "lcd1602-i2c",
+            "lcd2004-i2c",
+            "neopixel",
+            "mpu6050",
+            "sdcard",
+            "rele",
+        ] {
+            aplicar(
+                &mut lab,
+                cmd(json!({"acao":"peca_adicionar","dispositivo":d,"tipo":t})),
+            )
+            .unwrap_or_else(|e| panic!("{t}: {e}"));
+        }
+        let lcd = lab.pecas.iter().find(|p| p.tipo == "lcd1602-i2c").unwrap();
+        assert_eq!(lcd.propriedades["endereco"], "0x27");
+        let rele = catalogo::tipo_peca("rele").unwrap();
+        assert_eq!(rele.pinos, &["VCC", "GND", "IN", "NC", "COM", "NO"]);
+    }
+
+    #[test]
+    fn led_do_uno_sem_resistor_avisa_e_5v_no_pico_avisa() {
+        let mut lab = Laboratorio::novo("t");
+        for t in ["arduino-uno", "raspberry-pi-pico"] {
+            aplicar(
+                &mut lab,
+                cmd(json!({"acao":"dispositivo_adicionar","tipo":t})),
+            )
+            .unwrap();
+        }
+        let (uno, pico) = (
+            lab.dispositivos[0].id.clone(),
+            lab.dispositivos[1].id.clone(),
+        );
+        aplicar(
+            &mut lab,
+            cmd(json!({"acao":"peca_adicionar","dispositivo":uno,"tipo":"led"})),
+        )
+        .unwrap();
+        let led = lab.pecas[0].id.clone();
+        for (de, para) in [
+            ("placa:D13".to_string(), format!("{led}:A")),
+            (format!("{led}:K"), "placa:GND".to_string()),
+        ] {
+            aplicar(
+                &mut lab,
+                cmd(json!({"acao":"fio_ligar","dispositivo":uno,"de":de,"para":para})),
+            )
+            .unwrap();
+        }
+        let avisos = circuito::verificar(&lab, Some(&uno));
+        assert!(
+            avisos.iter().any(|a| a.mensagem.contains("sem resistor")),
+            "{avisos:?}"
+        );
+        // o Pico não tem os avisos do ESP32 (strapping, ADC2)
+        aplicar(
+            &mut lab,
+            cmd(
+                json!({"acao":"fio_ligar","dispositivo":pico,"de":"placa:GP12","para":"placa:GND"}),
+            ),
+        )
+        .unwrap();
+        let avisos = circuito::verificar(&lab, Some(&pico));
+        assert!(
+            !avisos
+                .iter()
+                .any(|a| a.mensagem.contains("strapping") || a.mensagem.contains("ADC2")),
+            "{avisos:?}"
+        );
+    }
 }

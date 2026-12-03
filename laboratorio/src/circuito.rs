@@ -1,6 +1,6 @@
 //! Netlist da bancada e avisos elétricos (o "assistente de montagem", O3 de docs/10).
 
-use crate::catalogo::{tipo_dispositivo, tipo_peca, Furo, ADC2, SO_ENTRADA};
+use crate::catalogo::{placa_de, tipo_dispositivo, tipo_peca, Furo, TipoPlaca, ADC2, SO_ENTRADA};
 use crate::modelo::{Laboratorio, Meio};
 use serde::Serialize;
 use std::collections::{BTreeMap, BTreeSet};
@@ -44,12 +44,12 @@ impl Uniao {
 }
 
 /// Converte um ponto de ligação no nó elétrico correspondente.
-/// `placa:GND2` → `placa:GND` (os dois GND são o mesmo nó); `protoboard:a12` → `pb:12:topo`.
+/// `placa:GND2` → `placa:GND` (todos os GND são o mesmo nó); `protoboard:a12` → `pb:12:topo`.
 pub fn no_eletrico(ponto: &str) -> String {
     if let Some(furo) = ponto.strip_prefix("protoboard:").and_then(Furo::ler) {
         return furo.no();
     }
-    if ponto == "placa:GND2" {
+    if ponto.strip_prefix("placa:").is_some_and(TipoPlaca::eh_gnd) {
         return "placa:GND".to_string();
     }
     ponto.to_string()
@@ -87,12 +87,14 @@ pub fn nos(lab: &Laboratorio, dispositivo: &str) -> BTreeMap<String, BTreeSet<St
     grupos
 }
 
-fn alimentacao(m: &str) -> bool {
-    m == "placa:3V3" || m == "placa:VIN"
+fn alimentacao(placa: &TipoPlaca, m: &str) -> bool {
+    m.strip_prefix("placa:")
+        .is_some_and(|p| placa.tensao_do_pino(p).is_some())
 }
 
-fn gpio(m: &str) -> Option<&str> {
-    m.strip_prefix("placa:").filter(|p| p.starts_with("GPIO"))
+/// Nome do pino de E/S da placa (`GPIO2`, `D13`, `GP25`), se o membro for um.
+fn gpio<'a>(placa: &TipoPlaca, m: &'a str) -> Option<&'a str> {
+    m.strip_prefix("placa:").filter(|p| placa.eh_io(p))
 }
 
 /// Verifica o circuito de um dispositivo (ou de todos, se `None`).
@@ -109,7 +111,7 @@ pub fn verificar(lab: &Laboratorio, dispositivo: Option<&str>) -> Vec<Aviso> {
         if tipo.bancada {
             avisos.extend(verificar_bancada(lab, &d.id));
             let tem_link = lab.links.iter().any(|l| l.a == d.id || l.b == d.id);
-            if !tem_link {
+            if tipo.recebe_ip && !tem_link {
                 avisos.push(Aviso {
                     nivel: "info",
                     dispositivo: d.id.clone(),
@@ -126,6 +128,10 @@ pub fn verificar(lab: &Laboratorio, dispositivo: Option<&str>) -> Vec<Aviso> {
 }
 
 fn verificar_bancada(lab: &Laboratorio, disp: &str) -> Vec<Aviso> {
+    let Some(placa) = lab.dispositivo(disp).and_then(|d| placa_de(&d.tipo)) else {
+        return vec![];
+    };
+    let esp32 = placa.familia == "esp32";
     let grupos = nos(lab, disp);
     let mut avisos = vec![];
     let aviso = |nivel, alvo: Option<String>, mensagem: String| Aviso {
@@ -146,21 +152,27 @@ fn verificar_bancada(lab: &Laboratorio, disp: &str) -> Vec<Aviso> {
 
     for membros in grupos.values() {
         let gnd = membros.contains("placa:GND");
-        if gnd && tem(membros, &|m| alimentacao(m)) {
+        if gnd && tem(membros, &|m| alimentacao(placa, m)) {
             avisos.push(aviso(
                 "erro",
                 None,
-                "Curto-circuito: alimentação (3V3/VIN) ligada direto ao GND.".into(),
+                "Curto-circuito: alimentação ligada direto ao GND.".into(),
             ));
         }
-        if membros.contains("placa:3V3") && membros.contains("placa:VIN") {
+        let tensoes: BTreeSet<u64> = membros
+            .iter()
+            .filter_map(|m| m.strip_prefix("placa:"))
+            .filter_map(|p| placa.tensao_do_pino(p))
+            .map(|v| (v * 10.0) as u64)
+            .collect();
+        if tensoes.len() > 1 {
             avisos.push(aviso(
                 "alerta",
                 None,
-                "3V3 e VIN (5 V) estão no mesmo nó.".into(),
+                "Alimentações de tensões diferentes (3V3, 5V, VIN…) estão no mesmo nó.".into(),
             ));
         }
-        if membros.contains("placa:GPIO12") && tem(membros, &|m| alimentacao(m)) {
+        if esp32 && membros.contains("placa:GPIO12") && tem(membros, &|m| alimentacao(placa, m)) {
             avisos.push(aviso(
                 "erro",
                 Some("placa:GPIO12".into()),
@@ -216,8 +228,9 @@ fn verificar_bancada(lab: &Laboratorio, disp: &str) -> Vec<Aviso> {
             "led" => {
                 let (a, k) = (no("A"), no("K"));
                 if let (Some(a), Some(k)) = (a, k) {
-                    let positivo =
-                        |m: &BTreeSet<String>| tem(m, &|x| alimentacao(x) || gpio(x).is_some());
+                    let positivo = |m: &BTreeSet<String>| {
+                        tem(m, &|x| alimentacao(placa, x) || gpio(placa, x).is_some())
+                    };
                     if positivo(a) && k.contains("placa:GND") {
                         avisos.push(aviso("alerta", Some(p.id.clone()), format!("{}: LED sem resistor — use 220 Ω em série para não queimar o LED nem o pino.", p.id)));
                     }
@@ -233,14 +246,17 @@ fn verificar_bancada(lab: &Laboratorio, disp: &str) -> Vec<Aviso> {
                     }
                 }
             }
-            "ssd1306" => {
+            "ssd1306" if esp32 => {
                 let ok_sda = no("SDA").is_some_and(|m| m.contains("placa:GPIO21"));
                 let ok_scl = no("SCL").is_some_and(|m| m.contains("placa:GPIO22"));
                 if !(ok_sda && ok_scl) {
                     avisos.push(aviso("info", Some(p.id.clone()), format!("{}: o padrão do Wire no ESP32 é SDA = GPIO21 e SCL = GPIO22 (outros pinos exigem Wire.begin(sda, scl)).", p.id)));
                 }
             }
-            "hc-sr04" if no("ECHO").is_some_and(|m| tem(m, &|x| gpio(x).is_some())) => {
+            "hc-sr04"
+                if placa.vdd < 4.0
+                    && no("ECHO").is_some_and(|m| tem(m, &|x| gpio(placa, x).is_some())) =>
+            {
                 avisos.push(aviso("alerta", Some(p.id.clone()), format!("{}: ECHO sai em 5 V; use divisor de tensão (ex.: 1 kΩ + 2 kΩ) antes do GPIO.", p.id)));
             }
             _ => {}
@@ -257,8 +273,8 @@ fn verificar_bancada(lab: &Laboratorio, disp: &str) -> Vec<Aviso> {
             _ => &[],
         };
         for s in saidas {
-            if let Some(m) = no(s) {
-                for g in m.iter().filter_map(|x| gpio(x)) {
+            if let Some(m) = no(s).filter(|_| esp32) {
+                for g in m.iter().filter_map(|x| gpio(placa, x)) {
                     if SO_ENTRADA.contains(&g) {
                         avisos.push(aviso(
                             "erro",
@@ -274,7 +290,7 @@ fn verificar_bancada(lab: &Laboratorio, disp: &str) -> Vec<Aviso> {
         }
 
         // ADC2 com Wi-Fi
-        if wifi {
+        if wifi && esp32 {
             let analogicos: &[&str] = match p.tipo.as_str() {
                 "potenciometro" => &["SIG"],
                 "ldr" => &["1", "2"],
@@ -282,7 +298,7 @@ fn verificar_bancada(lab: &Laboratorio, disp: &str) -> Vec<Aviso> {
             };
             for s in analogicos {
                 if let Some(m) = no(s) {
-                    for g in m.iter().filter_map(|x| gpio(x)) {
+                    for g in m.iter().filter_map(|x| gpio(placa, x)) {
                         if ADC2.contains(&g) {
                             avisos.push(aviso("alerta", Some(p.id.clone()), format!("{}: {g} é ADC2, que não funciona com o Wi-Fi ligado; use GPIO32–39.", p.id)));
                         }

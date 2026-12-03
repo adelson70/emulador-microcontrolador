@@ -265,6 +265,7 @@ dependencies = [
  "anyhow",
  "clap",
  "compilar",
+ "execucao",
  "laboratorio",
  "mcp",
  "mcu-esp32",
@@ -310,6 +311,20 @@ dependencies = [
  "esp-periph",
  "esp-soc",
  "xtensa-lx7",
+]
+
+[[package]]
+name = "execucao"
+version = "0.1.0"
+dependencies = [
+ "eletrica",
+ "laboratorio",
+ "mcu-avr",
+ "mcu-esp32",
+ "mcu-rp2040",
+ "nucleo",
+ "pecas",
+ "serde_json",
 ]
 
 [[package]]
@@ -524,7 +539,9 @@ checksum = "47e1ffaa40ddd1f3ed91f717a33c8c0ee23fff369e3aa8772b9605cc1d22f4c3"
 name = "mcp"
 version = "0.1.0"
 dependencies = [
+ "execucao",
  "laboratorio",
+ "mcu-esp32",
  "serde_json",
  "servidor",
  "tokio",
@@ -766,6 +783,8 @@ name = "servidor"
 version = "0.1.0"
 dependencies = [
  "axum",
+ "compilar",
+ "execucao",
  "futures-util",
  "importar",
  "laboratorio",
