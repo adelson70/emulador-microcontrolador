@@ -23,6 +23,9 @@ const BUFFER_TCP: usize = 32 * 1024;
 const MAX_FLUXOS_TCP: usize = 128;
 const MAX_FLUXOS_UDP: usize = 128;
 const MAX_DNS_PENDENTES: usize = 32;
+/// Remetentes distintos por porta UDP publicada. Acima disso, remetente novo é ignorado: no modo
+/// Publicada a LAN manda UDP com qualquer origem e o mapa cresceria sem fim (EMU-SA-03).
+pub const MAX_REMETENTES_UDP: usize = 256;
 const UDP_OCIOSO_US: u64 = 60_000_000;
 const PRIMEIRA_PORTA_GW: u16 = 40_000;
 
@@ -94,6 +97,8 @@ pub struct ConfigGateway {
     pub nat: bool,
     /// O IP do roteador alcança o `127.0.0.1` do PC (como o 10.0.2.2 do QEMU).
     pub pc_acessivel: bool,
+    /// Portas do PC que o IP do roteador não alcança (a da API do próprio emulador).
+    pub portas_pc_bloqueadas: Vec<u16>,
 }
 
 pub struct Gateway {
@@ -102,6 +107,7 @@ pub struct Gateway {
     base: [u8; 3],
     nat: bool,
     pc_acessivel: bool,
+    portas_pc_bloqueadas: Vec<u16>,
     pub dhcp: ServidorDhcp,
     pilha: Pilha,
     nomes: BTreeMap<String, Ipv4Addr>,
@@ -134,6 +140,7 @@ impl Gateway {
             base: cfg.base,
             nat: cfg.nat,
             pc_acessivel: cfg.pc_acessivel,
+            portas_pc_bloqueadas: cfg.portas_pc_bloqueadas,
             dhcp: ServidorDhcp::novo(ConfigDhcp::padrao(cfg.base)),
             pilha: Pilha::nova(cfg.mac, Some((ip, 24)), Some(ip), cfg.nat, agora_us),
             nomes: BTreeMap::new(),
@@ -209,11 +216,25 @@ impl Gateway {
         p
     }
 
-    /// IP do PC que vale para o destino visto pelo dispositivo.
-    fn destino_real(&self, ip: Ipv4Addr) -> Option<Ipv4Addr> {
+    /// Bloqueia mais uma porta do PC para o IP do roteador (a da API do app).
+    pub fn bloquear_porta_pc(&mut self, porta: u16) {
+        if !self.portas_pc_bloqueadas.contains(&porta) {
+            self.portas_pc_bloqueadas.push(porta);
+        }
+    }
+
+    /// IP do PC que vale para o destino `ip:porta` visto pelo dispositivo.
+    ///
+    /// Segurança (docs/seguranca/auditoria-03-12-2026.md, EMU-SA-01): o `127.0.0.1` do PC só é
+    /// alcançado pelo IP do roteador, com `pc_acessivel` e fora das portas bloqueadas (a API do
+    /// emulador). Um destino `127.x` vindo do dispositivo é descartado: no fio ele não existe e
+    /// seria um atalho para o loopback do PC que ignora essas duas regras.
+    fn destino_real(&self, ip: Ipv4Addr, porta: u16) -> Option<Ipv4Addr> {
         if ip == self.ip {
-            self.pc_acessivel.then_some(Ipv4Addr::LOCALHOST)
+            (self.pc_acessivel && !self.portas_pc_bloqueadas.contains(&porta))
+                .then_some(Ipv4Addr::LOCALHOST)
         } else if self.na_sub_rede(ip)
+            || ip.is_loopback()
             || ip.is_broadcast()
             || ip.is_multicast()
             || ip.is_unspecified()
@@ -305,7 +326,7 @@ impl Gateway {
         if !t.e_syn() || !self.nat {
             return;
         }
-        if self.destino_real(ip.destino).is_none() {
+        if self.destino_real(ip.destino, t.porta_destino).is_none() {
             return;
         }
         if self.fluxos_tcp.len() + self.ouvintes.len() >= MAX_FLUXOS_TCP {
@@ -391,7 +412,7 @@ impl Gateway {
     // ------------------------------------------------------------------ UDP NAT
 
     fn udp_nat(&mut self, eth: &Eth, ip: &Ipv4, u: &Udp, agora_us: u64) {
-        let Some(real) = self.destino_real(ip.destino) else {
+        let Some(real) = self.destino_real(ip.destino, u.porta_destino) else {
             return;
         };
         let achou = self.fluxos_udp.iter().position(|f| {
@@ -598,6 +619,11 @@ impl Gateway {
                 let p = self.pub_udp.get_mut(&id).unwrap();
                 match p.socket.recv_from(&mut buf) {
                     Ok((n, de)) => {
+                        if !p.por_remetente.contains_key(&de)
+                            && p.por_remetente.len() >= MAX_REMETENTES_UDP
+                        {
+                            continue;
+                        }
                         let porta_gw = match p.por_remetente.get(&de) {
                             Some(x) => *x,
                             None => {
@@ -693,7 +719,7 @@ impl Gateway {
                             addr: IpAddress::Ipv4(dst),
                             port,
                         }) => self
-                            .destino_real(dst)
+                            .destino_real(dst, port)
                             .map(|r| SocketAddr::V4(SocketAddrV4::new(r, port))),
                         _ => None,
                     };

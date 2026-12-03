@@ -74,9 +74,15 @@ mod real {
 
         /// Carrega o `wpcap.dll` do Npcap (o app não o embute: licença do Npcap).
         fn carregar() -> io::Result<Library> {
-            let caminhos = ["C:\\Windows\\System32\\Npcap\\wpcap.dll", "wpcap.dll"];
+            // Só caminhos absolutos do sistema: um "wpcap.dll" solto seria procurado primeiro na
+            // pasta do executável (ex.: Downloads), onde outra DLL com esse nome rodaria no lugar.
+            let raiz = std::env::var("SystemRoot").unwrap_or_else(|_| "C:\\Windows".into());
+            let caminhos = [
+                format!("{raiz}\\System32\\Npcap\\wpcap.dll"),
+                format!("{raiz}\\System32\\wpcap.dll"),
+            ];
             let mut ultimo = None;
-            for c in caminhos {
+            for c in &caminhos {
                 // SAFETY: carregar uma DLL executa o código de inicialização dela; é o Npcap
                 // instalado pelo usuário, que é o objetivo desta função.
                 match unsafe { Library::new(c) } {

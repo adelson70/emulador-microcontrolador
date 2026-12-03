@@ -94,6 +94,10 @@ fn destino_exportacao(c: &str, exp: &importar::exportar::Exportado) -> PathBuf {
 impl App {
     pub fn novo(lab: Laboratorio, arquivo: Option<PathBuf>, porta: u16) -> Arc<App> {
         let (tx, _) = broadcast::channel(256);
+        let sessoes = Arc::new(exec::Sessoes::default());
+        // O firmware chega ao 127.0.0.1 do PC pelo IP do roteador (como no QEMU), mas não à
+        // API deste app: ela grava e lê arquivos do PC (EMU-SA-01, docs/seguranca).
+        sessoes.rede.bloquear_porta_do_pc(porta);
         Arc::new(App {
             interno: Mutex::new(Interno {
                 lab,
@@ -101,7 +105,7 @@ impl App {
                 arquivo,
             }),
             tx,
-            sessoes: Arc::new(exec::Sessoes::default()),
+            sessoes,
             acks: std::sync::Mutex::new(HashMap::new()),
             clientes: AtomicUsize::new(0),
             seq: AtomicU64::new(1),
@@ -549,6 +553,12 @@ mod testes {
         let mut h = HeaderMap::new();
         h.insert(header::HOST, "evil.com:4810".parse().unwrap());
         assert!(!origem_local(&h, 4810));
+    }
+
+    #[tokio::test]
+    async fn a_rede_do_lab_bloqueia_a_porta_da_api() {
+        let app = App::novo(Laboratorio::novo("t"), None, 4810);
+        assert_eq!(app.sessoes.rede.portas_pc_bloqueadas(), vec![4810]);
     }
 
     #[tokio::test]

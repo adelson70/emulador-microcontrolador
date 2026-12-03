@@ -55,6 +55,9 @@ pub struct ConfigRede {
     pub mac_roteador: Mac,
     /// O IP do roteador alcança o `127.0.0.1` do PC (como no QEMU).
     pub pc_acessivel: bool,
+    /// Portas do PC que o `10.0.N.2` não alcança, mesmo com `pc_acessivel` (a do próprio app:
+    /// o firmware não pode comandar o emulador). Ver docs/seguranca/auditoria-03-12-2026.md.
+    pub portas_pc_bloqueadas: Vec<u16>,
     pub ssid: String,
     /// Quantos eventos de pacote o registro guarda.
     pub eventos: usize,
@@ -67,6 +70,7 @@ impl ConfigRede {
             base: [10, 0, 2],
             mac_roteador: [0x02, 0x53, 0x49, 0x4d, 0x00, 0x02],
             pc_acessivel: true,
+            portas_pc_bloqueadas: Vec::new(),
             ssid: "laboratorio".into(),
             eventos: 10_000,
         }
@@ -140,6 +144,7 @@ impl Rede {
                 base: config.base,
                 nat: config.modo != Modo::Isolada,
                 pc_acessivel: config.pc_acessivel,
+                portas_pc_bloqueadas: config.portas_pc_bloqueadas.clone(),
             },
             0,
         );
@@ -179,6 +184,14 @@ impl Rede {
             }
             Modo::Publicada => {}
         }
+    }
+
+    /// O IP do roteador deixa de alcançar esta porta do PC (a da API do emulador).
+    pub fn bloquear_porta_pc(&mut self, porta: u16) {
+        if !self.config.portas_pc_bloqueadas.contains(&porta) {
+            self.config.portas_pc_bloqueadas.push(porta);
+        }
+        self.gateway.bloquear_porta_pc(porta);
     }
 
     /// IP do roteador (gateway e DNS).
