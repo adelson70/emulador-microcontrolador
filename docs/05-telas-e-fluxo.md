@@ -33,7 +33,7 @@ Abrir app ─► Tela inicial ─► Escolher MCU/placa ─► Bancada (projeto 
 ┌───────────────────────────────────────────────────────────────────────────┐
 │ ▶ Rodar  ⏸  ⏭  ⟳ │ ESP32 DevKit V1 ▾ │ 0:12,4 · 1,0× tempo real │ Wi-Fi ● │
 ├──────────────┬────────────────────────────────────────┬───────────────────┤
-│ Peças        │                                        │ Código (Monaco)   │
+│ Peças        │                                        │ Código (editor)   │
 │ 🔎 buscar    │        protoboard + placa + fios        │ sketch.ino        │
 │ ▸ Básicos    │                                        │                   │
 │ ▸ Sensores   │                                        │                   │
@@ -129,9 +129,67 @@ firmware_carregar ─► (pausado) ─► executar ─► rodando ─► pausar 
   real, 0 = o mais rápido).
 - Mudar peça ou fio com o firmware rodando refaz a netlist sem reiniciar o chip.
 - Sem firmware carregado, `peca_ajustar` só edita a propriedade da peça no laboratório.
-- A tela ainda **não** desenha a execução: as mensagens `execucao` (formato em
-  [14](14-mcp-e-agente.md#executar-fase-3)) chegam ao navegador, mas o painel que as mostra é de
-  outra fase.
+- A tela desenha a execução (seção abaixo) a partir das mensagens `execucao` (formato em
+  [14](14-mcp-e-agente.md#executar-fase-3)).
+
+## Bancada em execução (f2-ui-execucao, 03/12/2026)
+
+```
+┌───────────────────────────────────────────────────────────────────────────────────┐
+│ emulador-mcu  Lab  [Mapa] [Bancada: ESP32 #1 ▾] [Importar] [Exportar]  … Agente ● │
+├───────────────────────────────────────────────────────────────────────────────────┤
+│ Firmware… Compilar │ ▶ Executar  ❚❚ Pausar  ⟳ Reiniciar │ Velocidade 1× ▾ │ rodando · 0:04,20 │
+├──────────┬─────────────────────────────────────────────┬──────────────────────────┤
+│ Peças    │ placa (ESP32 / Uno / Pico) + protoboard     │ [Código] [Peça] [Ativid.]│
+│          │ LED com brilho, OLED, LCD, servo, NeoPixel… │ editor com realce        │
+│          ├─────────────────────────────────────────────┤ Compilar (Ctrl+Enter)    │
+│          │ [Serial] [Plotter] [Lógica] [Compilação]    │                          │
+└──────────┴─────────────────────────────────────────────┴──────────────────────────┘
+```
+
+- **Barra de execução** (só na Bancada de um microcontrolador): `Firmware…` abre um diálogo com
+  arquivo (`.hex`, `.bin`, `.elf`, `.uf2`, vai em base64) ou caminho no disco (arquivo ou pasta do
+  build); `Compilar` compila o código do editor e carrega; `Executar`, `Pausar`, `Reiniciar`;
+  velocidade 1×, 0,5×, 0,1× ou máxima (muda na hora se estiver rodando). Selo com estado
+  (`pausado`, `rodando`, `parado` com o motivo no título) e tempo emulado; nome do firmware e chip.
+- **Placas**: ESP32 DevKit V1 (preta), Arduino Uno (azul-petróleo, pinos de energia/analógicos à
+  esquerda e digitais à direita) e Raspberry Pi Pico (verde, 20 + 18 pinos). Os pinos vêm do
+  catálogo (`placas`). O LED da placa (GPIO2, D13, GP25) acende pelo nível do pino.
+- **Peças vivas**: LED com brilho proporcional (`brilho`), LED RGB, botão (segurar com o mouse
+  aperta quando há firmware), SSD1306 com o framebuffer (bits linha a linha), LCD 16x2/20x4 com o
+  texto, servo com o braço no ângulo, buzzer com a frequência, relé com o LED de acionado, NeoPixel
+  com as cores, DHT22 e HC-SR04 com o valor. Passar o mouse num pino mostra nível, tensão e modo.
+- **Peças novas desenhadas**: NTC, LCD 16x2 e 20x4 (I2C), NeoPixel, MPU6050, microSD e relé com
+  6 pinos (VCC, GND, IN | NC, COM, NO).
+- **Serial**: saída da UART0, envio de texto (fim de linha LF, CR+LF ou nenhum), rolar, limpar. A
+  interface lê com `serial_ler` + `desde` (posição absoluta): não rouba a leitura do agente.
+- **Plotter**: números de cada linha da serial (`1 2 3`, `a:1,b:2`), até 300 pontos por série.
+- **Lógica**: traço dos pinos ligados ao circuito, janela de 2 a 30 s de tempo emulado, exporta
+  VCD. Amostra o estado publicado (até 10 por segundo): pulsos mais curtos não aparecem.
+- **Compilação**: saída do arduino-cli, uso de flash/RAM e dicas em pt-BR.
+- **Código**: editor próprio (sem biblioteca de fora): realce de C/C++/Arduino, números de linha,
+  recuo automático, Tab/Shift+Tab, Ctrl+Enter compila, Ctrl+S guarda no navegador
+  (`localStorage`, por dispositivo). Exemplo por placa no botão `Exemplo`. O servidor grava o código
+  em `<temp>/emulador-mcu/esbocos/esboco_<dispositivo>/` e compila de lá.
+- **Peça**: ao clicar numa peça, a aba mostra as propriedades (controle deslizante para
+  temperatura, umidade, posição, distância, lux, acelerações…) e o estado ao vivo. Com firmware
+  rodando vira `peca_ajustar`; sem firmware, edita a peça.
+- **Importar/Exportar** (barra de cima): importar por arquivo (texto) ou caminho (também `.fzz`);
+  o código importado vai para o editor do dispositivo novo. Exportar Wokwi (`diagram.json`) ou
+  KiCad (`.net`) baixa o arquivo.
+- **Agente**: as ações de execução do agente (`firmware_carregar`, `compilar`, `executar`,
+  `pausar`, `reiniciar`, `serial_escrever`) viram evento; o cursor do agente sai do desenho, vai até
+  o botão da barra (ou o campo da serial) e "clica". `peca_ajustar` aponta para a peça e
+  `pino_definir` para o pino da placa.
+
+### Protocolo usado pela tela (pequenas adições no servidor)
+
+| Mudança | Para quê |
+|---|---|
+| `serial_ler` aceita `desde` (posição absoluta) e devolve `fim` | a tela lê a serial sem mexer no cursor do MCP |
+| `compilar` aceita `codigo` (texto do `.ino`); `pasta` fica opcional | compilar o que está no editor |
+| ações de execução que mudam algo geram `evento` (com `foco.alvo` `controle`, `peca` ou `pino`) | animar o cursor do agente e registrar na Atividade |
+| rotas `/editor.js` e `/execucao.js` | os scripts novos da tela (embutidos no executável) |
 
 ## Linha de comando (sem tela)
 
