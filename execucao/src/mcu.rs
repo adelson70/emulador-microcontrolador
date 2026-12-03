@@ -73,6 +73,12 @@ pub trait McuLigado: Microcontrolador {
     fn rede_receber_quadro(&mut self, _quadro: &[u8]) -> Result<(), String> {
         Err("este microcontrolador não tem Wi-Fi".into())
     }
+
+    /// Quadros WS2812 que um periférico (RMT do ESP32) mandou desde a última chamada, já em
+    /// cores `[R, G, B]` por LED, com o pino de saída. Quem só mexe no pino devolve vazio.
+    fn quadros_ws2812(&mut self) -> Vec<(PinoId, Vec<[u8; 3]>)> {
+        Vec::new()
+    }
 }
 
 /// Converte eventos de modo em eventos de nível do trait (só as saídas).

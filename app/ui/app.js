@@ -371,6 +371,8 @@ function desenharPlaca(tipo) {
       el('rect', { x: meio - 18, y: y + 150, width: 10, height: 10, rx: 2, class: 'placa-led', fill: det.led_rgb ? '#F2F2F2' : '#5BC0EB', stroke: '#888' }, grupo)
         .appendChild(titulo(`LED${det.led_rgb ? ' RGB (WS2812)' : ''} da placa: ${det.led}`));
       txt(meio - 13, y + 172, det.led_rgb ? 'RGB' : 'LED', { tam: 7 });
+      // LED RGB: pintado com a cor do último quadro WS2812 (execucao.js)
+      if (det.led_rgb) el('g', { 'data-vivo': 'placa-rgb', transform: `translate(${meio - 13} ${y + 155})` }, grupo);
     }
     if (det && det.botao_boot) {
       el('rect', { x: meio + 6, y: y + 148, width: 14, height: 14, rx: 2, fill: '#C8C8C8', class: 'placa-botao' }, grupo)
@@ -1056,3 +1058,24 @@ window.addEventListener('DOMContentLoaded', async () => {
   } catch (e) { toast('Não consegui falar com o app: ' + e); }
   conectar();
 });
+
+// ---------------------------------------------------------------- tema claro/escuro
+// Sem escolha salva, segue o sistema. O botão ◐ alterna e guarda a escolha.
+(function tema() {
+  const raiz = document.documentElement;
+  const sistema = window.matchMedia ? window.matchMedia('(prefers-color-scheme: dark)') : null;
+  const salvo = () => { try { return localStorage.getItem('emu-tema'); } catch (_) { return null; } };
+  const aplicar = () => {
+    const t = salvo() || (sistema && sistema.matches ? 'escuro' : 'claro');
+    raiz.setAttribute('data-tema', t);
+  };
+  aplicar();
+  if (sistema && sistema.addEventListener) sistema.addEventListener('change', aplicar);
+  const b = document.getElementById('btn-tema');
+  if (b) b.onclick = () => {
+    const novo = raiz.getAttribute('data-tema') === 'escuro' ? 'claro' : 'escuro';
+    try { localStorage.setItem('emu-tema', novo); } catch (_) { /* sem armazenamento */ }
+    aplicar();
+    if (!salvo()) raiz.setAttribute('data-tema', novo);
+  };
+})();

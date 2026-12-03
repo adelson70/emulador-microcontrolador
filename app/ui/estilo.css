@@ -206,3 +206,33 @@ main { grid-template-columns: 200px 1fr 380px; }
 #lat-aula ul.checagens li { padding: 4px 0; border-bottom: 1px solid var(--borda); }
 #lat-aula ul.checagens li .dica { color: inherit; opacity: .75; margin: 2px 0 0 14px; }
 #btn-gravar.gravando { color: var(--erro); border-color: var(--erro); }
+
+/* Tema escuro: segue o sistema; o botão ◐ fixa claro ou escuro (localStorage). As placas e
+   peças mantêm as cores reais; muda o fundo, os painéis e o texto. */
+:root[data-tema="escuro"] {
+  --fundo: #17181B;
+  --painel: #202226;
+  --borda: #34373D;
+  --texto: #E6E4DF;
+  --suave: #A3A09A;
+  --info: #6F9BEA;
+  color-scheme: dark;
+}
+:root[data-tema="escuro"] .status,
+:root[data-tema="escuro"] .contador,
+:root[data-tema="escuro"] .estado-exec { background: #2C2F35; }
+:root[data-tema="escuro"] #avisos li { background: #26292E; }
+:root[data-tema="escuro"] #atividade li { border-bottom-color: var(--borda); }
+:root[data-tema="escuro"] .quem.usuario { background: #3A3D44; }
+:root[data-tema="escuro"] #barra-exec { background: #1C1E21; }
+:root[data-tema="escuro"] .cartao rect.corpo { fill: #2A2D33; stroke: #4A4E56; }
+:root[data-tema="escuro"] .cartao text { fill: var(--texto); }
+:root[data-tema="escuro"] .cartao .ip { fill: #8FB3F2; }
+:root[data-tema="escuro"] .nuvem { fill: #1F2A3D; }
+:root[data-tema="escuro"] .nuvem.lan { fill: #3A2A1E; }
+:root[data-tema="escuro"] .link { stroke: #8A8F98; }
+:root[data-tema="escuro"] .grafico-fundo { fill: #1C1E21; }
+:root[data-tema="escuro"] .grafico-grade { stroke: #34373D; }
+:root[data-tema="escuro"] .rotulo-pb { fill: #8A877F; }
+:root[data-tema="escuro"] #toast.info { background: #E6E4DF; color: #17181B; }
+#barra-exec button, #lat-aula .linha-codigo button { white-space: nowrap; }

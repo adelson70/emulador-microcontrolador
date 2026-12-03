@@ -92,7 +92,8 @@ Falta:
   de migração 2.x→3.x e de include com caixa errada [A2] [E1] [E2] [E3].
 - Abrir/importar projetos Arduino IDE, PlatformIO, ESP-IDF e Rust (D19) [E4].
 - Pasta `data/` → imagem LittleFS/SPIFFS [D2].
-- Salvar/abrir `projeto.json` e `.zip`; exportar PNG/SVG + **lista de materiais** [G2] [G3] [O7].
+- Salvar/abrir `projeto.json` e `.zip`; ~~exportar PNG/SVG + **lista de materiais**~~ (feito na
+  integração 3, diálogo Exportar) [G2] [G3] [O7].
 - Interface em pt-BR [A6].
 - **Instaladores:** Windows `.exe`/`.msi`/`.zip` portátil; Linux AppImage/`.deb`/`.rpm` [A3]
   ([11](11-plataformas-windows-linux.md)).
@@ -153,7 +154,9 @@ Pronto:
   pino); comandos do usuário por HTTP; sem WebSocket, a página busca `/api/estado` a cada 0,5 s.
 - Protocolo: `serial_ler.desde`/`fim`, `compilar.codigo`, eventos das ações de execução
   (`foco.alvo` = `controle`/`peca`/`pino`) — ver [14](14-mcp-e-agente.md).
-- Roteiro de teste no Obscura (`app/ui/testes/rodar-obscura.sh`): 23/23 na integração 3.
+- Roteiro de teste no Obscura (`app/ui/testes/rodar-obscura.sh`): 23/23 na integração 3; 31/31
+  no rumo à v1.0 (aula, gravação, 7 segmentos, SVG, lista de materiais, tema; o PNG fica de fora
+  porque o Obscura não desenha SVG em canvas).
 
 Falta (desta parte):
 
@@ -163,7 +166,8 @@ Falta (desta parte):
   foram vistos (limites do Obscura). Compilar ESP32/Pico pelo editor (núcleos não baixados).
 - A aba Lógica amostra o estado publicado (até 10 por segundo): pulsos curtos podem sumir; falta
   borda com tempo vinda da sessão. Tema escuro da interface (só editor e serial são escuros).
-- O exemplo do editor para S3/C3/C6 ainda é o do DevKit V1 (GPIO2).
+- ~~O exemplo do editor para S3/C3/C6 ainda é o do DevKit V1 (GPIO2)~~ — exemplos próprios com
+  LED externo no GPIO4 (integração 3).
 
 **Pronto quando:** o roteiro "5 minutos" da [visão](01-visao-e-objetivos.md) funciona num PC
 Windows limpo **e** num Ubuntu 22.04 limpo, instalando pelo pacote, sem Docker/Python/MSYS2.
@@ -320,7 +324,11 @@ Falta:
   compilavam com o FQBN do clássico); testes `esp32c3/c6_hello_world_roda_no_laboratorio`.
 - RISC-V sem ELF e sem boot direto no app (esp32sim marca C3/C6 como *draft*); em debug rodam a
   ~0,1× do tempo real.
-- LED RGB (WS2812) das DevKits é desenhado mas não acende. Strapping do S3 sem o GPIO3 (JTAG).
+- ~~LED RGB (WS2812) das DevKits é desenhado mas não acende~~ — acende pelos quadros do RMT
+  (integração 3): o modelo de placa `PlacaRmt` (`mcus/esp32/src/rmt.rs`) guarda o quadro que o
+  esp32sim decodifica e a bancada pinta o LED da placa e as NeoPixels com o DIN no mesmo pino.
+  WS2812 feito com `digitalWrite` (bit-bang) no S3/C3/C6 ainda não, nem RMT no ESP32 clássico.
+  Strapping do S3 sem o GPIO3 (JTAG).
 - PR no esp32sim (boot_core + STORE4) e depois tirar o remendo. Licença dos hellos S3/C3/C6
   suposta igual à do clássico (o esp32sim não publica NOTICE deles).
 - ~~gravar/reproduzir sessão, modo aula~~ — no servidor, no MCP e na interface (integração 3).
@@ -382,9 +390,9 @@ Pendente, por fase (detalhes nas seções acima):
 
 - **Fase 1:** CI nunca rodou no GitHub; Linux sem medição de desempenho; UART1/2; teste de ouro
   WiFiClient; ocioso 3,35 % (meta < 1 %).
-- **Fase 2:** Tauri e instaladores (fora desta rodada); exportar PNG/SVG e lista de materiais;
+- **Fase 2:** Tauri e instaladores (fora desta rodada); ~~exportar PNG/SVG e lista de materiais~~;
   compilar para ESP32/Pico não verificado (núcleos não baixados); ESP-IDF/Rust e
-  `projeto.json`/`.zip`; tema escuro.
+  `projeto.json`/`.zip`; ~~tema escuro~~ (os dois feitos na integração 3).
 - **Fase 3:** ações de rede fora do `Comando` (sem desfazer nem arquivo); exemplos `webserver` e
   `mqtt` nunca compilados; ESP-NOW e NAT para a internet com firmware real; ponte real; mDNS,
   pcap, falhas, serial externa; uma rede por roteador; 20/100 dispositivos.
@@ -432,6 +440,9 @@ Pedido do dono: "preciso que implemente tudo até chegar na v1". Um agente só, 
   teste que o catálogo do laboratório e o crate `pecas` têm os mesmos pinos.
 - Modo aula e gravar/reproduzir sessão no servidor, MCP (6 ferramentas) e interface (aba Aula,
   Gravar/Reproduzir).
+- LED RGB das DevKits S3/C3/C6 aceso pelos quadros WS2812 do RMT (e NeoPixel no mesmo pino).
+- Tema escuro; exportar SVG/PNG da bancada e lista de materiais (.csv).
+- Roteiro do Obscura com 31 verificações, todas ok.
 
 ## Fase 6 — ESP8266
 

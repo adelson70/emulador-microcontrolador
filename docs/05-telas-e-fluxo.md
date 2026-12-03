@@ -172,7 +172,8 @@ firmware_carregar ─► (pausado) ─► executar ─► rodando ─► pausar 
 - **Placas**: ESP32 DevKit V1 (preta), Arduino Uno (azul-petróleo, pinos de energia/analógicos à
   esquerda e digitais à direita), Arduino Mega 2560 (azul-petróleo, alta: A0–A15 e os pares
   D22–D52 à esquerda, D0–D21 e D23–D53 à direita, LED em D13), Raspberry Pi Pico (verde, 20 + 18
-  pinos) e as DevKits ESP32-S3, C3 e C6 (desenhadas pelo catálogo). Os pinos vêm do
+  pinos) e as DevKits ESP32-S3, C3 e C6 (desenhadas pelo catálogo; o LED RGB da placa acende
+  com a cor do último quadro WS2812 do RMT, `led_rgb_placa` no estado da execução). Os pinos vêm do
   catálogo (`placas`). O LED da placa (GPIO2, D13, GP25) acende pelo nível do pino.
 - **Peças vivas**: LED com brilho proporcional (`brilho`), LED RGB, botão (segurar com o mouse
   aperta quando há firmware), SSD1306 com o framebuffer (bits linha a linha), LCD 16x2/20x4 com o
@@ -260,7 +261,10 @@ Telas tiradas do app rodando, com o Obscura (roteiro em
 | Aba Lógica | implementado | `site/img/logica-uno-1600.webp` |
 | Bancada do ESP32 com boot pela ROM na Serial | implementado | `site/img/esp32-serial-1600.webp` |
 | Cursor do agente clicando na barra de execução | implementado | `site/img/bancada-uno-1600.webp` |
-| Tela inicial, janela do dispositivo com abas, nuvem "Rede do PC" com placa real, aba Rede, Configurações, tema escuro | planejado | — |
+| Aba Aula (enunciado, Corrigir com nota e motivo de cada checagem), Gravar/Reproduzir | implementado (integração 3) | captura do roteiro do Obscura |
+| Tema escuro (segue o sistema; botão ◐ na barra fixa claro/escuro) | implementado (integração 3) | captura do roteiro do Obscura |
+| Exportar SVG/PNG da bancada e lista de materiais (.csv) no diálogo Exportar | implementado (integração 3); PNG não conferido no Obscura (não desenha SVG em canvas) | — |
+| Tela inicial, janela do dispositivo com abas, nuvem "Rede do PC" com placa real, aba Rede, Configurações | planejado | — |
 
 O painel de rede fica no topo da coluna lateral, acima das abas Código/Peça/Atividade, também na
 Bancada (ver o limite em [08](08-roteiro.md)).

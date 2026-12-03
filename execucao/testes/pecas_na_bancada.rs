@@ -17,6 +17,8 @@ struct Falso {
     modos: std::collections::HashMap<u16, ModoMcu>,
     /// (instante, pino, nível) a cada entrega da bancada; `None` = solto.
     entregas: Entregas,
+    /// Quadros WS2812 "do RMT" entregues na primeira chamada.
+    ws2812: Vec<(PinoId, Vec<[u8; 3]>)>,
 }
 
 type Entregas = std::rc::Rc<std::cell::RefCell<Vec<(u64, u16, Option<bool>)>>>;
@@ -32,6 +34,7 @@ impl Falso {
             pendentes: vec![],
             modos: Default::default(),
             entregas: entregas.clone(),
+            ws2812: vec![],
         };
         (f, entregas)
     }
@@ -109,6 +112,9 @@ impl McuLigado for Falso {
     }
     fn vdd(&self) -> f64 {
         3.3
+    }
+    fn quadros_ws2812(&mut self) -> Vec<(PinoId, Vec<[u8; 3]>)> {
+        std::mem::take(&mut self.ws2812)
     }
 }
 
@@ -386,4 +392,37 @@ fn display_7seg_acende_os_segmentos_pela_bancada() {
         execucao::base64::decodificar(v["bits_base64"].as_str().expect("bits do display")).unwrap();
     // uma linha por dígito: a b c d e f g dp, MSB primeiro
     assert_eq!(bits, vec![0b0110_0000], "estado: {v}");
+}
+
+/// Quadros do RMT (sem forma de onda no pino) acendem o LED RGB da DevKit e a NeoPixel ligada
+/// ao pino de saída.
+#[test]
+fn quadro_ws2812_acende_o_led_da_placa_e_a_neopixel() {
+    let mut lab = Laboratorio::novo("t");
+    rodar(
+        &mut lab,
+        json!({"acao":"dispositivo_adicionar","tipo":"esp32-s3-devkitc-1"}),
+    );
+    let disp = lab.dispositivos[0].id.clone();
+    rodar(
+        &mut lab,
+        json!({"acao":"peca_adicionar","dispositivo":disp,"tipo":"neopixel"}),
+    );
+    let id = lab.pecas[0].id.clone();
+    for (de, para) in [("DIN", "GPIO4"), ("VDD", "3V3"), ("VSS", "GND")] {
+        rodar(
+            &mut lab,
+            json!({"acao":"fio_ligar","dispositivo":disp,"de":format!("{id}:{de}"),"para":format!("placa:{para}")}),
+        );
+    }
+    let (mut falso, _) = Falso::novo(vec![]);
+    falso.ws2812 = vec![
+        (PinoId(38), vec![[0x20, 0, 0x10]]),
+        (PinoId(4), vec![[1, 2, 3], [4, 5, 6]]),
+    ];
+    let mut b = bancada(falso, &lab, &disp);
+    b.avancar_ate(Instante::de_ms(2));
+    let e = b.estado();
+    assert_eq!(e["led_rgb_placa"], "#200010", "{e}");
+    assert_eq!(e["pecas"][id.as_str()]["cores"][0], json!([1, 2, 3]), "{e}");
 }

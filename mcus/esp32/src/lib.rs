@@ -195,6 +195,8 @@ macro_rules! com_maquina {
 
 mod ocioso;
 mod rede;
+mod rmt;
+pub use rmt::cores_ws2812;
 
 /// Um ESP32 emulado: ROM, flash, CPU, UART e GPIO.
 pub struct Esp32 {
@@ -213,6 +215,8 @@ pub struct Esp32 {
     salto_ocioso: bool,
     /// Quantos saltos longos foram dados (diagnóstico e testes).
     saltos: u64,
+    /// Quadros WS2812 do RMT (S3, C3 e C6), por pino.
+    rmt: rmt::Fila,
 }
 
 impl Esp32 {
@@ -234,6 +238,8 @@ impl Esp32 {
     /// Como `da_placa`, com o MAC que os eFuses vão informar.
     pub fn da_placa_com_mac(placa: &'static Placa, mac: [u8; 6]) -> Self {
         let chip = placa.chip;
+        let fila_rmt = rmt::Fila::default();
+        let placa_rmt = || Box::new(rmt::PlacaRmt(fila_rmt.clone()));
         let mut maquina = match chip {
             Chip::Esp32 => {
                 let mut m = esp32::machine(mac, placa.flash_bytes);
@@ -264,9 +270,8 @@ impl Esp32 {
                 }
                 // O modelo padrão do S3 no esp32sim é o kit Atech (tela, alto-falante, botões
                 // ligados a pinos). A DevKitC-1 é o módulo puro: as peças vêm da bancada.
-                if let Some(modelo) = esp32s3::board::make_board("none") {
-                    m.bus.board = modelo;
-                }
+                // Como o `none` do esp32sim, mais os quadros do RMT (LED RGB da placa).
+                m.bus.board = placa_rmt();
                 m.bus.attach_board_devices();
                 Maquina::S3(Box::new(m))
             }
@@ -274,15 +279,14 @@ impl Esp32 {
                 // Como o `--chip c3` do esp32sim: o JEDEC da flash segue o tamanho.
                 let mut m = esp32c3::machine(mac, placa.flash_bytes);
                 m.bus.set_flash_size(placa.flash_bytes);
+                m.bus.board = placa_rmt();
                 Maquina::C3(Box::new(m))
             }
             Chip::Esp32C6 => {
                 // Como o `--chip c6` do esp32sim, com o módulo puro (sem placa com tela).
                 let mut m = esp32c6::machine(mac, placa.flash_bytes);
                 m.bus.set_flash_size(placa.flash_bytes);
-                if let Some(modelo) = esp32c6::board::make_board("none") {
-                    m.bus.board = modelo;
-                }
+                m.bus.board = placa_rmt();
                 m.bus.attach_board_devices();
                 Maquina::C6(Box::new(m))
             }
@@ -302,6 +306,7 @@ impl Esp32 {
             reinicios: 0,
             arquivo_flash: None,
             salto_ocioso: true,
+            rmt: fila_rmt,
             saltos: 0,
         }
     }
@@ -704,6 +709,12 @@ impl Esp32 {
     /// Contagem da última conversão do ADC no pino; `None` se o pino não tem ADC.
     pub fn adc_contagem(&self, pino: u8) -> Option<u16> {
         com_maquina!(&self.maquina, m => m.bus.adc_observation(pino)).map(|o| o.raw)
+    }
+
+    /// Quadros WS2812 que o RMT transmitiu desde a última chamada: `(pino, bits)`. Só S3, C3 e
+    /// C6 (o clássico usa o modelo `esp32dev` do esp32sim).
+    pub fn quadros_rmt(&mut self) -> Vec<(u8, Vec<bool>)> {
+        std::mem::take(&mut *self.rmt.lock().unwrap_or_else(|e| e.into_inner()))
     }
 
     /// Aperta o botão de reset: o chip volta ao início do boot com a mesma flash. O relógio

@@ -58,6 +58,17 @@ impl NeoPixel {
         &self.cores
     }
 
+    /// Recebe as cores de um quadro inteiro já decodificado (o RMT do ESP32 entrega assim, sem
+    /// a forma de onda no pino). Conta como uma atualização.
+    pub fn receber_quadro(&mut self, cores: &[[u8; 3]]) {
+        for (i, c) in cores.iter().enumerate().take(self.pixels) {
+            self.cores[i] = *c;
+        }
+        if !cores.is_empty() {
+            self.latches += 1;
+        }
+    }
+
     /// Quantos resets (atualizações) a peça já viu com dados.
     pub fn latches(&self) -> u32 {
         self.latches

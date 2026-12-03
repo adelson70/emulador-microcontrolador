@@ -210,6 +210,9 @@ hello_world avisam `PULADO` no stderr e passam; com `EMULADOR_EXIGIR_ROM=1` (CI)
   de comando funcionam (`--chip esp32c3`/`esp32c6` ou `--placa c3-devkitm-1`).
 - Só a saída da UART0 sai pela fachada (L27). Wi-Fi, BLE e placas com tela existem no esp32sim e
   entram quando o laboratório precisar.
-- O LED RGB das DevKits novas é desenhado, mas não acende: o WS2812 da placa ainda não é peça
-  ligada ao pino (L28).
+- ~~O LED RGB das DevKits novas não acende (L28)~~ — resolvido em 03/12/2026: no S3, C3 e C6 o
+  modelo de placa é o `PlacaRmt` (`src/rmt.rs`), igual ao `none` do esp32sim mais a fila dos
+  quadros que o RMT transmite (`Esp32::quadros_rmt`, `cores_ws2812`). A bancada pinta o LED da
+  placa e as NeoPixels ligadas ao pino. Falta: WS2812 por bit-bang nesses chips e RMT no clássico
+  (o modelo `esp32dev` do esp32sim fica).
 - O ELF do ESP32 clássico com segmentos de flash usa as partições padrão embutidas (L29).

@@ -184,4 +184,12 @@ impl McuLigado for Esp32Ligado {
     fn rede_receber_quadro(&mut self, quadro: &[u8]) -> Result<(), String> {
         self.esp.rede_receber_quadro(quadro)
     }
+
+    fn quadros_ws2812(&mut self) -> Vec<(PinoId, Vec<[u8; 3]>)> {
+        self.esp
+            .quadros_rmt()
+            .into_iter()
+            .map(|(pino, bits)| (PinoId(u16::from(pino)), mcu_esp32::cores_ws2812(&bits)))
+            .collect()
+    }
 }

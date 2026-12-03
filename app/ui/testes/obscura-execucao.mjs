@@ -270,10 +270,54 @@ ok('importa de volta como dispositivo novo', true, await page.evaluate(() => vis
 fs.unlinkSync(arqImp);
 await foto('importado');
 
+// ------------------------------------------------------------ aula e gravação (integração 3)
+const roteiroAula = path.resolve(path.join(path.dirname(new URL(import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1')), '..', '..', '..', 'exemplos', 'aulas', 'pisca-led-gpio2', 'roteiro.json'));
+await page.click('.aba-lat[data-aba="aula"]');
+await page.click('#aula-abrir');
+await page.fill('#aula-caminho', roteiroAula);
+await page.click('#dialogo-ok');
+await page.waitForFunction(() => document.querySelectorAll('#lat-aula ul.checagens li').length >= 4, null, { timeout: 10000 }).catch(() => {});
+ok('aula aberta mostra as checagens', await page.evaluate(() => document.querySelectorAll('#lat-aula ul.checagens li').length >= 4), roteiroAula);
+await page.click('#aula-corrigir');
+await page.waitForFunction(() => document.querySelector('#lat-aula .nota'), null, { timeout: 60000 }).catch(() => {});
+const nota = await page.evaluate(() => (document.querySelector('#lat-aula .nota') || {}).textContent || '');
+ok('corrigir mostra a nota', /Nota \d+ de 100/.test(nota), nota);
+await foto('aula-corrigida');
+await page.click('#aula-fechar');
+const dispGrav = await page.evaluate(() => (estado.dispositivos.find((d) => catalogo.placas.some((p) => p.dispositivo === d.tipo)) || {}).id);
+if (dispGrav) {
+  await page.evaluate((d) => { vista = { tipo: 'bancada', dispositivo: d }; renderizar(); }, dispGrav);
+  await dormir(300);
+}
+await page.click('#btn-gravar');
+await dormir(300);
+ok('gravar liga a gravação', await page.evaluate(() => document.querySelector('#btn-gravar').classList.contains('gravando')));
+await agente('peca_adicionar', { dispositivo: dispGrav, tipo: 'display-7seg' });
+await page.click('#btn-gravar');
+await dormir(1500);
+ok('parar salva a sessão', await page.evaluate(() => !document.querySelector('#btn-gravar').classList.contains('gravando')));
+ok('peça nova (7 segmentos) desenhada', await page.evaluate(() => estado.pecas.some((p) => p.tipo === 'display-7seg')));
+await foto('peca-7seg');
+const svgExp = await page.evaluate(async (d) => { await window.exportarBancada('svg', d); return window.__ultimoDownload; }, dispGrav).catch((e) => ({ nome: '', texto: String(e) }));
+ok('exporta SVG da bancada', svgExp.nome.endsWith('.svg') && svgExp.texto.includes('<svg') && svgExp.texto.includes('<style'), `${svgExp.texto.length} caracteres`);
+const bom = await page.evaluate(async (d) => { await window.exportarBancada('materiais', d); return window.__ultimoDownload; }, dispGrav).catch((e) => ({ nome: '', texto: String(e) }));
+ok('lista de materiais tem a placa e o 7 segmentos', bom.nome.endsWith('.csv') && /7 segmentos/i.test(bom.texto) && /ESP32 DevKit/.test(bom.texto), bom.texto.replace(/\s+/g, ' ').slice(0, 160));
+const pngExp = await page.evaluate(async (d) => { await window.exportarBancada('png', d); return window.__ultimoDownload; }, dispGrav).catch((e) => ({ nome: '', texto: String(e) }));
+// O Obscura não rasteriza SVG em <img>/canvas: o PNG só é conferido num navegador com desenho.
+if (pngExp.nome.endsWith('.png')) ok('exporta PNG da bancada', true, pngExp.texto);
+else console.log(`PULADO exporta PNG da bancada (o Obscura não desenha SVG em canvas): ${String(pngExp.texto).split('\n')[0]}`);
+
 // ------------------------------------------------------------ fim
 await page.click('#btn-mapa');
 await dormir(400);
 await foto('mapa-final');
+const temaAntes = await page.evaluate(() => document.documentElement.getAttribute('data-tema'));
+await page.click('#btn-tema');
+await dormir(300);
+const temaDepois = await page.evaluate(() => document.documentElement.getAttribute('data-tema'));
+ok('botão troca o tema', temaAntes !== temaDepois, `${temaAntes} → ${temaDepois}`);
+await foto(`mapa-tema-${temaDepois}`);
+await page.click('#btn-tema');
 ok('sem erros no console', errosConsole.length === 0, errosConsole.slice(0, 5).join(' || '));
 const recursos = await page.evaluate(() => performance.getEntriesByType('resource').map((r) => r.name).filter((u) => !u.startsWith(location.origin) && !u.startsWith('blob:') && !u.startsWith('data:')));
 ok('sem recurso externo', recursos.length === 0, recursos.join(' '));

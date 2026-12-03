@@ -464,6 +464,15 @@ function desenharLedPlaca(g) {
   if (nivel === 1) el('rect', { x: -9, y: -7, width: 18, height: 14, rx: 3, fill: cor, opacity: 0.35 }, g);
   el('rect', { x: -5, y: -3, width: 10, height: 6, rx: 1, fill: nivel === 1 ? cor : '#4A4A4A', class: nivel === 1 ? 'led-placa aceso' : 'led-placa' }, g);
 }
+function desenharRgbPlaca(g) {
+  const disp = dispAtual();
+  const e = disp && execs[disp];
+  const cor = e && e.led_rgb_placa;
+  if (!cor || cor === '#000000') return;
+  el('rect', { x: -9, y: -9, width: 18, height: 18, rx: 4, fill: cor, opacity: 0.4 }, g);
+  el('rect', { x: -5, y: -5, width: 10, height: 10, rx: 2, fill: cor, class: 'led-placa aceso' }, g)
+    .appendChild(document.createElementNS('http://www.w3.org/2000/svg', 'title')).textContent = `LED RGB da placa: ${cor}`;
+}
 function atualizarVivo() {
   const disp = dispAtual();
   if (!disp || !estado) return;
@@ -471,6 +480,7 @@ function atualizarVivo() {
     const id = g.getAttribute('data-vivo');
     g.textContent = '';
     if (id === 'placa') { desenharLedPlaca(g); return; }
+    if (id === 'placa-rgb') { desenharRgbPlaca(g); return; }
     const p = estado.pecas.find((x) => x.id === id);
     if (p) desenharVivo(p, g);
   });
@@ -955,7 +965,7 @@ function dialogoExportar() {
   if (!micros.length) { erro('não há microcontrolador para exportar'); return; }
   abrirDialogo('Exportar bancada', (corpo) => {
     const f = campo(corpo, 'Formato', criar('select', { id: 'exp-formato' }));
-    for (const [v, t] of [['wokwi', 'Wokwi (diagram.json)'], ['kicad', 'KiCad (netlist .net)']]) { const o = document.createElement('option'); o.value = v; o.textContent = t; f.appendChild(o); }
+    for (const [v, t] of [['wokwi', 'Wokwi (diagram.json)'], ['kicad', 'KiCad (netlist .net)'], ['svg', 'Imagem SVG da bancada'], ['png', 'Imagem PNG da bancada'], ['materiais', 'Lista de materiais (.csv)']]) { const o = document.createElement('option'); o.value = v; o.textContent = t; f.appendChild(o); }
     const s = campo(corpo, 'Dispositivo', criar('select', { id: 'exp-disp' }));
     for (const d of micros) { const o = document.createElement('option'); o.value = d.id; o.textContent = d.nome; s.appendChild(o); }
     s.value = dispAtual() || micros[0].id;
@@ -964,6 +974,7 @@ function dialogoExportar() {
   });
 }
 async function exportar(formato, disp) {
+  if (formato === 'svg' || formato === 'png' || formato === 'materiais') return exportarLocal(formato, disp);
   const d = await pedir({ acao: 'laboratorio_exportar', formato, dispositivo: disp });
   const ext = d.extensao || (formato === 'kicad' ? 'net' : 'json');
   baixar(`${d.dispositivo || disp}.${ext}`, d.conteudo, ext === 'json' ? 'application/json' : 'text/plain');
@@ -971,6 +982,86 @@ async function exportar(formato, disp) {
   return d;
 }
 window.exportarBancada = exportar;
+
+// SVG/PNG da bancada (com o CSS embutido, sem o cursor do agente) e lista de materiais.
+function svgDaBancada() {
+  const tela = $('#tela');
+  const copia = tela.cloneNode(true);
+  copia.querySelectorAll('#camada-cursor, .selecao, .marcado').forEach((e) => e.remove());
+  const caixa = conteudo.getBBox();
+  const m = 20;
+  copia.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
+  copia.setAttribute('viewBox', `${caixa.x - m} ${caixa.y - m} ${caixa.width + 2 * m} ${caixa.height + 2 * m}`);
+  copia.setAttribute('width', Math.round(caixa.width + 2 * m));
+  copia.setAttribute('height', Math.round(caixa.height + 2 * m));
+  let css = '';
+  for (const folha of document.styleSheets) {
+    try { for (const r of folha.cssRules) css += r.cssText + '\n'; } catch (_) { /* folha de fora */ }
+  }
+  const estilo = document.createElementNS('http://www.w3.org/2000/svg', 'style');
+  estilo.textContent = css;
+  copia.insertBefore(estilo, copia.firstChild);
+  const fundo = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
+  for (const [k, v] of Object.entries({ x: caixa.x - m, y: caixa.y - m, width: caixa.width + 2 * m, height: caixa.height + 2 * m, fill: getComputedStyle(document.body).backgroundColor })) fundo.setAttribute(k, v);
+  copia.insertBefore(fundo, estilo.nextSibling);
+  return { texto: new XMLSerializer().serializeToString(copia), largura: caixa.width + 2 * m, altura: caixa.height + 2 * m };
+}
+function listaDeMateriais(disp) {
+  const d = estado.dispositivos.find((x) => x.id === disp);
+  const placa = d && catalogo.placas.find((p) => p.dispositivo === d.tipo);
+  const linhas = [['quantidade', 'item', 'detalhes']];
+  const td = d && (catalogo.dispositivos || []).find((t) => t.id === d.tipo);
+  if (placa) linhas.push([1, (td && td.nome) || d.tipo, d.nome || d.id]);
+  const grupos = new Map();
+  for (const p of estado.pecas.filter((x) => x.dispositivo === disp)) {
+    const tp = catalogo.pecas.find((t) => t.id === p.tipo);
+    const pr = p.propriedades || {};
+    const det = [pr.ohms !== undefined ? `${pr.ohms} Ω` : '', pr.cor || '', pr.pixels ? `${pr.pixels} LEDs` : '', pr.endereco || ''].filter(Boolean).join(', ');
+    const chave = `${tp ? tp.nome : p.tipo}|${det}`;
+    grupos.set(chave, (grupos.get(chave) || 0) + 1);
+  }
+  for (const [chave, n] of [...grupos].sort()) { const [nome, det] = chave.split('|'); linhas.push([n, nome, det]); }
+  const fios = estado.fios.filter((f) => f.dispositivo === disp).length;
+  if (fios) linhas.push([fios, 'fio jumper', '']);
+  return linhas.map((l) => l.map((c) => /[;"\n]/.test(String(c)) ? `"${String(c).replace(/"/g, '""')}"` : c).join(';')).join('\r\n') + '\r\n';
+}
+async function exportarLocal(formato, disp) {
+  if (!vista || vista.tipo !== 'bancada' || vista.dispositivo !== disp) { vista = { tipo: 'bancada', dispositivo: disp }; renderizar(); }
+  if (formato === 'materiais') {
+    const csv = listaDeMateriais(disp);
+    baixar(`${disp}-materiais.csv`, '\ufeff' + csv, 'text/csv');
+    aviso(`Lista de materiais de ${disp} exportada`);
+    return { conteudo: csv };
+  }
+  const s = svgDaBancada();
+  if (formato === 'svg') {
+    baixar(`${disp}.svg`, s.texto, 'image/svg+xml');
+    aviso(`Exportado ${disp}.svg`);
+    return { conteudo: s.texto };
+  }
+  const img = new Image();
+  const url = URL.createObjectURL(new Blob([s.texto], { type: 'image/svg+xml' }));
+  await new Promise((ok, falha) => { img.onload = ok; img.onerror = () => falha(new Error('não consegui desenhar a bancada')); img.src = url; });
+  const escala = 2;
+  const c = document.createElement('canvas');
+  c.width = Math.round(s.largura * escala);
+  c.height = Math.round(s.altura * escala);
+  c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+  URL.revokeObjectURL(url);
+  const blob = await new Promise((ok) => c.toBlob(ok, 'image/png'));
+  if (!blob) throw new Error('não consegui gerar o PNG');
+  const u = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = u;
+  a.download = `${disp}.png`;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(u), 2000);
+  window.__ultimoDownload = { nome: `${disp}.png`, texto: `png ${blob.size} bytes` };
+  aviso(`Exportado ${disp}.png`);
+  return { bytes: blob.size };
+}
 
 // ---------------------------------------------------------------- aula e gravação
 let gravando = false;

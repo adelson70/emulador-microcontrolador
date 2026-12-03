@@ -173,6 +173,8 @@ pub struct Bancada {
     sondas_cfg: BTreeMap<String, Sonda>,
     sondas: HashMap<String, SondaViva>,
     avisos_lab: Vec<String>,
+    /// Última cor `[R, G, B]` do LED RGB (WS2812) da placa, para as DevKits que têm um.
+    led_rgb: Option<[u8; 3]>,
 }
 
 fn valor_f64(v: &Value) -> Option<f64> {
@@ -283,6 +285,7 @@ impl Bancada {
             sondas_cfg: BTreeMap::new(),
             sondas: HashMap::new(),
             avisos_lab: vec![],
+            led_rgb: None,
         };
         b.reconstruir(lab);
         Ok(b)
@@ -599,6 +602,7 @@ impl Bancada {
             let ate = self.mcu.agora().max(fim);
             self.processar(ate);
             self.drenar_serial();
+            self.drenar_ws2812();
             if estado != Estado::Rodando {
                 break;
             }
@@ -938,6 +942,47 @@ impl Bancada {
         }
     }
 
+    /// Quadros WS2812 que o chip mandou por periférico (RMT): acendem o LED RGB da placa e as
+    /// NeoPixels com o DIN no mesmo nó do pino.
+    fn drenar_ws2812(&mut self) {
+        let quadros = self.mcu.quadros_ws2812();
+        if quadros.is_empty() {
+            return;
+        }
+        let led = laboratorio::catalogo::detalhes_de(self.placa.dispositivo)
+            .filter(|d| d.led_rgb)
+            .and_then(|d| d.led)
+            .and_then(|n| self.placa.numero_do_pino(n));
+        for (pino, cores) in quadros {
+            if led == Some(pino.0) {
+                if let Some(c) = cores.first() {
+                    self.led_rgb = Some(*c);
+                }
+            }
+            let Some(no) = self.pinos.iter().find(|p| p.pino == pino).map(|p| p.no) else {
+                continue;
+            };
+            for v in &mut self.pecas {
+                let Kind::Modelo(m) = &mut v.kind else {
+                    continue;
+                };
+                let din = m.peca.indice_pino("DIN");
+                if v.tipo != "neopixel"
+                    || din.and_then(|i| m.pinos.get(i)).map(|p| p.no) != Some(no)
+                {
+                    continue;
+                }
+                if let Some(np) = m
+                    .peca
+                    .como_any_mut()
+                    .and_then(|a| a.downcast_mut::<pecas::NeoPixel>())
+                {
+                    np.receber_quadro(&cores);
+                }
+            }
+        }
+    }
+
     fn drenar_serial(&mut self) {
         if let Ok(b) = self.mcu.uart_ler(0) {
             self.serial.extend(b);
@@ -1254,6 +1299,11 @@ impl Bancada {
             .collect();
         let mut avisos: Vec<String> = self.avisos_lab.clone();
         avisos.extend(self.circ.avisos().iter().map(|a| a.mensagem()));
-        json!({ "pinos": pinos, "pecas": pecas, "avisos_eletricos": avisos })
+        let led_rgb = self
+            .led_rgb
+            .map(|[r, g, b]| format!("#{r:02x}{g:02x}{b:02x}"));
+        json!({
+            "pinos": pinos, "pecas": pecas, "avisos_eletricos": avisos, "led_rgb_placa": led_rgb,
+        })
     }
 }
