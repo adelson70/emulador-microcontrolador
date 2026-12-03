@@ -5,7 +5,10 @@ use rede::http::ServidorHttp;
 use rede::mqtt::{cliente, Broker};
 use rede::ponte::PortaExterna;
 use rede::quadro::{mac_texto, quadro_udp, Eth, BROADCAST};
-use rede::{Alcance, ConfigRede, Destino80211, ErroRede, Modo, Protocolo, Rede, TipoPorta};
+use rede::{
+    Alcance, ConfigRede, Destino80211, ErroRede, Modo, Protocolo, Rede, TipoPorta,
+    MAX_REMETENTES_UDP,
+};
 use std::io::{Read, Write};
 use std::net::{Ipv4Addr, TcpListener, TcpStream};
 use std::sync::atomic::{AtomicU16, Ordering};
@@ -793,4 +796,104 @@ fn roteador_nao_responde_arp_pelo_ip_de_um_vizinho() {
         .filter(|e| e.resumo.starts_with(&format!("{ib} ")))
         .count();
     assert_eq!(respostas_do_roteador, 0);
+}
+
+/// Manda um UDP cru do dispositivo (porta de cabo) para `destino:porta_pc` e diz se o socket do
+/// PC em `127.0.0.1:porta_pc` recebeu.
+fn udp_cru_chega_ao_pc(cfg: ConfigRede, destino: Option<Ipv4Addr>, bloquear: bool) -> bool {
+    let pc = std::net::UdpSocket::bind("127.0.0.1:0").unwrap();
+    pc.set_nonblocking(true).unwrap();
+    let porta_pc = pc.local_addr().unwrap().port();
+    let mut cfg = cfg;
+    if bloquear {
+        cfg.portas_pc_bloqueadas.push(porta_pc);
+    }
+    let mut r = Rede::nova(cfg);
+    let destino = destino.unwrap_or_else(|| r.ip_roteador());
+    let porta = r.conectar(mac(5), TipoPorta::Cabo);
+    let q = quadro_udp(
+        &r.mac_roteador(),
+        &mac(5),
+        Ipv4Addr::new(10, 0, 2, 50),
+        destino,
+        4000,
+        porta_pc,
+        b"firmware",
+    );
+    let t = r.agora_us() + PASSO_US;
+    r.enviar(porta, &q, t);
+    let mut b = [0u8; 64];
+    ate(&mut r, 300, |_| pc.recv_from(&mut b).is_ok())
+}
+
+/// Auditoria de segurança (EMU-SA-01): o loopback do PC só é alcançado pelo IP do roteador, com
+/// `pc_acessivel`, e nunca nas portas bloqueadas (a API do emulador).
+#[test]
+fn loopback_do_pc_so_pelo_roteador_e_fora_das_portas_bloqueadas() {
+    let nat = ConfigRede::padrao(Modo::Nat);
+    // Controle: 10.0.2.2:porta chega ao 127.0.0.1:porta do PC.
+    assert!(udp_cru_chega_ao_pc(nat.clone(), None, false));
+    // A porta bloqueada não chega.
+    assert!(!udp_cru_chega_ao_pc(nat.clone(), None, true));
+    // 127.0.0.1 direto do dispositivo não é atalho para o loopback do PC.
+    assert!(!udp_cru_chega_ao_pc(
+        nat.clone(),
+        Some(Ipv4Addr::LOCALHOST),
+        false
+    ));
+    // Com o PC inacessível, nem pelo roteador nem pelo 127.0.0.1.
+    let mut fechado = nat;
+    fechado.pc_acessivel = false;
+    assert!(!udp_cru_chega_ao_pc(fechado.clone(), None, false));
+    assert!(!udp_cru_chega_ao_pc(
+        fechado,
+        Some(Ipv4Addr::LOCALHOST),
+        false
+    ));
+}
+
+/// Auditoria de segurança (EMU-SA-03): uma porta UDP publicada guarda no máximo
+/// `MAX_REMETENTES_UDP` remetentes; um remetente novo além disso é ignorado (o mapa não cresce
+/// sem fim com origens forjadas da LAN). Quem já está no mapa continua chegando.
+#[test]
+fn udp_publicado_limita_remetentes_distintos() {
+    let mut r = rede(Modo::Nat);
+    let a = r.adicionar_estacao("esp", mac(1), TipoPorta::Wifi);
+    assert!(ate(&mut r, 3000, |r| r.estacao(a).ip().is_some()));
+    let s = r.estacao(a).udp_abrir(9000);
+    let (_, porta_pc) = r.publicar_udp(mac(1), 9000, 0, Alcance::Local).unwrap();
+    let mut recebidos = 0usize;
+    let contar = |r: &mut Rede| {
+        let t = r.agora_us() + PASSO_US;
+        r.avancar(t);
+        let mut n = 0;
+        while r.estacao(a).udp_receber(s).is_some() {
+            n += 1;
+        }
+        n
+    };
+    let mut primeiro = None;
+    for i in 0..MAX_REMETENTES_UDP + 1 {
+        let pc = std::net::UdpSocket::bind("127.0.0.1:0").unwrap();
+        pc.send_to(b"x", ("127.0.0.1", porta_pc)).unwrap();
+        recebidos += contar(&mut r);
+        if i == 0 {
+            primeiro = Some(pc);
+        }
+    }
+    for _ in 0..40 {
+        recebidos += contar(&mut r);
+        std::thread::sleep(Duration::from_millis(1));
+    }
+    assert_eq!(recebidos, MAX_REMETENTES_UDP);
+    // Um remetente que já estava no mapa segue funcionando.
+    primeiro
+        .unwrap()
+        .send_to(b"y", ("127.0.0.1", porta_pc))
+        .unwrap();
+    for _ in 0..40 {
+        recebidos += contar(&mut r);
+        std::thread::sleep(Duration::from_millis(1));
+    }
+    assert_eq!(recebidos, MAX_REMETENTES_UDP + 1);
 }

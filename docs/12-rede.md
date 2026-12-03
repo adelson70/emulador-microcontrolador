@@ -67,9 +67,14 @@ Código em [`rede/`](../rede). Tudo anda por um relógio de simulação em micro
 - **Roteador = PC.** Como no QEMU, `10.0.N.2` dentro do laboratório é o `127.0.0.1` do PC:
   o dispositivo que abre `10.0.2.2:8080` fala com o que escuta em `localhost:8080`. Dá para
   desligar (`ConfigRede::pc_acessivel`).
+  Exceções (auditoria de 03/12/2026, EMU-SA-01): a porta da API do próprio app nunca é alcançada
+  (`ConfigRede::portas_pc_bloqueadas`, preenchida por `App::novo`), e um destino `127.x` vindo do
+  dispositivo é descartado (o loopback do PC só pelo IP do roteador).
 - **Servidores de serviço** (HTTP, MQTT) têm MAC e IP fixos (o IP do Mapa) e nome no DNS.
 - **Publicar exige modo.** Isolada: nada. NAT: só `127.0.0.1`. Publicada: também `0.0.0.0`
   (`Alcance::Lan`). Sair de Publicada fecha as portas da LAN; ir para Isolada fecha todas.
+- **Porta UDP publicada** guarda no máximo 256 remetentes (`MAX_REMETENTES_UDP`); remetente novo além
+  disso é ignorado (EMU-SA-03).
 - **Eventos** são registrados na entrada do switch (um por quadro, não um por cópia do
   broadcast), com o texto do protocolo ("DHCP Offer", "GET /", "PUBLISH sala/temp").
 - **ICMP** para fora: a pilha do roteador aceita "qualquer IP", então ele deve responder ao ping

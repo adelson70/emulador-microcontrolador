@@ -147,6 +147,9 @@ struct Interno {
     descartados: u64,
     simulacao: bool,
     filtro: Option<Vec<Protocolo>>,
+    /// Portas do PC que nenhum roteador alcança (a API do app: o firmware não comanda o
+    /// emulador). Ver docs/seguranca/auditoria-03-12-2026.md, EMU-SA-01.
+    portas_pc_bloqueadas: Vec<u16>,
 }
 
 /// A rede de todo o laboratório. Compartilhada (`Arc`) entre o servidor e as sessões.
@@ -253,6 +256,7 @@ impl Interno {
         let base = base_da_sub_rede(sub).unwrap_or([10, 0, 2]);
         let wifi = self.wifi.get(roteador).cloned().unwrap_or_default();
         let mut cfg = ConfigRede::padrao(Modo::Nat);
+        cfg.portas_pc_bloqueadas = self.portas_pc_bloqueadas.clone();
         cfg.base = base;
         cfg.mac_roteador = [0x02, 0x53, 0x49, 0x4d, 0x00, base[2]];
         cfg.ssid = wifi.ssid;
@@ -327,6 +331,24 @@ impl Interno {
 impl RedeLaboratorio {
     pub fn nova() -> Self {
         Self::default()
+    }
+
+    /// Nenhum dispositivo alcança esta porta do PC pelo roteador (`10.0.N.2:porta`). O servidor
+    /// bloqueia a porta da própria API: sem isso o firmware mandaria comandos ao emulador
+    /// (gravar arquivos no PC, por exemplo).
+    pub fn bloquear_porta_do_pc(&self, porta: u16) {
+        let mut i = self.interno.lock().unwrap();
+        if !i.portas_pc_bloqueadas.contains(&porta) {
+            i.portas_pc_bloqueadas.push(porta);
+        }
+        for r in i.redes.values_mut() {
+            r.rede.bloquear_porta_pc(porta);
+        }
+    }
+
+    /// Portas do PC bloqueadas para os dispositivos.
+    pub fn portas_pc_bloqueadas(&self) -> Vec<u16> {
+        self.interno.lock().unwrap().portas_pc_bloqueadas.clone()
     }
 
     /// Refaz as redes a partir do Mapa. Uma rede só é recriada se os membros dela mudaram (o
