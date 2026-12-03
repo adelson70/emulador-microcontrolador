@@ -1,0 +1,61 @@
+# Gera os executáveis de Windows e Linux nos servidores do GitHub e anexa à release.
+# Dispara ao enviar uma tag v* (ex.: git tag v0.1.0 && git push origin v0.1.0) ou manualmente.
+name: release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Tag da release (ex.: v0.1.0)"
+        required: true
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            nome: windows-x86_64
+            exe: emulador-mcu.exe
+          - os: ubuntu-22.04
+            nome: linux-x86_64
+            exe: emulador-mcu
+    runs-on: ${{ matrix.os }}
+    env:
+      TAG: ${{ github.event.inputs.tag || github.ref_name }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: Testes
+        run: cargo test --workspace --locked
+      - name: Compilar (release)
+        run: cargo build --release --locked -p emulador-mcu
+      - name: Empacotar
+        shell: bash
+        run: |
+          pasta="emulador-mcu-${{ matrix.nome }}"
+          mkdir -p "$pasta"
+          cp "target/release/${{ matrix.exe }}" "$pasta/"
+          cp -r exemplos README.md LICENSE-MIT LICENSE-APACHE "$pasta/"
+          if [ -f THIRD_PARTY_LICENSES ]; then cp THIRD_PARTY_LICENSES "$pasta/"; fi
+          if [ "${{ runner.os }}" = "Windows" ]; then
+            7z a "$pasta.zip" "$pasta" > /dev/null
+            echo "ARQUIVO=$pasta.zip" >> "$GITHUB_ENV"
+          else
+            tar czf "$pasta.tar.gz" "$pasta"
+            echo "ARQUIVO=$pasta.tar.gz" >> "$GITHUB_ENV"
+          fi
+      - name: Anexar à release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view "$TAG" > /dev/null 2>&1 || gh release create "$TAG" --title "$TAG" --notes-file .github/notas-release.md --prerelease || true
+          gh release upload "$TAG" "$ARQUIVO" --clobber

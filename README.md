@@ -6,8 +6,19 @@ abra o programa, escolha o microcontrolador (começando pelo **ESP32**), monte o
 saída para a internet), monitor serial e componentes (LED, botão, sensores, displays…).
 
 > **Estado (03/12/2026):** laboratório ao vivo + **MCP para agentes de IA** funcionando (montar
-> Mapa, rede, bancada, peças e fios, com o cursor do agente na tela). A emulação do chip (rodar o
-> firmware) é a fase 1, ainda por fazer. Veja o [roteiro](docs/08-roteiro.md).
+> Mapa, rede, bancada, peças e fios, com o cursor do agente na tela), importação do Wokwi e o
+> **firmware do ESP32 rodando** com a serial no terminal (`emulador-mcu rodar`). Falta ligar o
+> firmware às peças e à tela. Veja o [roteiro](docs/08-roteiro.md).
+
+## Baixar
+
+Site: **https://adelson70.github.io/emulador-microcontrolador/** ·
+[Windows (.zip)](https://github.com/adelson70/emulador-microcontrolador/releases/latest/download/emulador-mcu-windows-x86_64.zip) ·
+[Linux (.tar.gz)](https://github.com/adelson70/emulador-microcontrolador/releases/latest/download/emulador-mcu-linux-x86_64.tar.gz) ·
+[todas as versões](https://github.com/adelson70/emulador-microcontrolador/releases)
+
+Os executáveis são gerados pelo GitHub Actions (`.github/workflows/release.yml`) ao enviar uma tag
+`v*`. O site fica em `site/` e é publicado pelo `.github/workflows/site.yml`.
 
 ## Usar agora
 

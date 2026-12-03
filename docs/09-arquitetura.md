@@ -20,7 +20,10 @@ emulador-microcontrolador/
 │                         ROMs (achar/baixar com SHA-256), detecção do firmware; testes/ de ouro
 ├── app/cli/              binário emulador-mcu (abrir | mcp | rodar)
 ├── app/ui/               index.html, app.js, estilo.css (Mapa, Bancada, cursor do agente)
-└── exemplos/             laboratorio-iot.json
+├── exemplos/             laboratorio-iot.json
+├── site/                 site do projeto (GitHub Pages, workflow site.yml)
+├── assets/               logo em SVG
+└── .github/workflows/    release.yml (executáveis Windows/Linux por tag v*), site.yml
 ```
 
 Rodar: `cargo run -p emulador-mcu -- abrir exemplos/laboratorio-iot.json`. Testes: `cargo test --workspace`.
