@@ -7,7 +7,7 @@ pastas que ainda não existem. Atualizar junto com o código.
 
 ```
 emulador-microcontrolador/
-├── Cargo.toml            workspace (15 membros)
+├── Cargo.toml            workspace (18 membros)
 ├── nucleo/               trait Microcontrolador + tipos comuns, sem dependências e sem E/S:
 │                         tempo.rs (Instante, Relogio, D13), pino.rs (PinoId, Nivel, EventoPino),
 │                         firmware.rs (Firmware, FormatoFirmware), erro.rs, microcontrolador.rs
@@ -50,7 +50,15 @@ emulador-microcontrolador/
 │                         Usado pela bancada de `execucao`
 ├── pecas/                comportamento das peças: trait Peca, decodificadores I2C/SPI, DHT22,
 │                         HC-SR04, SSD1306, LCD I2C, servo, NeoPixel, MPU6050, buzzer, relé,
-│                         botão, analógicas, SD; `Banco` de teste. Usado pela bancada de `execucao`
+│                         botão, analógicas, SD, L298N, motor DC, passo (28BYJ-48, A4988), touch,
+│                         encoder, teclado 4x4, 7 segmentos, BME280, DS18B20, GPS; UART e 1-Wire
+│                         genéricos; declarativa.rs (peças JSON + SVG do usuário, D7); radio/
+│                         (SX1276, nRF24L01+ sobre o crate `radio`); `Banco` de teste. Usado pela
+│                         bancada de `execucao`
+├── radio/                o "ar" dos rádios virtuais, sem dependências: alcance (RSSI por
+│                         distância), colisão, perda com semente, tempo no ar de LoRa/nRF24/BLE
+├── sessao/               gravar e reproduzir sessão (`Ensaio` num relógio emulado único,
+│                         `*.sessao.json`) e modo aula (`Roteiro` com checagens e nota 0–100)
 ├── compilar/             arduino-cli e mklittlefs sob demanda (SHA-256 fixado), núcleo por projeto,
 │                         dicas em pt-BR, LittleFS
 ├── desempenho/           medir | adotar | listar e cargo bench (8 cenários); linha de base em
@@ -59,11 +67,18 @@ emulador-microcontrolador/
 │                         chips ESP32, S3, C3 e C6 (RISC-V, crates esp32c3/esp32c6 do esp32sim);
 │                         placas, flash em arquivo, ELF, trace de GPIO, ROMs com SHA-256;
 │                         rede.rs: gancho de quadros Ethernet crus (modo relé do esp32sim)
-├── mcus/avr/             crate mcu-avr: ATmega328P (port do avr8js). API própria (`Atmega328p`);
-│                         o adaptador para o trait fica em execucao/src/avr.rs
-├── mcus/rp2040/          crate mcu-rp2040: RP2040 (port do rp2040js), .bin e .uf2. API própria
-│                         (`Rp2040`); o adaptador fica em execucao/src/rp2040.rs
-├── app/cli/              binário emulador-mcu (abrir | mcp | rodar [--chip atmega328p|rp2040] |
+├── mcus/esp8266/         crate mcu-esp8266: Lx106 sobre o esp32sim, UART, GPIO, FRC1/2, SPI0 +
+│                         flash, imagem 0xE9 e ELF, funções da ROM em Rust (boot direto), placas
+│                         NodeMCU, D1 mini e ESP-01
+├── mcus/avr/             crate mcu-avr: ATmega328P e ATmega2560 (port do avr8js; `McuAvr` por
+│                         `Modelo`), SPI, TWI, watchdog, comparador; o adaptador para o trait fica
+│                         em execucao/src/avr.rs (Uno e Mega)
+├── mcus/rp2040/          crate mcu-rp2040: RP2040 (port do rp2040js), dois núcleos, PIO, DMA, PWM,
+│                         ADC, I2C, SPI, RTC; .bin, .uf2 e ELF; bootrom B2 sob demanda (SHA-256);
+│                         firmware/ (fontes Rust dos firmwares de teste, fora do workspace) e
+│                         dados/firmware/*.elf. API própria (`Rp2040`); o adaptador fica em
+│                         execucao/src/rp2040.rs
+├── app/cli/              binário emulador-mcu (abrir | mcp | rodar [--chip atmega328p|rp2040|esp8266] |
 │                         compilar)
 ├── app/ui/               index.html, app.js (Mapa, Bancada, placas, cursor do agente), execucao.js
 │                         (barra de execução, Serial, Plotter, Lógica, Compilação, peças vivas),

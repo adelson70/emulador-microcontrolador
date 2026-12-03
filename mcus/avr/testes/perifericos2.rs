@@ -97,7 +97,13 @@ fn spi_modo_3_lsb_primeiro_e_miso_lido_do_pino() {
     let tr = m.spi_transferencias();
     assert_eq!(tr[0].fim - tr[0].inicio, 128);
     assert_eq!(tr[0].recebido, 0x00);
-    let ev = m.eventos_gpio();
+    // Ao ligar o SPI com CPOL = 1, o SCK vai do 0 da porta para o repouso em 1 (uma subida
+    // real, antes da transferência). Só contam as bordas da transferência.
+    let ev: Vec<_> = m
+        .eventos_gpio()
+        .into_iter()
+        .filter(|e| e.ciclo >= tr[0].inicio)
+        .collect();
     // Modo 3: amostra na subida (segunda borda); repouso em 1.
     let bits = mosi_nas_subidas(&ev, Porta::B, 5, 3);
     assert_eq!(bits.len(), 8);
@@ -144,7 +150,11 @@ fn twi_start_e_stop_nos_pinos_com_tempo_do_twbr() {
     let mut m = carregar(&p.p(rjmp(-1)));
     m.executar_ciclos(1000);
     assert_eq!(m.espiar_dados(TWSR) & 0xF8, 0xF8, "barramento livre");
-    assert_eq!(m.espiar_dados(TWCR) & 0x10, 0, "TWSTO volta a 0 depois do STOP");
+    assert_eq!(
+        m.espiar_dados(TWCR) & 0x10,
+        0,
+        "TWSTO volta a 0 depois do STOP"
+    );
     let ev = m.eventos_gpio();
     // SDA = PC4, SCL = PC5. Linha "baixa" = pino como saída em 0 (dreno aberto).
     let baixo = |e: &EventoGpio, b: u8| e.saida(b) && !e.nivel(b);
@@ -187,10 +197,22 @@ fn watchdog_reinicia_em_16_ms_e_marca_wdrf() {
     m.executar_ciclos(255_000);
     assert_eq!(m.resets_watchdog(), 0);
     m.executar_ciclos(2_000);
-    assert_eq!(m.resets_watchdog(), 1, "2048 ciclos de 128 kHz = 256 000 a 16 MHz");
+    assert_eq!(
+        m.resets_watchdog(),
+        1,
+        "2048 ciclos de 128 kHz = 256 000 a 16 MHz"
+    );
     assert_eq!(m.espiar_dados(MCUSR) & 0x08, 0x08, "WDRF");
-    assert_eq!(m.espiar_dados(WDTCSR) & 0x08, 0x08, "continua ligado depois do reset");
-    assert_eq!(m.registrador(20), 1, "registradores zerados e o programa recomeçou");
+    assert_eq!(
+        m.espiar_dados(WDTCSR) & 0x08,
+        0x08,
+        "continua ligado depois do reset"
+    );
+    assert_eq!(
+        m.registrador(20),
+        1,
+        "registradores zerados e o programa recomeçou"
+    );
 }
 
 #[test]
@@ -257,9 +279,15 @@ fn power_down_nao_acorda_com_timer_e_acorda_com_int0_em_nivel() {
     let isr_int0 = escrever(Prog::novo().p(inc(21)), EIMSK, 0).p(RETI);
     let isr_t0 = Prog::novo().p(inc(22)).p(RETI);
     let mut m = carregar(&com_vetores(&[(1, isr_int0), (16, isr_t0)], &p));
+    // INT0 por nível baixo: PD2 em 1 até a hora de acordar (pino solto lê 0 e dispararia já).
+    m.definir_pino(Porta::D, 2, Some(true));
     m.executar_ciclos(100_000);
     assert!(m.dormindo());
-    assert_eq!(m.registrador(22), 0, "estouro do timer não acorda power-down");
+    assert_eq!(
+        m.registrador(22),
+        0,
+        "estouro do timer não acorda power-down"
+    );
     let t0 = m.ciclos();
     m.definir_pino(Porta::D, 2, Some(false));
     while m.registrador(21) == 0 {
@@ -296,7 +324,11 @@ fn adc_disparado_pelo_estouro_do_timer0() {
     m.executar_ciclos(200);
     assert_eq!(m.espiar_dados(ADCSRA) & 0x40, 0, "ainda não disparou");
     m.executar_ciclos(150);
-    assert_eq!(m.espiar_dados(ADCSRA) & 0x40, 0x40, "TOV0 disparou a conversão");
+    assert_eq!(
+        m.espiar_dados(ADCSRA) & 0x40,
+        0x40,
+        "TOV0 disparou a conversão"
+    );
     m.executar_ciclos(4_000);
     assert_eq!(
         u16::from(m.espiar_dados(ADCH)) << 8 | u16::from(m.espiar_dados(ADCL)),
@@ -316,8 +348,11 @@ fn captura_de_entrada_na_borda_de_descida() {
     m.definir_pino(Porta::B, 0, Some(false));
     assert_eq!(m.espiar_dados(TIFR1) & 0x20, 0x20, "ICF1");
     let icr = u16::from(m.espiar_dados(ICR1H)) << 8 | u16::from(m.espiar_dados(ICR1L));
-    // O Timer1 começou no STS de TCCR1B (ciclo 2 ou 3).
-    assert!((c as i64 - 3 - icr as i64).abs() <= 1, "ICR1 = {icr}, ciclo {c}");
+    // O Timer1 começa no fim do STS de TCCR1B: LDI + STS (TCCR1A) + LDI + STS = 6 ciclos.
+    assert!(
+        (c as i64 - 6 - icr as i64).abs() <= 1,
+        "ICR1 = {icr}, ciclo {c}"
+    );
 }
 
 #[test]
@@ -331,7 +366,11 @@ fn comparador_com_bandgap_captura_no_timer1() {
     m.comparador_definir(1, 0.5); // 1,1 V > 0,5 V: ACO sobe
     assert!(m.comparador_saida());
     assert_eq!(m.espiar_dados(ACSR) & 0x10, 0x10, "ACI");
-    assert_eq!(m.espiar_dados(TIFR1) & 0x20, 0x20, "captura pelo comparador");
+    assert_eq!(
+        m.espiar_dados(TIFR1) & 0x20,
+        0x20,
+        "captura pelo comparador"
+    );
     let icr = u16::from(m.espiar_dados(ICR1H)) << 8 | u16::from(m.espiar_dados(ICR1L));
     assert!((490..=500).contains(&icr), "{icr}");
 }
@@ -398,7 +437,8 @@ fn mega_eijmp_eicall_e_elpm_passam_dos_64_k() {
     m.carregar_binario(&bytes).unwrap();
     m.executar_ciclos(100);
     assert_eq!(m.registrador(0), 0xAB);
-    assert_eq!(m.registrador(1), 0xCD);
+    // O ELPM implícito (R0) não avança o Z: o `ELPM R1, Z+` lê o mesmo 0x10002.
+    assert_eq!(m.registrador(1), 0xAB);
     assert_eq!(m.registrador(30), 0x10, "Z recarregado depois do Z+");
     assert_eq!(m.registrador(20), 0x77, "EICALL chegou em 0x10010");
     assert_eq!(m.espiar_dados(0x21FD), 0, "retorno de EICALL tem 3 bytes");
@@ -431,7 +471,8 @@ fn mega_interrupcao_custa_5_ciclos_e_usa_o_vetor_23() {
         }
     }
     assert!(visto);
-    m.executar_ciclos(300);
+    // Prescaler 1: o próximo estouro vem 256 ciclos depois; 100 bastam para a ISR terminar.
+    m.executar_ciclos(100);
     assert_eq!(m.registrador(20), 1);
 }
 

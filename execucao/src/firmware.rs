@@ -245,9 +245,10 @@ fn criar_chip(
             Ok(Box::new(Esp32Ligado::com_mac(placa, mac, true)?))
         }
         "atmega328p" | "avr" | "arduinouno" => Ok(Box::new(Avr::novo())),
+        "atmega2560" | "arduinomega" => Ok(Box::new(Avr::mega())),
         "rp2040" | "pico" => Ok(Box::new(Pico::novo())),
         outro => Err(format!(
-            "chip desconhecido: {outro} (use esp32, esp32s3, atmega328p ou rp2040)"
+            "chip desconhecido: {outro} (use esp32, esp32s3, atmega328p, atmega2560 ou rp2040)"
         )),
     }
 }

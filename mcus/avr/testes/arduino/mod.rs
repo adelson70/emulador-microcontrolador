@@ -102,14 +102,25 @@ pub fn compilar(nome: &str, fqbn: &str, propriedades: &[&str]) -> Option<String>
     };
     if !atual(&hex) {
         let mut c = Command::new(&cli);
+        // Com propriedades extras (ex.: `build.f_cpu`), o arduino-cli reaproveita os objetos e o
+        // `core.a` do cache sem recompilar: o HEX "a 20 MHz" saía igual ao de 16 MHz. Então cada
+        // combinação de propriedades ganha pasta de build e cache próprias.
+        let cache = if propriedades.is_empty() {
+            raiz.join("cache")
+        } else {
+            saida.join("cache")
+        };
         c.env("ARDUINO_DIRECTORIES_DATA", raiz.join("dados"))
             .env("ARDUINO_DIRECTORIES_DOWNLOADS", raiz.join("downloads"))
             .env("ARDUINO_DIRECTORIES_USER", raiz.join("usuario"))
-            .env("ARDUINO_BUILD_CACHE_PATH", raiz.join("cache"))
+            .env("ARDUINO_BUILD_CACHE_PATH", cache)
             .env("ARDUINO_UPDATER_ENABLE_NOTIFICATION", "false")
             .env("ARDUINO_METRICS_ENABLED", "false")
             .args(["compile", "--no-color", "-b", fqbn, "--output-dir"])
             .arg(&saida);
+        if !propriedades.is_empty() {
+            c.arg("--build-path").arg(saida.join("build"));
+        }
         for p in propriedades {
             c.args(["--build-property", p]);
         }

@@ -92,10 +92,10 @@ Mapa dos pinos: `pino_arduino(n)` (Uno: D0–D7 = PD0–PD7, D8–D13 = PB0–PB
 
 ### Ligação com o núcleo comum
 
-O adaptador para o trait `Microcontrolador` está em `execucao/src/avr.rs`. Hoje ele liga só o
-Uno (`Avr::novo()`). A versão com o Mega (`Avr::mega()`, D0–D53, A0–A15, USART0–3, AIN no
-comparador) está em `rascunhos/avr_adaptador.rs`, ainda **não compilada** (ver
-`docs/progresso/f7-avr-mais.md`).
+O adaptador para o trait `Microcontrolador` está em `execucao/src/avr.rs`: Uno (`Avr::novo()`) e
+Mega (`Avr::mega()`, D0–D53, A0–A15, USART0–3, AIN no comparador); o chip `atmega2560` /
+`arduinomega` cria o Mega (`execucao/src/firmware.rs`). Falta a placa Mega no catálogo do
+laboratório (desenho e pinagem na bancada).
 
 ## Instruções
 
@@ -141,11 +141,9 @@ EICALL e ELPM.
 `cargo test -p mcu-avr`. Os programas de `instrucoes`, `gpio`, `timers`, `usart` e
 `perifericos` são montados à mão (`testes/comum/mod.rs` é um montador mínimo).
 
-**Pendente:** os testes dos periféricos novos (`perifericos2`) e os de HEX real (`firmware_real`)
-estão escritos em `rascunhos/`, mas não foram compilados nem rodados: o disco C: da máquina de
-desenvolvimento lotou no meio da fase. Para ativá-los, mova os arquivos para `testes/` e
-registre cada um como `[[test]]` no `Cargo.toml`. As linhas deles na tabela abaixo dizem o que
-**vão** cobrir.
+Os testes dos periféricos novos (`perifericos2`) e os de HEX real (`firmware_real`) rodam desde a
+integração 2 (03/12/2026). Os 8 que falhavam na primeira vez eram erro do teste, não do chip
+(detalhes em `docs/progresso/f7-avr-mais.md`).
 
 `firmware_real` usa **HEX reais**: compila os esboços de `testes/esbocos/` com o `arduino-cli`
 que o app já baixou (avr-gcc 7.3, núcleo arduino:avr 1.8.8; ver `testes/arduino/mod.rs`). Sem
@@ -165,16 +163,21 @@ não entram no repositório (levam o núcleo do Arduino, LGPL, compilado junto).
 
 ## Desempenho
 
-`cargo run --release -p mcu-avr --example desempenho` (1 thread, 5 s emulados por cenário).
-A medida depois desta fase (mapa de E/S por modelo) ainda não foi feita: ver
-`docs/progresso/f7-avr-mais.md`. Medido em 03/12/2026 antes dela, no PC de desenvolvimento (Windows, máquina
-compartilhada, release com LTO "thin"):
+`cargo run --release -p mcu-avr --example desempenho` (1 thread, 5 s emulados por cenário), no PC
+de desenvolvimento (Windows, máquina compartilhada, release com LTO "thin"). "Antes" = 03/12/2026
+antes da f7-avr-mais; "depois" = 03/12/2026 na integração 2 (mapa de E/S por modelo, SPI, TWI,
+watchdog e comparador).
 
-| Cenário | MHz emulados | vezes o tempo real |
-|---|---|---|
-| Laço de ULA (SUBI/SBCI/BRNE) | 164 | 10x |
-| Piscar PB5 (264 mil eventos de GPIO em 5 s) | 201 | 12x |
-| Timer0 estourando a cada 256 ciclos + ISR | 294 | 18x |
-| Timer1 CTC a cada 20 ciclos + ISR (carga extrema) | 89 | 5,6x |
-| UART 115200 enviando sem parar | 235 | 15x |
-| SLEEP acordando a cada 2048 ciclos | 10 144 | 634x |
+| Cenário | Antes (MHz) | Depois (MHz) | Depois, vezes o tempo real |
+|---|---|---|---|
+| Laço de ULA (SUBI/SBCI/BRNE) | 164 | 160 | 10x |
+| Piscar PB5 (264 mil eventos de GPIO em 5 s) | 201 | 191 | 12x |
+| Timer0 estourando a cada 256 ciclos + ISR | 294 | 277 | 17x |
+| Timer1 CTC a cada 20 ciclos + ISR (carga extrema) | 89 | 91 | 5,7x |
+| UART 115200 enviando sem parar | 235 | 225 | 14x |
+| SLEEP acordando a cada 2048 ciclos | 10 144 | 7 780–7 965 | 486–498x |
+
+Regressão acima de 10% só no SLEEP (−21%, repetida em duas medidas): cada despertar agora também
+consulta SPI, TWI, watchdog e o gatilho do ADC (~60 ns a mais por evento). Aceita: é o custo dos
+periféricos novos, o chip dormindo segue ~490x mais rápido que o tempo real e os cenários com
+código rodando ficaram dentro de 10%.

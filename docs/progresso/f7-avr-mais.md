@@ -137,3 +137,28 @@ Fora das pastas desta fase, não editado:
 - SPI e TWI só como mestre. Sem arbitragem nem clock stretching.
 - Timer2 assíncrono (TOSC) não existe. USART, SPI e TWI não param no sono profundo.
 - Sem o atraso do ICNC. Sem o ADC diferencial.
+
+## Integração 2 (03/12/2026): rascunhos ativados
+
+Feito na `main` por um agente só depois da limpeza do disco:
+
+- `perifericos2.rs` e `firmware_real.rs` movidos para `testes/` e registrados no `Cargo.toml`;
+  `rascunhos/avr_adaptador.rs` virou `execucao/src/avr.rs`; `execucao/src/firmware.rs` cria o
+  Mega para `atmega2560` / `arduinomega`.
+- Primeira rodada (`EMU_EXIGIR_ARDUINO=1`): 8 falhas, **todas do teste**, nenhuma do chip:
+
+| Teste | Causa | Correção |
+|---|---|---|
+| `pisca_a_8_e_a_20_mhz`, `serial_a_20_mhz_mantem_o_baud` | o arduino-cli reaproveitava objetos e `core.a` do cache e ignorava `build.f_cpu`: o HEX "20 MHz" era igual ao de 16 MHz | `testes/arduino/mod.rs`: com propriedades extras, `--build-path` e cache próprios |
+| `pisca_a_8_e_a_20_mhz` (depois) | no núcleo 1.8.8, `micros()` usa `64 / clockCyclesPerMicrosecond()` inteiro (3, não 3,2): na placa real o `delay(500)` a 20 MHz dura 533,33 ms | esperar 533,33 ms a 20 MHz |
+| `wire_gera_start_endereco_e_ack_nos_pinos` | 28 subidas de SCL: a 28ª é a do STOP (SCL sobe antes do SDA), como no barramento real | esperar 27 pulsos + a do STOP |
+| `spi_modo_3_lsb_primeiro_e_miso_lido_do_pino` | com CPOL = 1, ligar o SPI leva o SCK ao repouso alto: uma subida antes da transferência | contar só as bordas da transferência |
+| `captura_de_entrada_na_borda_de_descida` | o Timer1 começa no ciclo 6 (LDI+STS+LDI+STS), não 3 | `c - 6` |
+| `power_down_nao_acorda_com_timer_e_acorda_com_int0_em_nivel` | PD2 solto lê 0 e o INT0 por nível baixo disparava logo | PD2 em 1 até a hora de acordar |
+| `mega_eijmp_eicall_e_elpm_passam_dos_64_k` | o ELPM implícito (R0) não avança Z; o `ELPM R1, Z+` lê o mesmo byte | esperar 0xAB em R1 |
+| `mega_interrupcao_custa_5_ciclos_e_usa_o_vetor_23` | prescaler 1 estoura a cada 256 ciclos; 300 ciclos pegavam o 2º estouro | 100 ciclos |
+
+- Resultado: `perifericos2` 25/25, `firmware_real` 17/17 com HEX do arduino-cli (Uno, Mega,
+  Pro Mini 8 MHz, Uno a 20 MHz). Desempenho medido e registrado no `mcus/avr/README.md`
+  (SLEEP −21%, justificado; o resto dentro de 10%).
+- Falta: placa Mega no catálogo do laboratório; captura de entrada e sono ligados à interface.

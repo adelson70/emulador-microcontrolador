@@ -42,6 +42,11 @@ fn bordas(eventos: &[EventoGpio], porta: Porta, bit: u8) -> Vec<(u64, bool)> {
 
 /// Confere que o LED alterna a cada 500 ms (folga de 0,05 ms) na frequência do chip.
 fn conferir_pisca(m: &mut McuAvr, porta: Porta, bit: u8) {
+    conferir_pisca_ns(m, porta, bit, 500_000_000);
+}
+
+/// Confere o meio período do LED contra `esperado_ns` (folga de 0,05 ms).
+fn conferir_pisca_ns(m: &mut McuAvr, porta: Porta, bit: u8, esperado_ns: i64) {
     m.executar_por(Duration::from_millis(3600));
     let ev = m.eventos_gpio();
     let b = bordas(&ev, porta, bit);
@@ -50,8 +55,8 @@ fn conferir_pisca(m: &mut McuAvr, porta: Porta, bit: u8) {
         assert_ne!(w[0].1, w[1].1, "o LED alterna");
         let dt = m.ciclo_para_ns(w[1].0 - w[0].0) as i64;
         assert!(
-            (dt - 500_000_000).abs() < 50_000,
-            "meio período de {dt} ns (esperado 500 ms) a {} Hz",
+            (dt - esperado_ns).abs() < 50_000,
+            "meio período de {dt} ns (esperado {esperado_ns} ns) a {} Hz",
             m.frequencia()
         );
     }
@@ -81,7 +86,10 @@ fn pisca_a_8_e_a_20_mhz() {
         &["build.f_cpu=20000000L"],
         McuAvr::com_frequencia(20_000_000),
     ) {
-        conferir_pisca(&mut m, Porta::B, 5);
+        // Igual à placa real: no núcleo arduino:avr 1.8.8, `micros()` multiplica por
+        // `64 / clockCyclesPerMicrosecond()` em divisão inteira (64 / 20 = 3, não 3,2). O
+        // `delay(500)` conta micros 6,7% devagar e dura 500 · 3,2 / 3 = 533,33 ms.
+        conferir_pisca_ns(&mut m, Porta::B, 5, 533_333_333);
     }
 }
 
@@ -97,7 +105,11 @@ fn pisca_no_mega_alterna_d13_que_e_pb7() {
 fn serial_imprime_e_ecoa_a_9600() {
     let Some(mut m) = uno("serial") else { return };
     m.executar_por(Duration::from_millis(30));
-    assert!((9500..9700).contains(&m.baud_serial()), "{}", m.baud_serial());
+    assert!(
+        (9500..9700).contains(&m.baud_serial()),
+        "{}",
+        m.baud_serial()
+    );
     let saida = m.serial_saida();
     let s: String = saida.iter().map(|b| b.byte as char).collect();
     assert_eq!(s, "Ola, AVR\r\n");
@@ -266,9 +278,10 @@ fn wire_gera_start_endereco_e_ack_nos_pinos() {
     assert_eq!(t, "r=0\r\n", "endTransmission com ACK");
     assert_eq!((esc.starts, esc.stops), (1, 1));
     assert_eq!(esc.recebidos, vec![0x00, 0xAF]);
-    // 3 bytes de 9 pulsos; SCL a 100 kHz: 160 ciclos entre subidas dentro de cada byte.
-    assert_eq!(esc.subidas.len(), 27);
-    for byte in esc.subidas.chunks(9) {
+    // 3 bytes de 9 pulsos e mais a subida de SCL do STOP (SCL sobe, depois SDA), como no
+    // barramento real; SCL a 100 kHz: 160 ciclos entre subidas dentro de cada byte.
+    assert_eq!(esc.subidas.len(), 28, "subidas: {:?}", esc.subidas);
+    for byte in esc.subidas[..27].chunks(9) {
         for w in byte.windows(2) {
             assert_eq!(w[1] - w[0], 160);
         }
@@ -485,8 +498,16 @@ fn power_down_para_o_timer0_e_acorda_pelo_watchdog() {
     // millis() quase não anda: o Timer0 para em power-down.
     assert!(*tempos.last().unwrap() < 20, "millis andou dormindo: {t:?}");
     let ev = m.eventos_gpio();
-    assert_eq!(bordas(&ev, Porta::B, 5).len(), 3, "LED alterna a cada acordada");
-    assert!(m.instrucoes() < 200_000, "dormiu de verdade: {}", m.instrucoes());
+    assert_eq!(
+        bordas(&ev, Porta::B, 5).len(),
+        3,
+        "LED alterna a cada acordada"
+    );
+    assert!(
+        m.instrucoes() < 200_000,
+        "dormiu de verdade: {}",
+        m.instrucoes()
+    );
 }
 
 // ------------------------------------------------------------------ captura, ADC e comparador

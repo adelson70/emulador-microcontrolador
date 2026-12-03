@@ -394,21 +394,41 @@ Pendente, por fase (detalhes nas seções acima):
 - **Fases 7 e 8:** TWI/SPI do AVR, Mega; PIO/DMA/ADC/I2C/SPI e segundo núcleo do RP2040, Pico W.
 - **Segurança:** testes só de Linux do EMU-SA-04 e os adiados da auditoria (acima).
 
-## Próximos — fora desta rodada por decisão do dono (economia, 03/12/2026)
+## Integração 2 ✅ *03/12/2026* (ramos parados por falta de disco)
 
-- **ESP8266** (Fase 6; trabalho parcial no ramo `fase/f6-esp8266`, não integrado).
-- **App desktop Tauri e instaladores** (Fase 2).
-- **Desempenho / JIT do núcleo** (Fase 5, [O1]).
-- **Gravar e reproduzir sessão; modo aula** (Fase 5, [O5] [O8]).
-- **Rádio: LoRa, nRF24 e BLE** (Fase 4, [B2] [B5]).
+A 2ª rodada de agentes parou quando o disco C: encheu (`target/` compartilhado com 22 GB). Depois
+da limpeza, tudo foi integrado na `main` por um agente só, um ramo por vez, com `cargo` em 2 jobs,
+sem incremental e com `debug = line-tables-only` (o `target/` ficou com ~1 GB):
+
+| Ramo | Merge | O que entrou |
+|---|---|---|
+| `fase/f1-ci-real` | `e7ca368` (ff) | Rust fixo no CI (1.96.0) |
+| `fase/f7-avr-mais` | `5fa7586` | SPI, TWI, watchdog, comparador, ATmega2560 ([f7-avr-mais](progresso/f7-avr-mais.md)) |
+| `fase/f6-esp8266` | `c3e3dc7` | crate `mcu-esp8266`, `rodar --chip esp8266` ([f6-esp8266](progresso/f6-esp8266.md)) |
+| `fase/f4-radio` | `b650bba` | crate `radio` (o "ar"), SX1276 e nRF24L01+, BLE por HCI ([f4-radio](progresso/f4-radio.md)) |
+| `fase/f5-sessao-aula` | `ec7a3c8` | crate `sessao`: gravar/reproduzir e modo aula ([f5-sessao-aula](progresso/f5-sessao-aula.md)) |
+| `fase/f4-pecas-mais` | merge seguinte | motores, passo, 7 segmentos, BME280, DS18B20, GPS, UART/1-Wire, peças declarativas ([f4-pecas-mais](progresso/f4-pecas-mais.md)) |
+| `fase/f5-desempenho` | merge seguinte | salto do tempo ocioso do ESP32, plano do JIT x86_64 ([f5-desempenho](progresso/f5-desempenho.md)) |
+| `fase/f8-rp2040-mais` | merge seguinte | PIO, DMA, PWM, ADC, I2C, SPI, RTC, 2 núcleos, ELF, bootrom B2, firmwares reais ([f8-rp2040-mais](progresso/f8-rp2040-mais.md)) |
+
+Correções de clippy depois dos merges: `edba680`. Verificação: `cargo fmt --check`,
+`clippy --workspace --all-targets -D warnings` e `cargo test --workspace` limpos no Windows
+(618 testes antes do RP2040; RP2040 + `execucao` 76, firmware real 8/8 com a bootrom baixada).
+No fim, com os rascunhos do AVR ativados e `EMU_EXIGIR_ARDUINO=1`: **691 testes, 0 falhas** (2
+ignorados de propósito).
+
+Fica de fora: **app desktop Tauri e instaladores** (`fase/f2-desktop`, build pesado, só com ok do
+dono) e **JIT x86_64** (só o plano).
 
 ## Fase 6 — ESP8266
 
 `mcus/esp8266` (NodeMCU, Wemos D1 mini, ESP-01 com firmware AT) [B3] — depois da pesquisa L16.
 
-**Estado (03/12/2026):** fora da rodada de integração final por decisão do dono (economia). Há
-trabalho parcial **não commitado** no worktree `emu-wt/f6-esp8266` (ramo `fase/f6-esp8266`,
-`mcus/esp8266/`); não foi integrado.
+**Estado (03/12/2026) — crate `mcu-esp8266` (integração 2, merge `c3e3dc7`).** Lx106 sobre o
+esp32sim, UART0/1, GPIO0–16, FRC1/FRC2, SPI0 + flash, imagem `0xE9` e ELF, 55 funções da ROM em
+Rust (sem ROM oficial: boot direto), placas NodeMCU, D1 mini e ESP-01, `emulador-mcu rodar --chip
+esp8266`. Falta: firmware real do SDK NONOS/Arduino (agendador `ets_*`, timers, ISR) e Wi-Fi.
+Detalhes em [f6-esp8266](progresso/f6-esp8266.md).
 
 ## Fase 7 — AVR (Arduino Uno/Nano/Mega)
 
@@ -420,10 +440,13 @@ HEX; 84 testes (ADD/ADC/SUB/SBC/CP/CPC/AND/OR/EOR em todos os 65.536 pares de op
 fórmulas independentes, pisca PB5 com período exato em ciclos, USART a 9600 e 115200, Timer1 em
 CTC, PWM de servo). Dois bugs achados e corrigidos (BCLR agia como BSET; TOV em modo normal).
 
-Falta: SPI, TWI/I2C, comparador analógico, watchdog e captura de entrada; ADC só em rodar livre;
-modos de sono não param os timers; só 16 MHz conferido; sem HEX real do avr-gcc (não comparado com
-o avr8js nem com hardware); ATmega2560 (Mega). O adaptador para o trait `Microcontrolador` foi
-feito em 03/12/2026 (`81ef4ea`, `execucao/src/avr.rs`); TWI/SPI não saem nos pinos.
+Integração 2 (`5fa7586`): SPI e TWI mestres nos pinos, watchdog, comparador analógico, outras
+frequências e **ATmega2560 (Mega)** com PC de 22 bits, portas A–L, USART0–3 e timers 3–5
+([f7-avr-mais](progresso/f7-avr-mais.md)).
+
+Os testes novos (25 de periféricos + 17 com HEX real do arduino-cli, inclusive Mega e 8/20 MHz)
+rodam desde a integração 2. Falta: placa Mega no catálogo do laboratório; HEX real não comparado
+com o avr8js nem com hardware.
 
 ## Fase 8 — RP2040 (Pico / Pico W)
 
@@ -434,9 +457,11 @@ Port do rp2040js em `mcus/rp2040`.
 watchdog; `.bin` e `.uf2`; boot sem bootrom (pula o boot2); 32 testes de ouro (pisca GPIO25 por
 `.bin` e `.uf2`, UART "Ola", SysTick com WFI, alarme do TIMER).
 
-Falta: segundo núcleo e FIFO do SIO; PIO, DMA, PWM, ADC, I2C, SPI, RTC e USB (blocos ignorados);
-bootrom real nunca baixada nem executada; nenhum firmware real (SDK C ou Rust) testado, só Thumb
-montado à mão; Pico W (CYW43/Wi-Fi). O adaptador para o trait `Microcontrolador` foi feito em
+Integração 2: segundo núcleo e FIFO, PIO, DMA, PWM, ADC, I2C, SPI, RTC, ELF, bootrom B2 baixada sob
+demanda (SHA-256) e 5 firmwares reais em Rust (rp2040-hal) rodando, inclusive WS2812 por PIO e
+dois núcleos pela ROM ([f8-rp2040-mais](progresso/f8-rp2040-mais.md)).
+
+Falta: USB; firmware do SDK C; Pico W (CYW43/Wi-Fi). O adaptador para o trait `Microcontrolador` foi feito em
 03/12/2026 (`81ef4ea`, `execucao/src/rp2040.rs`); tensão analógica de fora não é aceita.
 
 ~~Fase 9 — Navegador (WebAssembly)~~ — removida em 03/12/2026 (D18: sem WebAssembly, tudo local).
