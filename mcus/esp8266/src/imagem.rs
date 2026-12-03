@@ -12,7 +12,7 @@
 //! ```
 //!
 //! O checksum é o XOR de `0xEF` com todos os bytes de dados dos segmentos.
-//! Imagens com magic `0xEA` (irom do SDK NONOS) ainda não são aceitas.
+//! Imagens com magic `0xEA` (formato novo do SDK NONOS, `boot_v1.x`) ainda não são aceitas.
 
 use std::fmt;
 
@@ -103,6 +103,19 @@ impl Imagem {
         })
     }
 
+    /// Posição, no arquivo da imagem, do primeiro byte de dados de cada segmento.
+    pub fn deslocamentos(&self) -> Vec<usize> {
+        let mut pos = 8;
+        self.segmentos
+            .iter()
+            .map(|s| {
+                let d = pos + 8;
+                pos = d + s.dados.len();
+                d
+            })
+            .collect()
+    }
+
     /// Monta os bytes de uma imagem (útil nos testes e para gerar exemplos).
     pub fn serializar(&self) -> Vec<u8> {
         let mut o = vec![
@@ -154,6 +167,7 @@ mod testes {
         let bytes = img.serializar();
         assert_eq!(bytes.len() % 16, 0);
         assert_eq!(Imagem::ler(&bytes), Ok(img));
+        assert_eq!(exemplo().deslocamentos(), vec![16, 32]);
     }
 
     #[test]

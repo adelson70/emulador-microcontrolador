@@ -13,6 +13,8 @@ xtensa-lx7, esp32, esp32s3, riscv-rv32, esp32c3, esp32c6), fixada no commit
 Também: mcus/esp32/testes/hello-classico/esperado-uart0.txt (saída de ouro do
 esp32sim, tests/golden/hello-classic.console.txt) e
 mcus/esp32/testes/hello-s3/esperado-uart0.txt (tests/golden/hello-s3.console.txt).
+O crate mcus/esp8266 usa os mesmos emu-core e xtensa-lx7 (perfil Lx106), no
+mesmo commit, também como dependência Git (nenhum código copiado).
 
 MIT License
 

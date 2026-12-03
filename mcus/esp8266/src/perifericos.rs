@@ -1,4 +1,5 @@
-//! Periféricos mínimos do ESP8266: UART0/UART1, GPIO, FRC1, FRC2 e registradores genéricos.
+//! Periféricos mínimos do ESP8266: UART0/UART1, GPIO0..16, pull-ups do IO_MUX, FRC1, FRC2 e
+//! registradores genéricos. O SPI0 (flash) fica em `flash`/`barramento`.
 //!
 //! Endereços e campos vêm do mapa de registradores público do ESP8266 (arquivos
 //! `uart_register.h`, `gpio_register.h`, `timer_register.h` do ESP8266_RTOS_SDK e
@@ -59,6 +60,11 @@ impl Uart {
     pub fn transmitir(&mut self, byte: u8) {
         self.saida.push(byte);
         self.int_raw |= UART_INT_TXEMPTY;
+    }
+
+    /// Tira um byte do FIFO de recepção (o que a ROM faz em `uart_rx_one_char`).
+    pub fn tirar(&mut self) -> Option<u8> {
+        self.rx.pop_front()
     }
 
     pub fn receber(&mut self, bytes: &[u8]) {
@@ -132,7 +138,24 @@ pub struct EventoGpio {
     pub ciclo: u64,
 }
 
-/// GPIO0..GPIO15. O GPIO16 fica no bloco RTC e ainda não existe aqui.
+/// Pinos do chip: GPIO0..GPIO16 (bit 16 = GPIO16, que fica no bloco RTC).
+pub const PINOS: u8 = 17;
+const MASCARA_PINOS: u32 = 0x1_ffff;
+const BIT16: u32 = 1 << 16;
+
+/// Registradores do GPIO16 no bloco RTC (`esp8266_peri.h`: GP16O, GP16E, GP16I).
+const RTC_GPIO16_SAIDA: u32 = 0x768;
+const RTC_GPIO16_HABILITA: u32 = 0x774;
+const RTC_GPIO16_ENTRADA: u32 = 0x78c;
+
+/// Deslocamento do registrador do IO_MUX (`0x6000_0800 + d`) de cada GPIO0..15.
+const IO_MUX: [u32; 16] = [
+    0x34, 0x18, 0x38, 0x14, 0x3c, 0x40, 0x1c, 0x20, 0x24, 0x28, 0x2c, 0x30, 0x04, 0x08, 0x0c, 0x10,
+];
+/// Bit de pull-up no registrador do IO_MUX.
+const IO_MUX_PULLUP: u32 = 1 << 7;
+
+/// GPIO0..GPIO16.
 #[derive(Default)]
 pub struct Gpio {
     saida: u32,
@@ -142,15 +165,38 @@ pub struct Gpio {
     forcado: u32,
     status: u32,
     pinos: [u32; 16],
+    /// Pinos com pull-up ligado no IO_MUX.
+    pullup: u32,
     anterior: u32,
+    /// Registra eventos só quando ligado (sem custo de memória quando ninguém observa).
+    pub observar: bool,
     pub eventos: Vec<EventoGpio>,
 }
 
 impl Gpio {
-    /// Nível visto no pad: o chip dirige se o pino é saída; senão vale o nível externo (ou 0).
+    /// Nível visto no pad: o chip dirige se o pino é saída; senão vale o nível externo; solto,
+    /// vale o pull-up do IO_MUX (ou 0).
     pub fn nivel(&self) -> u32 {
-        let pad = (self.saida & self.habilita) | (self.externo & self.forcado & !self.habilita);
-        pad & 0xffff
+        let entrada = !self.habilita;
+        let pad = (self.saida & self.habilita)
+            | (self.externo & self.forcado & entrada)
+            | (self.pullup & !self.forcado & entrada);
+        pad & MASCARA_PINOS
+    }
+
+    /// O pino é saída (o chip dirige o nível)?
+    pub fn eh_saida(&self, pino: u8) -> bool {
+        self.habilita & (1 << pino) != 0
+    }
+
+    fn definir_pullup(&mut self, pino: u8, ligado: bool, ciclo: u64) {
+        let m = 1u32 << pino;
+        if ligado {
+            self.pullup |= m;
+        } else {
+            self.pullup &= !m;
+        }
+        self.reavaliar(ciclo);
     }
 
     pub fn definir_externo(&mut self, pino: u8, nivel: bool, ciclo: u64) {
@@ -173,15 +219,18 @@ impl Gpio {
     fn reavaliar(&mut self, ciclo: u64) {
         let agora = self.nivel();
         let mudou = agora ^ self.anterior;
-        for p in 0..16u8 {
+        for p in 0..PINOS {
             let m = 1u32 << p;
-            let tipo = (self.pinos[p as usize] >> 7) & 7;
+            // GPIO16 não tem interrupção.
+            let tipo = self.pinos.get(p as usize).map_or(0, |c| (c >> 7) & 7);
             if mudou & m != 0 {
-                self.eventos.push(EventoGpio {
-                    pino: p,
-                    nivel: agora & m != 0,
-                    ciclo,
-                });
+                if self.observar {
+                    self.eventos.push(EventoGpio {
+                        pino: p,
+                        nivel: agora & m != 0,
+                        ciclo,
+                    });
+                }
                 let subiu = agora & m != 0;
                 if (tipo == 1 && subiu) || (tipo == 2 && !subiu) || tipo == 3 {
                     self.status |= m;
@@ -197,9 +246,9 @@ impl Gpio {
 
     fn ler(&self, desloc: u32) -> u32 {
         match desloc {
-            0x00 | 0x04 | 0x08 => self.saida,
-            0x0c | 0x10 | 0x14 => self.habilita,
-            0x18 => self.nivel(),
+            0x00 | 0x04 | 0x08 => self.saida & 0xffff,
+            0x0c | 0x10 | 0x14 => self.habilita & 0xffff,
+            0x18 => self.nivel() & 0xffff,
             0x1c | 0x20 | 0x24 => self.status,
             0x28..=0x64 => self.pinos[((desloc - 0x28) / 4) as usize],
             _ => 0,
@@ -209,10 +258,10 @@ impl Gpio {
     fn escrever(&mut self, desloc: u32, v: u32, ciclo: u64) {
         let v16 = v & 0xffff;
         match desloc {
-            0x00 => self.saida = v16,
+            0x00 => self.saida = (self.saida & BIT16) | v16,
             0x04 => self.saida |= v16,
             0x08 => self.saida &= !v16,
-            0x0c => self.habilita = v16,
+            0x0c => self.habilita = (self.habilita & BIT16) | v16,
             0x10 => self.habilita |= v16,
             0x14 => self.habilita &= !v16,
             0x1c => self.status = v16,
@@ -222,6 +271,28 @@ impl Gpio {
             _ => {}
         }
         self.reavaliar(ciclo);
+    }
+
+    /// GPIO16 (bloco RTC): saída, habilitação e leitura do pad.
+    fn gpio16_ler(&self, desloc: u32) -> Option<u32> {
+        let bit = |v: u32| (v >> 16) & 1;
+        match desloc {
+            RTC_GPIO16_SAIDA => Some(bit(self.saida)),
+            RTC_GPIO16_HABILITA => Some(bit(self.habilita)),
+            RTC_GPIO16_ENTRADA => Some(bit(self.nivel())),
+            _ => None,
+        }
+    }
+
+    fn gpio16_escrever(&mut self, desloc: u32, v: u32, ciclo: u64) -> bool {
+        let alvo = match desloc {
+            RTC_GPIO16_SAIDA => &mut self.saida,
+            RTC_GPIO16_HABILITA => &mut self.habilita,
+            _ => return false,
+        };
+        *alvo = (*alvo & !BIT16) | ((v & 1) << 16);
+        self.reavaliar(ciclo);
+        true
     }
 
     /// Há pino com interrupção ligada e status pendente.
@@ -453,8 +524,13 @@ impl Perifericos {
                     self.generico_ler(addr, false)
                 }
             }
-            // SPI1 (0x100), SPI0 (0x200), RTC (0x700), IO_MUX (0x800), WDT (0x900), SLC (0xb00)
-            0x1 | 0x2 | 0x7 | 0x8 | 0x9 | 0xb => self.generico_ler(addr, true),
+            0x7 => match self.gpio.gpio16_ler(desloc) {
+                Some(v) => v,
+                None => self.generico_ler(addr, true),
+            },
+            // SPI1 (0x100), SPI0 (0x200, normalmente tratado no barramento), IO_MUX (0x800),
+            // WDT (0x900), SLC (0xb00)
+            0x1 | 0x2 | 0x8 | 0x9 | 0xb => self.generico_ler(addr, true),
             _ => self.generico_ler(addr, false),
         }
     }
@@ -479,7 +555,19 @@ impl Perifericos {
                     self.generico_escrever(addr, v, false);
                 }
             }
-            0x1 | 0x2 | 0x7 | 0x8 | 0x9 | 0xb => self.generico_escrever(addr, v, true),
+            0x7 => {
+                if !self.gpio.gpio16_escrever(desloc, v, ciclo) {
+                    self.generico_escrever(addr, v, true);
+                }
+            }
+            0x8 => {
+                if let Some(pino) = IO_MUX.iter().position(|&d| d == desloc & 0xff) {
+                    self.gpio
+                        .definir_pullup(pino as u8, v & IO_MUX_PULLUP != 0, ciclo);
+                }
+                self.generico_escrever(addr, v, true);
+            }
+            0x1 | 0x2 | 0x9 | 0xb => self.generico_escrever(addr, v, true),
             _ => self.generico_escrever(addr, v, false),
         }
     }
@@ -565,6 +653,7 @@ mod testes {
     #[test]
     fn gpio_saida_entrada_e_eventos() {
         let mut p = Perifericos::novo();
+        p.gpio.observar = true;
         p.escrever(0x6000_0310, 1 << 2, 5); // habilita GPIO2 como saída (W1TS)
         p.escrever(0x6000_0304, 1 << 2, 7); // OUT_W1TS
         assert_eq!(p.ler(0x6000_0318) & 4, 4);
@@ -585,6 +674,33 @@ mod testes {
                 },
             ]
         );
+    }
+
+    #[test]
+    fn gpio16_pelo_bloco_rtc() {
+        let mut p = Perifericos::novo();
+        p.gpio.observar = true;
+        p.escrever(0x6000_0774, 1, 1); // GP16E: saída
+        p.escrever(0x6000_0768, 1, 2); // GP16O: alto
+        assert_eq!(p.gpio.nivel() >> 16, 1);
+        assert_eq!(p.ler(0x6000_078c), 1);
+        // escrever o GPIO_OUT dos pinos 0..15 não mexe no GPIO16
+        p.escrever(0x6000_0300, 0, 3);
+        assert_eq!(p.ler(0x6000_078c), 1);
+        assert_eq!(p.gpio.eventos.len(), 1);
+        assert_eq!(p.gpio.eventos[0].pino, 16);
+    }
+
+    #[test]
+    fn pullup_do_io_mux_decide_o_pino_solto() {
+        let mut p = Perifericos::novo();
+        assert_eq!(p.ler(0x6000_0318) & 1, 0);
+        p.escrever(0x6000_0834, IO_MUX_PULLUP, 0); // GPIO0
+        assert_eq!(p.ler(0x6000_0318) & 1, 1);
+        p.gpio.definir_externo(0, false, 1);
+        assert_eq!(p.ler(0x6000_0318) & 1, 0);
+        p.gpio.soltar_externo(0, 2);
+        assert_eq!(p.ler(0x6000_0318) & 1, 1);
     }
 
     #[test]

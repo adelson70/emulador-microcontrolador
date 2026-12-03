@@ -33,7 +33,6 @@ decisão do dono do projeto). Ao fechar, mover para "Resolvidas" com data e resu
 | L29 | **ELF com segmentos de flash no ESP32 clássico** usa o bootloader e as partições padrão embutidos (ESP-IDF 5.5.4, 4 MB). Layout com partições próprias (OTA, SPIFFS grande) só entra pela imagem inteira ou pelos três arquivos. | Aceitar `--particoes` junto de ELF quando alguém precisar. | decisão |
 | L21 | **Modo Simulação** com rede real: pacotes da ponte não são determinísticos — pausar o relógio com a LAN real ligada exige *buffer* e aviso. | Fase 3. | decisão |
 | L15 | **Antivírus no Windows** deixa a compilação Arduino muito lenta e pode marcar o emulador (JIT gera código em tempo de execução). | Medir com Defender ligado; documentar exclusão opcional; assinar o executável (L9). | medição |
-| L16 | **ESP8266**: quanto do núcleo Xtensa LX7 do esp32sim serve ao LX106 e se o SDK (NONOS/RTOS/Arduino) usa periféricos muito diferentes. | Pesquisa antes da v2.x. | medição |
 
 ## Limites que não serão fechados (inerentes a emulador)
 
@@ -50,6 +49,7 @@ Registrados para responder "faz tudo que a placa real faz?" com honestidade:
 
 | # | Resolução | Data |
 |---|---|---|
+| L16 | **ESP8266**: o esp32sim fixado já traz o perfil `Lx106` (call0, sem janelas, sem JIT) do `xtensa-lx7`; serve inteiro como CPU. A máquina não existe lá (issue #214) e foi feita por nós em `mcus/esp8266` (fase 6): UART0/1, GPIO0..16, FRC1/FRC2, SPI0 + flash (XIP), imagem `0xE9`, ELF e ~55 funções da ROM em Rust. Os periféricos do ESP8266 são bem diferentes dos do ESP32 (outro mapa, FRC em vez de TIMG, GPIO16 no RTC). A ROM do ESP8266 não tem fonte com licença livre: boot direto. SDK NONOS/Arduino depende de serviços da ROM (`ets_run`, `ets_timer_*`, `ets_isr_attach`) e do Wi-Fi binário; ainda não roda (ver `mcus/esp8266/README.md`). | 03/12/2026 |
 | L1 (parcial) | O ELF de app passou a ser aceito (fase 1, `f1-nucleo`): só RAM roda direto; com flash vira imagem de app. A flash persiste em arquivo e o trace de GPIO sai datado. Falta ainda a bateria de exemplos Arduino. | 03/12/2026 |
 | L3 | O esp32sim compila no Windows (MSVC, Rust 1.96) sem mudar nada: só os crates do chip, sem dependência externa nenhuma. Build debug do zero de `mcu-esp32` em 35 s com `-j 2`. Roda o hello_world do ESP32 clássico byte a byte igual à saída de ouro do esp32sim. | 03/12/2026 |
 | L4 | Peças `.wasm` saíram do projeto (D18); o formato de peças do esp-emulator deixa de importar. Peças de terceiros = declarativas (JSON/SVG) ou Rust. | 03/12/2026 |

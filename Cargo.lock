@@ -321,6 +321,7 @@ dependencies = [
  "laboratorio",
  "mcp",
  "mcu-esp32",
+ "mcu-esp8266",
  "nucleo",
  "servidor",
  "tokio",
@@ -687,18 +688,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "mcu-esp8266"
+version = "0.2.0"
+dependencies = [
+ "emu-core",
+ "nucleo",
+ "xtensa-lx7",
+]
+
+[[package]]
 name = "mcu-rp2040"
 version = "0.2.0"
 dependencies = [
  "sha2",
-]
-
-[[package]]
-name = "mcu-esp8266"
-version = "0.1.0"
-dependencies = [
- "emu-core",
- "xtensa-lx7",
 ]
 
 [[package]]

@@ -8,10 +8,14 @@
 //! | Janela da flash | `0x4020_0000` | 1 MB | leitura/execução |
 //! | Periféricos | `0x6000_0000` e DPORT `0x3FF0_0000` | 4 KB cada | ver `perifericos` |
 //!
-//! Limites desta fase (ver README): a janela da flash mostra sempre o início da flash (o registrador
-//! de página do cache é ignorado); acessos de 8/16 bits à IRAM e à flash são aceitos, enquanto no chip
+//! A janela da flash (XIP) mostra 1 MB da flash a partir de `pagina_flash`, que o gancho de
+//! `Cache_Read_Enable` escolhe (o registrador de página do cache em si não é modelado). O SPI0
+//! (`0x6000_0200`) fica aqui, e não em `perifericos`, porque precisa da flash.
+//!
+//! Limite desta fase (ver README): acessos de 8/16 bits à IRAM e à flash são aceitos, enquanto no chip
 //! real eles levam a `LoadStoreError` (causa 3), que o núcleo Arduino emula por software.
 
+use crate::flash::ControladorSpi;
 use crate::perifericos::{endereco_periferico, Perifericos};
 use emu_core::{Bus, Fault};
 
@@ -23,6 +27,11 @@ pub const IRAM_BASE: u32 = 0x4010_0000;
 pub const IRAM_TAMANHO: usize = 0x8000;
 pub const FLASH_BASE: u32 = 0x4020_0000;
 pub const FLASH_JANELA: usize = 0x10_0000;
+const SPI0_BASE: u32 = 0x6000_0200;
+
+fn eh_spi0(addr: u32) -> bool {
+    addr & !0xff == SPI0_BASE
+}
 
 /// Região em que um endereço cai.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -40,6 +49,11 @@ pub struct Barramento {
     pub iram: Vec<u8>,
     pub flash: Vec<u8>,
     pub perifericos: Perifericos,
+    pub spi: ControladorSpi,
+    /// Deslocamento na flash do primeiro byte da janela `0x4020_0000` (múltiplo de 1 MB).
+    pub pagina_flash: usize,
+    /// A janela da flash só responde com o cache ligado (`Cache_Read_Enable`).
+    pub cache_ligado: bool,
     /// Ciclo atual (80 MHz), para carimbar eventos.
     pub ciclo: u64,
 }
@@ -52,6 +66,9 @@ impl Barramento {
             iram: vec![0; IRAM_TAMANHO],
             flash: vec![0xff; tamanho_flash],
             perifericos: Perifericos::novo(),
+            spi: ControladorSpi::default(),
+            pagina_flash: 0,
+            cache_ligado: true,
             ciclo: 0,
         }
     }
@@ -80,8 +97,11 @@ impl Barramento {
             Regiao::Dram => Some(&self.dram[(addr - DRAM_BASE) as usize..]),
             Regiao::Iram => Some(&self.iram[(addr - IRAM_BASE) as usize..]),
             Regiao::Flash => {
-                let desloc = (addr - FLASH_BASE) as usize;
-                let fim = self.flash.len().min(FLASH_JANELA);
+                if !self.cache_ligado {
+                    return None;
+                }
+                let desloc = self.pagina_flash + (addr - FLASH_BASE) as usize;
+                let fim = self.flash.len().min(self.pagina_flash + FLASH_JANELA);
                 if desloc >= fim {
                     return None;
                 }
@@ -101,6 +121,10 @@ impl Barramento {
 
     /// Lê `n` bytes (1, 2 ou 4) em little-endian.
     fn ler(&mut self, addr: u32, n: usize) -> Result<u32, Fault> {
+        if eh_spi0(addr) {
+            let v = self.spi.ler(addr & 0xfc);
+            return Ok(v >> ((addr & 3) * 8) & mascara(n));
+        }
         if endereco_periferico(addr) {
             let v = self.perifericos.ler(addr & !3);
             return Ok(v >> ((addr & 3) * 8) & mascara(n));
@@ -115,6 +139,11 @@ impl Barramento {
     }
 
     fn escrever(&mut self, addr: u32, n: usize, v: u32) -> Result<(), Fault> {
+        if eh_spi0(addr) {
+            self.spi
+                .escrever(addr & 0xfc, v & mascara(n), &mut self.flash);
+            return Ok(());
+        }
         if endereco_periferico(addr) {
             // Escrita parcial em periférico vale como escrita do valor no registrador.
             self.perifericos
@@ -239,6 +268,20 @@ mod testes {
         assert_eq!(b.perifericos.uart[0].saida, b"k");
         b.write32(0x3ff0_0004, 0x42).unwrap();
         assert_eq!(b.read32(0x3ff0_0004), Ok(0x42));
+    }
+
+    #[test]
+    fn spi0_le_a_flash_e_a_janela_segue_a_pagina() {
+        let mut b = Barramento::novo(2 * FLASH_JANELA);
+        b.flash[0x10] = 0x11;
+        b.flash[FLASH_JANELA + 0x10] = 0x22;
+        b.write32(SPI0_BASE + 0x04, 0x10 | (4 << 24)).unwrap();
+        b.write32(SPI0_BASE, 1 << 31).unwrap(); // READ
+        assert_eq!(b.read32(SPI0_BASE), Ok(0));
+        assert_eq!(b.read32(SPI0_BASE + 0x40), Ok(0xffff_ff11));
+        assert_eq!(b.read8(FLASH_BASE + 0x10), Ok(0x11));
+        b.pagina_flash = FLASH_JANELA;
+        assert_eq!(b.read8(FLASH_BASE + 0x10), Ok(0x22));
     }
 
     #[test]

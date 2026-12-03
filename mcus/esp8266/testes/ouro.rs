@@ -4,6 +4,8 @@
 
 #[path = "comum/montador.rs"]
 mod montador;
+#[path = "comum/programas.rs"]
+mod programas;
 
 use emu_core::Core;
 use mcu_esp8266::barramento::{DRAM_BASE, IRAM_BASE, ROM_BASE};
@@ -239,10 +241,10 @@ fn uart_eco_por_polling() {
         .beqz(3, "espera");
     m.l32i(5, 2, 0).s32i(5, 2, 0).j("espera");
     let mut mcu = carregar(&m.montar());
-    mcu.uart_escrever(b"abc");
+    mcu.uart0_receber(b"abc");
     mcu.rodar_ciclos(2_000);
     assert_eq!(mcu.uart_saida(), b"abc");
-    mcu.uart_escrever(b"!");
+    mcu.uart0_receber(b"!");
     mcu.rodar_ciclos(500);
     assert_eq!(mcu.uart_saida(), b"!");
 }
@@ -269,7 +271,7 @@ fn uart_eco_por_interrupcao() {
     let mut mcu = carregar(&m.montar());
     mcu.rodar_ciclos(1_000);
     assert!(mcu.uart_saida().is_empty());
-    mcu.uart_escrever(b"hi");
+    mcu.uart0_receber(b"hi");
     mcu.rodar_ciclos(1_000);
     assert_eq!(mcu.uart_saida(), b"hi");
     assert_eq!(mcu.parada(), None);
@@ -320,6 +322,7 @@ fn pisca_gpio2_com_ets_delay_us() {
     m.movi(2, 500).callx0(5);
     m.j("laco");
     let mut mcu = carregar(&m.montar());
+    mcu.gpio_observar(true);
     mcu.rodar_por(Duration::from_millis(10));
     assert_eq!(mcu.parada(), None);
     let ev = mcu.gpio_eventos();
@@ -357,7 +360,8 @@ fn entrada_gpio_vista_pelo_firmware() {
     mcu.gpio_soltar(0);
     mcu.rodar_ciclos(100);
     assert_eq!(mcu.ler_palavra(DRAM_BASE), Some(0));
-    assert_eq!(mcu.gpio_ler(16), None);
+    assert_eq!(mcu.gpio_ler(16), Some(false));
+    assert_eq!(mcu.gpio_ler(17), None);
 }
 
 #[test]
@@ -416,7 +420,8 @@ fn rom_sem_gancho_para_dizendo_o_endereco() {
     assert_eq!(
         mcu.rodar_ciclos(100),
         Estado::Parado(Parada::RomSemGancho {
-            endereco: 0x4000_1234
+            endereco: 0x4000_1234,
+            nome: None,
         })
     );
     // continua parado
@@ -579,4 +584,470 @@ fn registradores_nao_modelados_sao_listados() {
     let mut mcu = carregar(&m.montar());
     mcu.rodar_ciclos(50);
     assert_eq!(mcu.registradores_desconhecidos(), vec![0x6000_0a00]);
+}
+
+// ---------------------------------------------------------------------------------------------
+// Fase 6 (continuação): ROM mínima, flash SPI/XIP, ELF, imagem do Arduino e o trait comum
+// ---------------------------------------------------------------------------------------------
+
+use mcu_esp8266::barramento::FLASH_BASE;
+use mcu_esp8266::elf::{Elf, SegmentoElf};
+use nucleo::{
+    Erro, Estado as EstadoNucleo, Firmware, FormatoFirmware, Instante, Microcontrolador, Nivel,
+    PinoId,
+};
+
+const SPI0: u32 = 0x6000_0200;
+
+/// Imprime o texto (terminado em zero) do endereço `msg` byte a byte na UART0 e para em `waiti`.
+fn programa_imprime(msg: u32) -> Programa {
+    let mut m = Montador::novo(IRAM_BASE);
+    esqueleto(&mut m, &[("uart", UART0), ("msg", msg)], false);
+    m.l32r(2, "uart").l32r(3, "msg");
+    m.rotulo("laco")
+        .l8ui(4, 3, 0)
+        .beqz(4, "fim")
+        .s32i(4, 2, 0)
+        .addi(3, 3, 1)
+        .j("laco");
+    m.rotulo("fim").waiti(0).j("fim");
+    m.montar()
+}
+
+#[test]
+fn exemplo_pisca_bin_bate_com_o_gerador() {
+    let gerado = programas::pisca().serializar();
+    assert_eq!(&gerado[..], include_bytes!("../exemplos/pisca.bin"));
+}
+
+#[test]
+fn exemplo_pisca_sauda_e_pisca_o_led() {
+    let mut mcu: Box<dyn Microcontrolador> = Box::new(Esp8266::novo());
+    let formato = mcu
+        .carregar(Firmware::Arquivo(include_bytes!("../exemplos/pisca.bin")))
+        .unwrap();
+    assert_eq!(formato, FormatoFirmware::App);
+    mcu.observar_pinos(true);
+    assert_eq!(
+        mcu.executar_ate(Instante::de_ms(2600)),
+        EstadoNucleo::Rodando
+    );
+    let saida = String::from_utf8(mcu.uart_ler(0).unwrap()).unwrap();
+    assert_eq!(
+        saida,
+        "Ola do ESP8266 emulado!\npisca 0\npisca 1\npisca 2\n"
+    );
+    let ev: Vec<_> = mcu
+        .eventos_pino()
+        .into_iter()
+        .filter(|e| e.pino == PinoId(2))
+        .collect();
+    // o pino já começa baixo (LED aceso): sobe em 0,5 s, desce em 1 s, sobe em 1,5 s...
+    assert_eq!(ev.len(), 5, "{ev:?}");
+    assert_eq!(ev[0].nivel, Nivel::Alto);
+    assert_eq!(ev[1].nivel, Nivel::Baixo);
+    assert!((499..=501).contains(&ev[0].t.desde_inicio().as_millis()));
+    let dt = ev[2].t - ev[1].t;
+    assert!(
+        (499_000..=501_000).contains(&dt.as_micros()),
+        "meio período {dt:?}"
+    );
+}
+
+#[test]
+fn ets_printf_formata_na_uart0() {
+    let mut m = Montador::novo(IRAM_BASE);
+    esqueleto(
+        &mut m,
+        &[
+            ("fmt", DRAM_BASE),
+            ("txt", DRAM_BASE + 32),
+            ("printf", programas::ETS_PRINTF),
+        ],
+        false,
+    );
+    m.l32r(2, "fmt")
+        .movi(3, -7)
+        .l32r(4, "txt")
+        .movi(5, 0xab)
+        .l32r(8, "printf")
+        .callx0(8)
+        .mov(7, 2);
+    m.rotulo("fim").waiti(0).j("fim");
+    let mut mcu = carregar(&m.montar());
+    mcu.escrever_memoria(DRAM_BASE, b"n=%d %s %04x\n\0")
+        .unwrap();
+    mcu.escrever_memoria(DRAM_BASE + 32, b"ok\0").unwrap();
+    mcu.rodar_ciclos(2_000);
+    assert_eq!(mcu.parada(), None);
+    assert_eq!(String::from_utf8_lossy(&mcu.uart_saida()), "n=-7 ok 00ab\n");
+    assert_eq!(mcu.registrador(7), 13);
+}
+
+#[test]
+fn spiread_spierase_e_spiwrite_pela_rom() {
+    let mut m = Montador::novo(IRAM_BASE);
+    esqueleto(
+        &mut m,
+        &[
+            ("dram", DRAM_BASE),
+            ("ler", 0x4000_4b1c),
+            ("escrever", 0x4000_4a4c),
+            ("apagar", 0x4000_4a00),
+            ("ende", 0x1000),
+        ],
+        false,
+    );
+    m.l32r(12, "dram");
+    // SPIRead(0x1000, dram, 8)
+    m.l32r(2, "ende")
+        .mov(3, 12)
+        .movi(4, 8)
+        .l32r(8, "ler")
+        .callx0(8)
+        .mov(13, 2);
+    // SPIEraseSector(1)
+    m.movi(2, 1).l32r(8, "apagar").callx0(8);
+    // SPIWrite(0x1000, dram + 16, 4)
+    m.l32r(2, "ende")
+        .addi(3, 12, 16)
+        .movi(4, 4)
+        .l32r(8, "escrever")
+        .callx0(8);
+    m.rotulo("fim").waiti(0).j("fim");
+    let mut mcu = carregar(&m.montar());
+    let mut flash = vec![0xffu8; 0x2000];
+    flash[0x1000..0x1008].copy_from_slice(b"ESP8266!");
+    flash[0x1ff0] = 0;
+    mcu.carregar_flash(&flash);
+    mcu.escrever_memoria(DRAM_BASE + 16, &[0x44, 0x33, 0x22, 0x11])
+        .unwrap();
+    mcu.rodar_ciclos(2_000);
+    assert_eq!(mcu.parada(), None);
+    assert_eq!(mcu.registrador(13), 0, "SPIRead devolve OK");
+    assert_eq!(
+        mcu.ler_palavra(DRAM_BASE),
+        Some(u32::from_le_bytes(*b"ESP8"))
+    );
+    assert_eq!(
+        &mcu.flash()[0x1000..0x1008],
+        &[0x44, 0x33, 0x22, 0x11, 0xff, 0xff, 0xff, 0xff]
+    );
+    assert_eq!(mcu.flash()[0x1ff0], 0xff, "o setor inteiro foi apagado");
+}
+
+#[test]
+fn spi0_por_registradores_le_a_flash() {
+    let mut m = Montador::novo(IRAM_BASE);
+    esqueleto(
+        &mut m,
+        &[
+            ("spi", SPI0),
+            ("dram", DRAM_BASE),
+            ("ende", 0x20 | (4 << 24)),
+            ("ler", 1 << 31),
+        ],
+        false,
+    );
+    m.l32r(2, "spi").l32r(3, "ende").s32i(3, 2, 0x04);
+    m.l32r(3, "ler").s32i(3, 2, 0x00);
+    m.rotulo("espera").l32i(3, 2, 0x00).bnez(3, "espera");
+    m.l32i(4, 2, 0x40).l32r(5, "dram").s32i(4, 5, 0);
+    m.rotulo("fim").waiti(0).j("fim");
+    let mut mcu = carregar(&m.montar());
+    let mut flash = vec![0xffu8; 0x40];
+    flash[0x20..0x24].copy_from_slice(&0xcafe_f00du32.to_le_bytes());
+    mcu.carregar_flash(&flash);
+    mcu.rodar_ciclos(200);
+    assert_eq!(mcu.ler_palavra(DRAM_BASE), Some(0xcafe_f00d));
+}
+
+#[test]
+fn cache_read_enable_troca_o_mb_da_janela() {
+    let mut m = Montador::novo(IRAM_BASE);
+    esqueleto(
+        &mut m,
+        &[
+            ("cache", 0x4000_4678),
+            ("flash", FLASH_BASE),
+            ("dram", DRAM_BASE),
+        ],
+        false,
+    );
+    // Cache_Read_Enable(0, 1, 1): segundo MB da flash na janela
+    m.movi(2, 0)
+        .movi(3, 1)
+        .movi(4, 1)
+        .l32r(8, "cache")
+        .callx0(8);
+    m.l32r(2, "flash")
+        .l32i(3, 2, 0)
+        .l32r(4, "dram")
+        .s32i(3, 4, 0);
+    m.rotulo("fim").waiti(0).j("fim");
+    let mut mcu = carregar(&m.montar());
+    let mut flash = vec![0xffu8; (1 << 20) + 4];
+    flash[1 << 20..].copy_from_slice(&0x0bad_cafeu32.to_le_bytes());
+    mcu.carregar_flash(&flash);
+    mcu.rodar_ciclos(200);
+    assert_eq!(mcu.ler_palavra(DRAM_BASE), Some(0x0bad_cafe));
+}
+
+#[test]
+fn boot_por_elf_com_bss_e_segmento_na_flash() {
+    let msg = FLASH_BASE + 0x1_0000;
+    let p = programa_imprime(msg);
+    let elf = Elf {
+        entrada: p.rotulo("inicio"),
+        segmentos: vec![
+            SegmentoElf {
+                endereco: IRAM_BASE,
+                dados: p.bytes.clone(),
+                tamanho_memoria: p.bytes.len() as u32,
+            },
+            SegmentoElf {
+                endereco: msg,
+                dados: b"do ELF\n\0".to_vec(),
+                tamanho_memoria: 8,
+            },
+            SegmentoElf {
+                endereco: DRAM_BASE,
+                dados: vec![],
+                tamanho_memoria: 64,
+            },
+        ],
+    };
+    let mut mcu = Esp8266::novo();
+    mcu.escrever_memoria(DRAM_BASE, &[0xaa; 4]).unwrap();
+    {
+        let chip: &mut dyn Microcontrolador = &mut mcu;
+        assert_eq!(
+            chip.carregar(Firmware::Arquivo(&elf.serializar())),
+            Ok(FormatoFirmware::Elf)
+        );
+        chip.executar_ate(Instante::de_ms(1));
+        assert_eq!(chip.uart_ler(0).unwrap(), b"do ELF\n");
+    }
+    assert_eq!(mcu.ler_palavra(DRAM_BASE), Some(0), ".bss zerado");
+    assert_eq!(&mcu.flash()[0x1_0000..0x1_0003], b"do ");
+}
+
+#[test]
+fn imagem_inteira_do_arduino_da_boot_no_app_sem_o_eboot() {
+    // eboot falso em 0 (escreveria 'E'); app em 0x1000 com o texto num segmento XIP.
+    let eboot = programa_imprime(DRAM_BASE);
+    let img_eboot = Imagem {
+        entrada: eboot.rotulo("inicio"),
+        modo_flash: 0,
+        tamanho_frequencia: 0x40,
+        segmentos: vec![
+            Segmento {
+                endereco: IRAM_BASE,
+                dados: eboot.bytes.clone(),
+            },
+            Segmento {
+                endereco: DRAM_BASE,
+                dados: b"E\0".to_vec(),
+            },
+        ],
+    };
+    // o primeiro segmento do app fica em 0x1010 no arquivo → 0x4020_1010 na janela
+    let texto = FLASH_BASE + 0x1010;
+    let app = programa_imprime(texto);
+    let img_app = Imagem {
+        entrada: app.rotulo("inicio"),
+        modo_flash: 0,
+        tamanho_frequencia: 0x40,
+        segmentos: vec![
+            Segmento {
+                endereco: texto,
+                dados: b"app do Arduino\n\0\0\0\0\0".to_vec(),
+            },
+            Segmento {
+                endereco: IRAM_BASE,
+                dados: app.bytes.clone(),
+            },
+        ],
+    };
+    let mut flash = img_eboot.serializar();
+    flash.resize(0x1000, 0xff);
+    flash.extend(img_app.serializar());
+    let mut mcu = Esp8266::com_placa(mcu_esp8266::placa::ESP01);
+    assert_eq!(
+        mcu.carregar(Firmware::Arquivo(&flash)),
+        Ok(FormatoFirmware::ImagemFlash)
+    );
+    mcu.executar_ate(Instante::de_ms(1));
+    assert_eq!(mcu.uart_ler(0).unwrap(), b"app do Arduino\n");
+    // segmento XIP fora do lugar é recusado
+    let mut torto = img_app.clone();
+    torto.segmentos[0].endereco += 4;
+    let mut flash2 = img_eboot.serializar();
+    flash2.resize(0x1000, 0xff);
+    flash2.extend(torto.serializar());
+    assert!(matches!(
+        Esp8266::novo().carregar(Firmware::Arquivo(&flash2)),
+        Err(Erro::Firmware(m)) if m.contains("janela da flash")
+    ));
+}
+
+#[test]
+fn trait_microcontrolador_do_esp8266() {
+    let p = programa_ola();
+    let img = Imagem {
+        entrada: p.rotulo("inicio"),
+        modo_flash: 0,
+        tamanho_frequencia: 0x40,
+        segmentos: vec![
+            Segmento {
+                endereco: IRAM_BASE,
+                dados: p.bytes.clone(),
+            },
+            Segmento {
+                endereco: DRAM_BASE,
+                dados: OLA.to_vec(),
+            },
+        ],
+    }
+    .serializar();
+    let mut mcu: Box<dyn Microcontrolador> =
+        Box::new(Esp8266::com_placa(mcu_esp8266::placa::D1_MINI));
+    let info = mcu.info();
+    assert_eq!(
+        (info.familia, info.chip, info.uarts),
+        ("esp8266", "esp8266", 2)
+    );
+    assert_eq!(info.placa.id, "d1-mini");
+    assert_eq!(info.frequencia_hz, 80_000_000);
+    assert!(matches!(
+        mcu.carregar(Firmware::Arquivo(b"\x02\x00")),
+        Err(Erro::Firmware(_))
+    ));
+    assert!(matches!(
+        mcu.carregar(Firmware::Partes {
+            bootloader: &[],
+            particoes: &[],
+            app: &[]
+        }),
+        Err(Erro::NaoSuportado(_))
+    ));
+    assert_eq!(
+        mcu.carregar(Firmware::Arquivo(&img)),
+        Ok(FormatoFirmware::App)
+    );
+    assert_eq!(mcu.executar_ate(Instante::de_ms(1)), EstadoNucleo::Rodando);
+    assert_eq!(mcu.agora(), Instante::de_ms(1));
+    assert_eq!(mcu.uart_ler(0).unwrap(), b"Ola, ESP8266!\n");
+    assert_eq!(mcu.uart_ler(1).unwrap(), b"");
+    assert_eq!(mcu.uart_ler(2), Err(Erro::PortaInexistente(2)));
+    assert!(matches!(
+        mcu.uart_escrever(1, b"x"),
+        Err(Erro::NaoSuportado(_))
+    ));
+    // depois de rodar, não troca o firmware
+    assert!(matches!(
+        mcu.carregar(Firmware::Arquivo(&img)),
+        Err(Erro::Estado(_))
+    ));
+    // reset: roda de novo, o relógio segue
+    mcu.reset();
+    mcu.executar_ate(Instante::de_ms(2));
+    assert_eq!(mcu.uart_ler(0).unwrap(), b"Ola, ESP8266!\n");
+    assert_eq!(mcu.agora(), Instante::de_ms(2));
+    // pinos
+    assert_eq!(mcu.pino_ler(PinoId(17)), None);
+    assert_eq!(
+        mcu.pino_definir(PinoId(17), Nivel::Alto),
+        Err(Erro::PinoInexistente(PinoId(17)))
+    );
+    mcu.observar_pinos(true);
+    mcu.pino_definir(PinoId(5), Nivel::Alto).unwrap();
+    assert_eq!(mcu.pino_ler(PinoId(5)), Some(Nivel::Alto));
+    mcu.pino_soltar(PinoId(5)).unwrap();
+    assert_eq!(mcu.pino_ler(PinoId(5)), Some(Nivel::Baixo));
+    let ev = mcu.eventos_pino();
+    assert_eq!(ev.len(), 2);
+    assert_eq!(ev[0].t, Instante::de_ms(2));
+    assert!(mcu.analogico_definir(PinoId(17), 500).is_err());
+    assert_eq!(mcu.analogico_ler(PinoId(17)), None);
+}
+
+#[test]
+fn gpio16_do_nodemcu_pelo_firmware() {
+    let mut m = Montador::novo(IRAM_BASE);
+    esqueleto(&mut m, &[("rtc", 0x6000_0700)], false);
+    m.l32r(2, "rtc").movi(3, 1);
+    m.s32i(3, 2, 0x74).s32i(3, 2, 0x68); // GP16E = 1, GP16O = 1
+    m.rotulo("fim").waiti(0).j("fim");
+    let mut mcu = carregar(&m.montar());
+    mcu.gpio_observar(true);
+    mcu.rodar_ciclos(100);
+    assert_eq!(mcu.gpio_ler(16), Some(true));
+    let ev = mcu.gpio_eventos();
+    assert_eq!(ev.len(), 1);
+    assert_eq!(ev[0].pino, 16);
+}
+
+#[test]
+fn rom_sem_gancho_diz_o_nome_da_funcao() {
+    let mut m = Montador::novo(IRAM_BASE);
+    esqueleto(&mut m, &[("rom", 0x4000_0e04)], false);
+    m.l32r(5, "rom").callx0(5);
+    let mut mcu: Box<dyn Microcontrolador> = Box::new(carregar(&m.montar()));
+    match mcu.executar_ate(Instante::de_ms(1)) {
+        EstadoNucleo::Parado(msg) => assert!(msg.contains("ets_run"), "{msg}"),
+        outro => panic!("{outro:?}"),
+    }
+}
+
+#[test]
+fn ets_delay_us_longo_respeita_o_alvo() {
+    let mut m = Montador::novo(IRAM_BASE);
+    esqueleto(
+        &mut m,
+        &[
+            ("atraso", programas::ETS_DELAY_US),
+            ("putc", 0x4000_3b30),
+            ("cem_ms", 100_000),
+        ],
+        false,
+    );
+    m.l32r(2, "cem_ms").l32r(8, "atraso").callx0(8);
+    m.movi(2, i32::from(b'!')).l32r(8, "putc").callx0(8);
+    m.rotulo("fim").waiti(0).j("fim");
+    let mut mcu: Box<dyn Microcontrolador> = Box::new(carregar(&m.montar()));
+    mcu.executar_ate(Instante::de_ms(10));
+    assert_eq!(mcu.agora(), Instante::de_ms(10));
+    assert_eq!(mcu.uart_ler(0).unwrap(), b"");
+    mcu.executar_ate(Instante::de_ms(101));
+    assert_eq!(mcu.uart_ler(0).unwrap(), b"!");
+}
+
+#[test]
+fn divisao_de_64_bits_pela_rom() {
+    let mut m = Montador::novo(IRAM_BASE);
+    esqueleto(
+        &mut m,
+        &[
+            ("udivdi3", 0x4000_d310),
+            ("baixo", (1_000_000_000_000u64 & 0xffff_ffff) as u32),
+            ("alto", (1_000_000_000_000u64 >> 32) as u32),
+            ("udivsi3", 0x4000_e21c),
+        ],
+        false,
+    );
+    m.l32r(2, "baixo").l32r(3, "alto").movi(4, 1000).movi(5, 0);
+    m.l32r(8, "udivdi3").callx0(8).mov(12, 2).mov(13, 3);
+    m.movi(2, 100)
+        .movi(3, 7)
+        .l32r(8, "udivsi3")
+        .callx0(8)
+        .mov(14, 2);
+    m.rotulo("fim").waiti(0).j("fim");
+    let mut mcu = carregar(&m.montar());
+    mcu.rodar_ciclos(500);
+    assert_eq!(mcu.parada(), None);
+    assert_eq!(mcu.registrador(12), 1_000_000_000);
+    assert_eq!(mcu.registrador(13), 0);
+    assert_eq!(mcu.registrador(14), 14);
 }

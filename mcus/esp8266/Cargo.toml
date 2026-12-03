@@ -11,8 +11,13 @@ description = "Família ESP8266: máquina em volta do núcleo Xtensa LX106 (call
 [dependencies]
 xtensa-lx7 = { git = "https://github.com/mikroverk/esp32sim", rev = "8d018ca9831631fbd5aa3f0065084d013f851769", default-features = false }
 emu-core = { git = "https://github.com/mikroverk/esp32sim", rev = "8d018ca9831631fbd5aa3f0065084d013f851769", default-features = false }
+nucleo = { path = "../../nucleo" }
 
 # Testes de ouro ficam em testes/ (padrão do projeto), não em tests/.
 [[test]]
 name = "ouro"
 path = "testes/ouro.rs"
+
+[[example]]
+name = "gerar"
+path = "exemplos/gerar.rs"
