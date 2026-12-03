@@ -5,7 +5,7 @@ R10). A coluna **Uso** diz o que podemos fazer com cada um sob a nossa licença 
 
 | Projeto | Licença | Linguagem | O que oferece | Uso |
 |---|---|---|---|---|
-| [esp32sim](https://github.com/mikroverk/esp32sim) (mikroverk) | MIT | Rust | ESP32/S3/C3/C6/P4/S31; ROM+bootloader+app reais; Wi-Fi com NAT; BLE; placas com display/touch/LED/áudio/câmera; JIT (AArch64/wasm); build wasm | **Dependência** do núcleo ESP32 (D2), só a parte nativa — o build WebAssembly e o JIT wasm não são usados (D18). Aviso de copyright no `THIRD_PARTY_LICENSES`. |
+| [esp32sim](https://github.com/mikroverk/esp32sim) (mikroverk) | MIT | Rust | ESP32/S3/C3/C6/P4/S31; ROM+bootloader+app reais; Wi-Fi com NAT; BLE; placas com display/touch/LED/áudio/câmera; JIT (AArch64/wasm); build wasm | **Dependência** do núcleo ESP32 (D2), fixada no commit `8d018ca9831631fbd5aa3f0065084d013f851769` (03/12/2026, v0.4.0) em `mcus/esp32/Cargo.toml`. Só os crates `emu-core`, `esp-periph`, `esp-soc`, `xtensa-lx7`, `esp32`, `esp32s3`; sem `cli`, `wasm`, `wasm-jit` (D18). O teste de ouro usa o firmware hello_world do ESP32 clássico e a saída esperada que vêm no repositório dele (ver abaixo). Aviso MIT no `THIRD_PARTY_LICENSES`. |
 | [esp-emulator](https://github.com/espressif/esp-emulator) (Espressif) | Apache-2.0 (repo de guias/ferramentas); núcleo em binários | C | 8 chips, Wi-Fi/BLE/Thread/Ethernet, peças `.wasm`, flash por socket, Matter, browser | **Referência de comportamento e recursos.** Exemplos de peças e ferramentas Apache-2.0 podem ser reaproveitados com atribuição. Peças `.wasm` não são adotadas (D18). |
 | [Wokwi](https://wokwi.com) (simulador) | Fechado | — | Referência de mercado: protoboard, centenas de peças, Wi-Fi, VS Code, CI | **Só ideias de UX.** Nada de código, arte ou nome. Importar `diagram.json` = compatibilidade de formato de dados. |
 | [wokwi-elements](https://github.com/wokwi/wokwi-elements) | MIT | TypeScript (Lit) | Web components SVG de placas e peças | **Referência de desenho**; a interface atual desenha as peças com SVG próprio. Se usados, vão embutidos no executável (nada de CDN, D18). |
@@ -18,7 +18,14 @@ R10). A coluna **Uso** diz o que podemos fazer com cada um sob a nossa licença 
 | [Tinkercad Circuits](https://www.tinkercad.com/circuits) | Fechado (Autodesk) | — | Arduino Uno no navegador, didático; sem ESP32 | **Só ideias de UX didática.** |
 | [Proteus VSM](https://www.labcenter.com) | Comercial | — | Simulação SPICE + MCU, só Windows; ESP32 depende de modelo de terceiros | **Só referência** de recursos analógicos. |
 | [esprite](https://github.com/rvben/esprite) | MIT | C++ | CLI de simulação ESP32 voltada a agentes de IA | Ideias para a CLI (`--esperar`, saída estruturada). |
-| [esp-rom-elfs](https://github.com/espressif/esp-rom-elfs) | Apache-2.0 | — | ROMs de máscara dos chips | **Baixadas no primeiro uso** (D10). |
+| [esp-rom-elfs](https://github.com/espressif/esp-rom-elfs) | Apache-2.0 | — | ROMs de máscara dos chips | **Baixadas no primeiro uso** (D10): release `20260528`, SHA-256 do pacote e de cada ROM conferidos (`mcus/esp32/src/rom.rs`). Não ficam no repositório. |
+
+### Firmware de terceiros nos testes
+
+| Arquivos | Origem | Licença |
+|---|---|---|
+| `mcus/esp32/testes/hello-classico/{bootloader,particoes,app}.bin` | esp32sim `web/wasm/fw/public/classic-hello-*` (commit acima): hello_world do ESP-IDF 5.5.4 para esp32dev | Fonte do exemplo CC0-1.0; o binário liga ESP-IDF e Mbed TLS (Apache-2.0), FreeRTOS (MIT), TLSF (BSD-3-Clause), Xtensa HAL (MIT), newlib e o runtime do GCC (GPLv3 **com a exceção de runtime 3.1**, que libera o binário). Inventário completo em `testes/hello-classico/NOTICE.txt`. |
+| `mcus/esp32/testes/hello-classico/esperado-uart0.txt` | esp32sim `tests/golden/hello-classic.console.txt` | MIT (esp32sim) |
 
 ## O que cada um traz para o nosso projeto
 

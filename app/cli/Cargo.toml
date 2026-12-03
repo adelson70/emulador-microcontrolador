@@ -13,6 +13,7 @@ path = "src/main.rs"
 servidor = { path = "../../servidor" }
 laboratorio = { path = "../../laboratorio" }
 mcp = { path = "../../mcp" }
+mcu-esp32 = { path = "../../mcus/esp32" }
 tokio.workspace = true
 clap.workspace = true
 anyhow.workspace = true

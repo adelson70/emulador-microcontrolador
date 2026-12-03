@@ -159,6 +159,36 @@ impl App {
                         Some(json!({"vista":"mapa","dispositivo":null,"alvo":{"tipo":"nenhum"}})),
                     )
                 }
+                Comando::LaboratorioImportar {
+                    formato,
+                    caminho,
+                    conteudo,
+                } => {
+                    // Lê fora do executor assíncrono (pode ser zip ou pasta) e converte numa cópia:
+                    // se der erro, o laboratório não muda. Adiciona um ESP32 novo; não substitui.
+                    let fonte = tokio::task::spawn_blocking(move || {
+                        importar::ler(
+                            formato.as_deref().unwrap_or("auto"),
+                            caminho.as_deref().map(std::path::Path::new),
+                            conteudo.as_deref(),
+                        )
+                    })
+                    .await
+                    .map_err(|e| format!("falha ao ler a origem: {e}"))??;
+                    let mut novo = i.lab.clone();
+                    let rel = importar::importar(&mut novo, fonte)?;
+                    let antigo = std::mem::replace(&mut i.lab, novo);
+                    empilhar(&mut i.historico, antigo);
+                    salvar_auto(&i).await;
+                    let disp = rel.dispositivo.clone();
+                    (
+                        rel.mensagem(),
+                        serde_json::to_value(&rel).map_err(|e| e.to_string())?,
+                        Some(
+                            json!({"vista":"bancada","dispositivo":disp,"alvo":{"tipo":"nenhum"}}),
+                        ),
+                    )
+                }
                 outro => {
                     let antes = i.lab.clone();
                     let r = aplicar(&mut i.lab, outro)?;
@@ -379,6 +409,46 @@ mod testes {
         let mut h = HeaderMap::new();
         h.insert(header::HOST, "evil.com:4810".parse().unwrap());
         assert!(!origem_local(&h, 4810));
+    }
+
+    #[tokio::test]
+    async fn importar_wokwi_adiciona_esp32_e_desfaz() {
+        let app = App::novo(Laboratorio::novo("t"), None, 4810);
+        let diagrama = json!({
+            "version": 1,
+            "parts": [
+                { "type": "wokwi-esp32-devkit-v1", "id": "esp" },
+                { "type": "wokwi-led", "id": "led1", "attrs": { "color": "red" } }
+            ],
+            "connections": [ [ "esp:D2", "led1:A", "green", [] ] ]
+        })
+        .to_string();
+        let r = app
+            .executar(
+                Ator::Agente,
+                json!({"acao":"laboratorio_importar","formato":"wokwi","conteudo":diagrama}),
+            )
+            .await
+            .unwrap();
+        assert_eq!(r["dados"]["dispositivo"], "esp32-1");
+        let est = app.estado().await;
+        assert_eq!(est["pecas"].as_array().unwrap().len(), 1);
+        assert_eq!(est["fios"][0]["de"], "placa:GPIO2");
+        app.executar(Ator::Agente, json!({"acao":"desfazer"}))
+            .await
+            .unwrap();
+        assert!(app.estado().await["dispositivos"]
+            .as_array()
+            .unwrap()
+            .is_empty());
+        // Erro não muda nada nem entra no histórico.
+        assert!(app
+            .executar(
+                Ator::Agente,
+                json!({"acao":"laboratorio_importar","conteudo":"{}"}),
+            )
+            .await
+            .is_err());
     }
 
     #[tokio::test]

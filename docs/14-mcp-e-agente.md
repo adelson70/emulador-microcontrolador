@@ -65,7 +65,7 @@ args = ["mcp"]
 
 Opções: `--porta 4810` (porta do app), `--sem-navegador`, `--arquivo lab.json`.
 
-## Ferramentas (22)
+## Ferramentas (23)
 
 | Grupo | Ferramenta | O que faz |
 |---|---|---|
@@ -73,6 +73,7 @@ Opções: `--porta 4810` (porta do app), `--sem-navegador`, `--arquivo lab.json`
 | | `catalogo` | tipos de dispositivos e peças, pinos, furos, formato dos pontos, coordenadas, cores |
 | | `circuito_verificar` | avisos elétricos de um dispositivo ou de todos |
 | Laboratório | `laboratorio_novo`, `laboratorio_renomear`, `laboratorio_salvar`, `laboratorio_abrir`, `desfazer` | arquivo `.json`; depois de salvo, toda mudança é gravada sozinha |
+| Importar | `laboratorio_importar` | projeto do Wokwi (`diagram.json` ou pasta) vira um ESP32 **novo** com a bancada; Fritzing só lista as peças (ver abaixo) |
 | Mapa | `dispositivo_adicionar`, `dispositivo_editar`, `dispositivo_remover`, `dispositivo_clonar` | ESP32, roteador, switch, broker MQTT, servidor HTTP, PC, celular, nuvens; clonar N com MAC/IP próprios |
 | Rede | `rede_conectar`, `rede_desconectar`, `rede_configurar` | Wi-Fi/cabo; DHCP por roteador (10.0.2.x, 10.0.3.x…); switch transparente; IP fixo; modo isolada/nat/publicada/ponte |
 | Bancada | `peca_adicionar`, `peca_editar`, `peca_remover` | 12 peças; **encaixe** nos furos da protoboard (`{"A":"e12","K":"e13"}`) ou solta |
@@ -81,6 +82,50 @@ Opções: `--porta 4810` (porta do app), `--sem-navegador`, `--arquivo lab.json`
 
 Erros voltam com `isError: true` e uma mensagem que diz o que é válido (ex.: *"a placa não tem o
 pino 'GPIO99' (veja catalogo → placa_esp32_devkit_v1)"*), para o agente se corrigir sozinho.
+
+## Importar (`laboratorio_importar`, D19)
+
+Argumentos: `formato` (`wokwi`, `fritzing` ou `auto`, padrão), `caminho` (arquivo ou pasta) **ou**
+`conteudo` (texto do `diagram.json`). Código em `importar/`.
+
+- **Adiciona, não substitui.** Cria um ESP32 novo (nome = pasta do projeto) com a bancada
+  importada; o que já existe fica. Entra no desfazer como uma ação só. Se der erro no meio, o
+  laboratório não muda.
+- Tudo é criado por `peca_adicionar` e `fio_ligar` (`laboratorio::aplicar`): a validação é a mesma
+  da interface e do agente.
+- Resposta: `dados.pecas` (id de origem → ids criados), `fios`, `encaixes`, `nao_importadas`
+  (peças sem equivalente), `avisos` (ligações ignoradas e diferenças), `codigo` e `bibliotecas`.
+
+**Wokwi** (`diagram.json`; na pasta também `sketch.ino`/`.cpp`/`.h` e `libraries.txt`):
+
+| Wokwi | Vira |
+|---|---|
+| `wokwi-esp32-devkit-v1`, `board-esp32-devkit-v1`, `board-esp32-devkit-c-v4` | o ESP32 DevKit V1 importado (só a primeira placa; DevKitC com aviso) |
+| `wokwi-breadboard`, `-half`, `-mini` | a protoboard; `10t.a` → `a10`, `3b.j` → `j3`, `tp/tn/bp/bn.N` → `t+`, `t-`, `b+`, `b-`. Faixa de até 30 colunas é deslocada para caber; fora disso, aviso |
+| `wokwi-led` (`color`), `wokwi-resistor` (`value`: `220`, `4.7k`, `1M`) | `led` (A, C→K, cor), `resistor` (ohms) |
+| `wokwi-pushbutton`, `-6mm` | `botao` (1.l/1.r → 1, 2.l/2.r → 2; a segunda perna encaixada vira fio) |
+| `wokwi-potentiometer`, `wokwi-slide-potentiometer` | `potenciometro` (`value` 0–1023 → posicao) |
+| `wokwi-buzzer` | `buzzer` (1 → -, 2 → +) |
+| `wokwi-rgb-led` | `led-rgb` (`common` → comum; padrão do Wokwi é ânodo) |
+| `wokwi-dht22`, `board-ssd1306`, `wokwi-hc-sr04`, `wokwi-servo` | `dht22`, `ssd1306` (`i2cAddress`), `hc-sr04` (`distance`), `servo` |
+| `wokwi-relay-module` | `rele` (NC/COM/NO sem equivalente: aviso) |
+| `wokwi-photoresistor-sensor` | `ldr` + `resistor` 10 kΩ ligados (AO no meio, como o módulo); DO: aviso |
+
+- Pinos da placa: `D2`, `2`, `TX0`/`TX`, `RX0`, `VP`, `VN`, `3V3`, `VIN`/`5V`; `GND.1`, `GND.3`… →
+  `GND`, `GND.2` → `GND2`. Pino que o DevKit V1 não tem (ex.: `CLK`) → aviso.
+- Ligação com rota `["$bb"]` (peça espetada) vira **encaixe**; as outras viram fios. Cor CSS ou
+  `#rrggbb` → cor mais próxima da paleta; vazia ou marrom → cor automática.
+- `$serialMonitor` e peças sem equivalente: ligações ignoradas e listadas.
+- O código (`sketch.ino`) é lido e informado, mas **não é guardado**: o modelo ainda não tem lugar
+  para firmware (fase 1).
+
+**Fritzing** (`.fzz` ou `.fz`): o zip e o XML são lidos e a resposta é um **erro claro** com o
+inventário (peças e quantidade de fios). Falta: mapear `moduleIdRef` do núcleo para o catálogo,
+reconhecer o ESP32 (peça de terceiros dentro do `.fzz`), traduzir os conectores da protoboard do
+Fritzing para furos e seguir os fios. Precisa de `.fzz` reais com licença livre para os testes.
+
+**Pendentes:** Velxio, SimulIDE, Arduino IDE (pasta do sketch), PlatformIO, ESP-IDF, KiCad,
+EasyEDA; peça genérica para o que não tem equivalente; exportar `diagram.json`.
 
 ## Avisos elétricos que o agente (e o usuário) recebem
 
@@ -108,4 +153,5 @@ Gerado inteiro pelo MCP (roteiro de teste com 24 chamadas).
 Quando o núcleo ESP32 existir (fase 1): `firmware_carregar`, `compilar`, `executar`/`pausar`/
 `reiniciar`, `serial_ler`/`serial_escrever`/`serial_esperar`, `pino_ler`/`pino_definir`,
 `peca_ajustar` em execução (temperatura do DHT, botão apertado), `eventos` do modo Simulação e
-`tela_capturar` (imagem do display). Depois: importadores (D19) como ferramentas.
+`tela_capturar` (imagem do display). Depois: os outros importadores (D19) dentro de
+`laboratorio_importar` e o botão Importar na interface.

@@ -12,13 +12,35 @@ emulador-microcontrolador/
 │                         rede (DHCP/sub-redes/MAC), circuito (netlist + avisos) — sem E/S
 ├── servidor/             app local: estado + desfazer + salvar, rotas HTTP, WebSocket, espera da
 │                         animação do agente, proteção de Host/Origin; embute app/ui
-├── mcp/                  servidor MCP stdio (JSON-RPC), 22 ferramentas = comandos
-├── app/cli/              binário emulador-mcu (abrir | mcp)
+├── mcp/                  servidor MCP stdio (JSON-RPC), 23 ferramentas = comandos
+├── importar/             importadores (D19): wokwi.rs (diagram.json → ESP32 + bancada), fritzing.rs
+│                         (só inventário), zip.rs (leitor mínimo); deps miniz_oxide e roxmltree;
+│                         testes/ com diagramas próprios
+├── mcus/esp32/           crate mcu-esp32: fachada `Esp32` sobre o esp32sim (ESP32, ESP32-S3),
+│                         ROMs (achar/baixar com SHA-256), detecção do firmware; testes/ de ouro
+├── app/cli/              binário emulador-mcu (abrir | mcp | rodar)
 ├── app/ui/               index.html, app.js, estilo.css (Mapa, Bancada, cursor do agente)
 └── exemplos/             laboratorio-iot.json
 ```
 
 Rodar: `cargo run -p emulador-mcu -- abrir exemplos/laboratorio-iot.json`. Testes: `cargo test --workspace`.
+
+### `mcus/esp32` (fase 1)
+
+Fachada nossa, em português, que esconde o `Machine<S: Soc>` do esp32sim. Trocar o commit fixado
+não muda quem usa o crate.
+
+```rust
+let mut mcu = Esp32::novo(Chip::Esp32);          // ou Chip::Esp32S3
+mcu.carregar_rom(&elf)?;                          // rom::localizar / rom::baixar
+mcu.carregar_firmware(&imagem_flash)?;            // ou carregar_partes(boot, particoes, app)
+mcu.rodar_por(Duration::from_secs(3));            // ou rodar_ciclos(n); devolve Estado
+mcu.uart_saida();  mcu.uart_escrever(b"...");     // UART0
+mcu.gpio_ler(2);   mcu.gpio_definir(0, false);  mcu.gpio_soltar(0);
+```
+
+Ainda não implementa o trait `Microcontrolador` (abaixo): ele nasce quando o laboratório passar a
+rodar o chip.
 
 O resto deste documento é o **plano** para as próximas fases.
 

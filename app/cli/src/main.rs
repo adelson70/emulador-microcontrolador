@@ -3,6 +3,8 @@
 //! - `emulador-mcu abrir [arquivo.json]` — abre o laboratório na interface (navegador local).
 //! - `emulador-mcu mcp` — servidor MCP por stdio para agentes de IA. Se o app já estiver aberto,
 //!   comanda esse app (o usuário vê o agente ao vivo); senão, abre um e mostra a interface.
+//! - `emulador-mcu rodar <firmware> [--chip esp32|esp32s3] [--segundos N]` — executa um firmware
+//!   de ESP32 sem tela e mostra a UART0 no terminal (fase 1).
 
 use anyhow::{Context, Result};
 use clap::{Parser, Subcommand};
@@ -46,6 +48,30 @@ enum Cmd {
         #[arg(long)]
         arquivo: Option<PathBuf>,
     },
+    /// Executa um firmware de ESP32 sem tela e mostra a UART0 no terminal.
+    Rodar {
+        /// Imagem inteira da flash (esptool merge_bin) ou o app (.bin). Com --bootloader e
+        /// --particoes, é o app do build.
+        firmware: PathBuf,
+        /// Chip: esp32 ou esp32s3.
+        #[arg(long, default_value = "esp32")]
+        chip: String,
+        /// Tempo emulado, em segundos.
+        #[arg(long, default_value_t = 5.0)]
+        segundos: f64,
+        /// Bootloader do build (vai para 0x1000 no esp32, 0x0 no esp32s3).
+        #[arg(long, requires = "particoes")]
+        bootloader: Option<PathBuf>,
+        /// Tabela de partições do build (vai para 0x8000).
+        #[arg(long, requires = "bootloader")]
+        particoes: Option<PathBuf>,
+        /// ROM de máscara (ELF). Sem isto, procura na pasta de dados e baixa se faltar.
+        #[arg(long)]
+        rom: Option<PathBuf>,
+        /// Não baixa a ROM se ela faltar.
+        #[arg(long)]
+        sem_baixar: bool,
+    },
 }
 
 fn abrir_navegador(url: &str) {
@@ -85,10 +111,139 @@ async fn carregar(arquivo: &Option<PathBuf>) -> Result<laboratorio::Laboratorio>
     }
 }
 
+/// Opções de `emulador-mcu rodar`.
+struct OpcoesRodar {
+    firmware: PathBuf,
+    chip: String,
+    segundos: f64,
+    bootloader: Option<PathBuf>,
+    particoes: Option<PathBuf>,
+    rom: Option<PathBuf>,
+    sem_baixar: bool,
+}
+
+fn ler(caminho: &PathBuf) -> Result<Vec<u8>> {
+    std::fs::read(caminho).with_context(|| format!("não consegui ler {}", caminho.display()))
+}
+
+/// Acha a ROM do chip; se faltar, baixa para a pasta de dados (D10).
+fn achar_rom(chip: mcu_esp32::Chip, sem_baixar: bool) -> Result<PathBuf> {
+    use mcu_esp32::rom;
+    if let Some(p) = rom::localizar(chip) {
+        return Ok(p);
+    }
+    let pasta = rom::pasta_padrao().context("não sei onde fica a pasta de dados do app")?;
+    if sem_baixar {
+        anyhow::bail!(
+            "ROM {} não encontrada; passe --rom ou tire --sem-baixar",
+            chip.arquivo_rom()
+        );
+    }
+    eprintln!(
+        "[emulador] baixando as ROMs da Espressif (esp-rom-elfs {}, ~5 MB) para {}",
+        rom::VERSAO,
+        pasta.display()
+    );
+    rom::baixar(&pasta).map_err(anyhow::Error::msg)?;
+    Ok(pasta.join(chip.arquivo_rom()))
+}
+
+fn rodar(o: OpcoesRodar) -> Result<()> {
+    use mcu_esp32::{Esp32, Estado};
+    use std::io::Write;
+    use std::time::{Duration, Instant};
+
+    let chip: mcu_esp32::Chip = o.chip.parse().map_err(anyhow::Error::msg)?;
+    if !(o.segundos.is_finite() && o.segundos > 0.0) {
+        anyhow::bail!("--segundos precisa ser um número maior que zero");
+    }
+    let mut mcu = Esp32::novo(chip);
+    let firmware = ler(&o.firmware)?;
+    let mut precisa_rom = true;
+    match (&o.bootloader, &o.particoes) {
+        (Some(b), Some(p)) => mcu
+            .carregar_partes(&ler(b)?, &ler(p)?, &firmware)
+            .map_err(anyhow::Error::msg)?,
+        _ => {
+            let formato = mcu
+                .carregar_firmware(&firmware)
+                .map_err(anyhow::Error::msg)?;
+            precisa_rom = formato == mcu_esp32::FormatoFirmware::ImagemFlash;
+        }
+    }
+    // Boot direto no app (S3) usa a ROM se houver: o app chama funções dela.
+    let caminho_rom = match o.rom.clone() {
+        Some(p) => Some(p),
+        None if precisa_rom => Some(achar_rom(chip, o.sem_baixar)?),
+        None => mcu_esp32::rom::localizar(chip),
+    };
+    if let Some(p) = &caminho_rom {
+        let elf = if o.rom.is_some() {
+            ler(p)?
+        } else {
+            mcu_esp32::rom::ler_verificada(chip, p).map_err(anyhow::Error::msg)?
+        };
+        mcu.carregar_rom(&elf).map_err(anyhow::Error::msg)?;
+        eprintln!("[emulador] ROM: {}", p.display());
+    }
+
+    let inicio = Instant::now();
+    let total = Duration::from_secs_f64(o.segundos);
+    let fatia = Duration::from_millis(50);
+    let mut stdout = std::io::stdout().lock();
+    let mut estado = Estado::Rodando;
+    while mcu.tempo_emulado() < total {
+        let falta = total.saturating_sub(mcu.tempo_emulado());
+        estado = mcu.rodar_por(falta.min(fatia));
+        stdout.write_all(&mcu.uart_saida())?;
+        stdout.flush()?;
+        if estado != Estado::Rodando {
+            break;
+        }
+    }
+    let real = inicio.elapsed().as_secs_f64();
+    let emulado = mcu.tempo_emulado().as_secs_f64();
+    eprintln!(
+        "\n[emulador] {}: {emulado:.3} s emulados em {real:.2} s reais ({:.2}x), {} instruções, {} reinícios",
+        match &estado {
+            Estado::Rodando => "fim do tempo".to_string(),
+            Estado::Parado(m) => format!("parou ({m})"),
+        },
+        emulado / real.max(1e-9),
+        mcu.instrucoes(),
+        mcu.reinicios()
+    );
+    match estado {
+        Estado::Rodando => Ok(()),
+        Estado::Parado(m) => Err(anyhow::anyhow!(m)),
+    }
+}
+
 #[tokio::main]
 async fn main() -> Result<()> {
     let cli = Cli::parse();
     match cli.comando {
+        Cmd::Rodar {
+            firmware,
+            chip,
+            segundos,
+            bootloader,
+            particoes,
+            rom,
+            sem_baixar,
+        } => {
+            // Emulação é trabalho de CPU, síncrono: sai da thread do runtime.
+            let opcoes = OpcoesRodar {
+                firmware,
+                chip,
+                segundos,
+                bootloader,
+                particoes,
+                rom,
+                sem_baixar,
+            };
+            tokio::task::spawn_blocking(move || rodar(opcoes)).await??;
+        }
         Cmd::Abrir {
             arquivo,
             porta,

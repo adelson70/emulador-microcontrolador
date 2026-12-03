@@ -14,13 +14,15 @@ Pedido R19 (ver [14](14-mcp-e-agente.md)). Puxa para frente partes das fases 2 e
 emulação do chip ainda**:
 
 - Workspace Cargo: `laboratorio` (modelo, comandos, rede/DHCP, avisos), `servidor` (app local,
-  WebSocket, desfazer, salvar), `mcp` (22 ferramentas), `app/cli` (`emulador-mcu abrir | mcp`),
+  WebSocket, desfazer, salvar), `mcp` (23 ferramentas), `app/cli` (`emulador-mcu abrir | mcp`),
   `app/ui` (Mapa, Bancada, cursor do agente).
 - Mapa com 9 tipos de dispositivo, links Wi-Fi/cabo, DHCP por roteador, switch, clones com MAC/IP.
 - Bancada com ESP32 DevKit V1, protoboard 830 furos, 12 peças (encaixe nos furos ou soltas), fios.
 - Avisos elétricos (14 regras), desfazer, salvar/abrir com gravação automática.
 - Usuário edita com o mouse; agente edita pelo MCP com cursor animado e espera da animação.
 - 11 testes automáticos; roteiro MCP de 24 chamadas; telas conferidas com o Obscura.
+- Importador do **Wokwi** (`diagram.json` ou pasta) pelo crate `importar` e a ferramenta
+  `laboratorio_importar` (D19) [O12]; Fritzing só lista as peças. *03/12/2026*
 
 ## Fase 1 — ESP32 sem tela (prova de vida)
 
@@ -37,6 +39,27 @@ emulação do chip ainda**:
 **Pronto quando:** os três testes de ouro passam no CI em Windows e Linux, a tabela de
 periféricos do DevKit V1 está em `docs/mcus/esp32.md` e o desempenho medido em x86_64 está
 registrado.
+
+**Estado (03/12/2026) — em andamento.**
+
+Feito:
+
+- `mcus/esp32` (crate `mcu-esp32`): fachada `Esp32` sobre o esp32sim fixado no commit
+  `8d018ca9`, chips ESP32 e ESP32-S3 ([README](../mcus/esp32/README.md)).
+- `emulador-mcu rodar <firmware> [--chip esp32|esp32s3] [--segundos N]` mostra a UART0 no
+  terminal. Aceita a imagem inteira da flash ou os três arquivos do build
+  (`--bootloader`, `--particoes`).
+- ROMs baixadas no primeiro uso com SHA-256 (D10), para a pasta de dados ([11](11-plataformas-windows-linux.md)).
+- Teste de ouro hello_world do ESP32 clássico: saída da UART0 igual byte a byte à do esp32sim.
+- L3 fechada (compila no Windows); L2 medida em parte (debug).
+
+Falta:
+
+- Placa `devkit-v1` (`--placa`), flash persistente em arquivo, tamanho de flash/PSRAM por placa.
+- Firmware em ELF; boot direto no app do S3 (experimental, o hello_world do S3 entra em pânico).
+- Testes de ouro Blink (trace de GPIO2) e WiFiClient: falta firmware com licença livre.
+- CI Windows/Linux/arm64, benchmarks, medição em release (L2, L22).
+- Ligar ao laboratório e ao MCP (`firmware_carregar`, `serial_ler`, `gpio_*`).
 
 ## Fase 2 — Bancada (interface) e instaladores
 
@@ -84,7 +107,7 @@ do ESP32 emulado em modo Ponte; o modo Simulação mostra o MQTT passo a passo.
 - Peças declarativas (JSON/SVG) e nativas; editor visual de pinos (D7) [G1].
 - BLE (L5) [B2]; rádio virtual genérico (LoRa, nRF24) [B5].
 - Scan com as redes Wi-Fi reais do PC; ponte BLE com o adaptador do PC [O14] [O15].
-- Importadores Wokwi, Velxio, Fritzing e SimulIDE; exportar `diagram.json` e netlist KiCad (D19) [O12].
+- Importadores Wokwi (✅ adiantado 03/12/2026), Velxio, Fritzing e SimulIDE; exportar `diagram.json` e netlist KiCad (D19) [O12].
 
 ## Fase 5 — Família ESP32 e desempenho
 

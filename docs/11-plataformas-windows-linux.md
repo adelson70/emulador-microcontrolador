@@ -35,6 +35,7 @@ Todos os arquivos com `SHA256SUMS` e assinatura (ver L9 em [06](06-lacunas-e-pen
 |---|---|---|
 | **Janela/WebView** | WebView2 (Chromium) | WebKitGTK — testar SVG e desempenho da protoboard nas duas, porque os motores são diferentes |
 | **Pasta de dados** (toolchains, ROMs, cache) | `%LOCALAPPDATA%\emulador-mcu\` | `~/.local/share/emulador-mcu/` (XDG) |
+| **Download das ROMs** (fase 1, `mcus/esp32/src/rom.rs`) | `curl.exe` e `tar.exe` do `System32` (o `tar` do Git confunde `C:` com host remoto); SHA-256 conferido | `curl` e `tar` do sistema; SHA-256 conferido |
 | **Configurações** | `%APPDATA%\emulador-mcu\` | `~/.config/emulador-mcu/` |
 | **Modo portátil** | pasta `dados/` ao lado do `.exe` tem prioridade | idem ao lado do AppImage |
 | **Serial do MCU para ferramentas externas** | TCP e RFC2217 (`rfc2217://localhost:4000`, aceito pelo esptool e PlatformIO). COM virtual exige driver assinado → opcional, depois | **pty** (`/dev/pts/N` + link `~/.local/share/emulador-mcu/ttyESP0`): Arduino IDE, `screen`, `minicom`, `esptool` abrem direto |

@@ -1,0 +1,30 @@
+{
+  "version": 1,
+  "author": "emulador-microcontrolador (exemplo de teste, MIT OR Apache-2.0)",
+  "editor": "wokwi",
+  "parts": [
+    { "type": "wokwi-esp32-devkit-v1", "id": "esp", "top": 0, "left": 0, "attrs": {} },
+    { "type": "wokwi-breadboard-half", "id": "bb1", "top": -20, "left": 180, "attrs": {} },
+    { "type": "wokwi-led", "id": "led1", "top": 10, "left": 260, "attrs": { "color": "green" } },
+    { "type": "wokwi-resistor", "id": "r1", "top": 40, "left": 270, "rotate": 90, "attrs": { "value": "330" } },
+    { "type": "wokwi-pushbutton", "id": "btn1", "top": 160, "left": 300, "attrs": { "color": "blue" } },
+    { "type": "wokwi-pir-motion-sensor", "id": "pir1", "top": 240, "left": 320, "attrs": {} }
+  ],
+  "connections": [
+    [ "esp:TX0", "$serialMonitor:RX", "", [] ],
+    [ "esp:RX0", "$serialMonitor:TX", "", [] ],
+    [ "led1:A", "bb1:12t.c", "", [ "$bb" ] ],
+    [ "led1:C", "bb1:13t.c", "", [ "$bb" ] ],
+    [ "r1:1", "bb1:13t.d", "", [ "$bb" ] ],
+    [ "r1:2", "bb1:17t.d", "", [ "$bb" ] ],
+    [ "esp:D2", "bb1:12t.a", "green", [ "h40", "v-20" ] ],
+    [ "esp:GND.1", "bb1:tn.1", "black", [ "v20" ] ],
+    [ "bb1:tn.17", "bb1:17t.a", "#8f4814", [] ],
+    [ "btn1:1.l", "esp:D4", "yellow", [] ],
+    [ "btn1:2.l", "esp:GND.2", "black", [] ],
+    [ "pir1:OUT", "esp:D15", "orange", [] ],
+    [ "pir1:VCC", "esp:3V3", "red", [] ],
+    [ "pir1:GND", "esp:GND.1", "black", [] ]
+  ],
+  "dependencies": {}
+}

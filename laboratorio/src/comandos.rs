@@ -29,6 +29,13 @@ pub enum Comando {
     LaboratorioAbrir {
         caminho: String,
     },
+    /// Importa um projeto de outro serviço (Wokwi, Fritzing) como um ESP32 novo (D19). Tratado
+    /// pelo servidor com o crate `importar`.
+    LaboratorioImportar {
+        formato: Option<String>,
+        caminho: Option<String>,
+        conteudo: Option<String>,
+    },
     Desfazer,
     DispositivoAdicionar {
         tipo: String,
@@ -110,6 +117,7 @@ impl Comando {
             Comando::LaboratorioRenomear { .. } => "laboratorio_renomear",
             Comando::LaboratorioSalvar { .. } => "laboratorio_salvar",
             Comando::LaboratorioAbrir { .. } => "laboratorio_abrir",
+            Comando::LaboratorioImportar { .. } => "laboratorio_importar",
             Comando::Desfazer => "desfazer",
             Comando::DispositivoAdicionar { .. } => "dispositivo_adicionar",
             Comando::DispositivoEditar { .. } => "dispositivo_editar",
@@ -312,7 +320,7 @@ fn posicao_livre_bancada(lab: &Laboratorio, disp: &str) -> (f64, f64) {
     (700.0, 110.0)
 }
 
-/// Aplica um comando ao laboratório. Desfazer, salvar e abrir são tratados por quem guarda o
+/// Aplica um comando ao laboratório. Desfazer, salvar, abrir e importar são tratados por quem guarda o
 /// histórico e o arquivo (o servidor); aqui devolvem erro.
 pub fn aplicar(lab: &mut Laboratorio, cmd: Comando) -> Result<Resposta, String> {
     match cmd {
@@ -348,6 +356,7 @@ pub fn aplicar(lab: &mut Laboratorio, cmd: Comando) -> Result<Resposta, String> 
         }
         Comando::LaboratorioSalvar { .. }
         | Comando::LaboratorioAbrir { .. }
+        | Comando::LaboratorioImportar { .. }
         | Comando::Desfazer => Err("comando tratado pelo servidor".into()),
         Comando::DispositivoAdicionar { tipo, nome, x, y } => {
             let t = tipo_dispositivo(&tipo).ok_or_else(|| {

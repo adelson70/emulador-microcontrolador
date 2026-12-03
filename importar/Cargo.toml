@@ -1,0 +1,15 @@
+[package]
+name = "importar"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Importadores de projetos de outros simuladores (Wokwi, Fritzing…) para o laboratório"
+
+[dependencies]
+laboratorio = { path = "../laboratorio" }
+serde.workspace = true
+serde_json.workspace = true
+# .fzz do Fritzing é um zip: só o descompressor deflate (puro Rust, MIT/Apache/Zlib).
+miniz_oxide = "0.8"
+# .fz do Fritzing é XML (MIT/Apache, sem dependências).
+roxmltree = "0.20"

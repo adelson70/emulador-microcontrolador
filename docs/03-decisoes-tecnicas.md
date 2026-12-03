@@ -338,6 +338,20 @@ guardá-los em `testes/importar/`).
 Exportar: `projeto.json`, `diagram.json` (Wokwi), netlist KiCad (O12), PNG/SVG e lista de
 materiais.
 
+**Estado em 03/12/2026** (crate `importar`, ferramenta `laboratorio_importar` — ver
+[14](14-mcp-e-agente.md#importar-laboratorio_importar-d19)):
+
+- ✅ **Wokwi** adiantado da fase 4: placa ESP32, 13 tipos de peça, protoboard (encaixes `$bb`),
+  fios com cor, atributos. A importação **adiciona** um ESP32 novo (não substitui o laboratório).
+  `sketch.ino` e `libraries.txt` são lidos e informados, mas o código ainda não é guardado (o
+  modelo não tem lugar para firmware até a fase 1).
+- 🟡 **Fritzing**: lê o `.fzz`/`.fz` e lista as peças; a conversão devolve erro claro.
+- Diferença desta decisão: ainda **não há "peça genérica"**. Peça sem equivalente fica de fora,
+  listada em `nao_importadas`, e as ligações dela vão para `avisos` (nada some em silêncio).
+- Os testes usam arquivos escritos pelo projeto (`importar/testes/wokwi/`), não projetos de
+  terceiros. Arquivos reais com licença livre ainda faltam.
+- Velxio, SimulIDE, Arduino IDE, PlatformIO, ESP-IDF, KiCad, EasyEDA: não começados.
+
 ---
 
 ## D11 — Ferramentas de trabalho
