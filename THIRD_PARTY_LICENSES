@@ -134,3 +134,30 @@ Bootrom do RP2040 (BSD-3-Clause, não incluída)
 A bootrom oficial da Raspberry Pi (https://github.com/raspberrypi/pico-bootrom, BSD-3-Clause) não
 está no repositório nem no executável. O emulador inicia sem ela (pula o boot2). Se um dia for
 usada, entra só baixada sob demanda, com o SHA-256 conferido (Rp2040::carregar_bootrom).
+
+
+smoltcp (0BSD, dependência do crate rede)
+-----------------------------------------
+
+Uso: dependência do crates.io (smoltcp 0.12, https://github.com/smoltcp-rs/smoltcp), pilha TCP/IP
+em espaço de usuário usada pelo roteador virtual (NAT, DHCP, sockets). Nenhum código copiado para
+o repositório. A 0BSD não exige aviso; ele fica aqui só por transparência (ver rede/NOTICE.txt).
+
+Zero-Clause BSD
+
+Copyright (C) smoltcp contributors
+
+Permission to use, copy, modify, and/or distribute this software for any
+purpose with or without fee is hereby granted.
+
+THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES
+WITH REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF
+MERCHANTABILITY AND FITNESS. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR ANY
+SPECIAL, DIRECT, INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES WHATSOEVER
+RESULTING FROM LOSS OF USE, DATA OR PROFITS, WHETHER IN AN ACTION OF
+CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF OR IN
+CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
+
+Só com a feature `ponte` do crate rede (desligada por padrão): libloading 0.8 (ISC), que carrega
+o wpcap.dll do Npcap instalado pelo usuário no Windows, e libc 0.2 (MIT OR Apache-2.0) no Linux.
+O Npcap não é distribuído com o app (a licença gratuita não permite).

@@ -77,7 +77,8 @@ Falta:
 - S3: boot direto no app, ELF e as outras placas só têm teste unitário de tamanho de flash/PSRAM.
 - Teste de ouro WiFiClient (HTTP 200) e benchmarks de 20 e 100 ESP32 IoT (o esp32sim ainda não
   tem Wi-Fi/MQTT); perfilamento (perf, ETW).
-- Ligar o `nucleo` ao laboratório e ao MCP (`firmware_carregar`, `serial_ler`, `gpio_*`).
+- ~~Ligar o `nucleo` ao laboratório e ao MCP~~ — feito na integração 2 (`81ef4ea`, crate
+  `execucao`; ver Fase 3).
 
 ## Fase 2 — Bancada (interface) e instaladores
 
@@ -114,14 +115,15 @@ Falta:
 
 - Tauri, bancada na tela, editor Monaco, plotter, aba Lógica, instaladores, exportar PNG/SVG e
   lista de materiais, interface em pt-BR.
-- **`eletrica` não está ligado ao `laboratorio`**: traduzir `placa:*`/`pb:*` em nós, peças em
-  elementos, chamar `resolver_com` a cada `EventoPino` e converter o `Nivel` próprio para o do
-  `nucleo`. Fora do escopo do modelo: PNP/MOSFET-P, capacitor, indutor, transitório, diodo
+- ~~`eletrica` não está ligado ao `laboratorio`~~ — ligado em 03/12/2026 (`81ef4ea`):
+  `execucao/src/bancada.rs` traduz a netlist do laboratório em nós e elementos e resolve a cada
+  evento de pino. Fora do escopo do modelo: PNP/MOSFET-P, capacitor, indutor, transitório, diodo
   genérico/Zener.
 - `compilar`: o núcleo `esp32:esp32` (> 300 MB) **não foi baixado**, então compilar para ESP32 de
   verdade não foi verificado (teste só com `EMULADOR_TESTE_ESP32=1`); RP2040 só resolve núcleo e
   URL; Linux/macOS não foram exercitados; as saídas `esp32-3x-*` e `linux-*` de teste foram
-  escritas à mão. Falta o comando no laboratório/MCP e na interface.
+  escritas à mão. O comando `compilar` existe no laboratório/MCP desde `81ef4ea`, mas **nunca
+  rodou de verdade** (exige baixar arduino-cli e núcleos); falta na interface.
 - Abrir/importar ESP-IDF e Rust; `projeto.json`/`.zip`.
 
 **Pronto quando:** o roteiro "5 minutos" da [visão](01-visao-e-objetivos.md) funciona num PC
@@ -142,6 +144,50 @@ Windows limpo **e** num Ubuntu 22.04 limpo, instalando pelo pacote, sem Docker/P
 - Interoperar com placas físicas na LAN (MQTT/HTTP/UDP/mDNS via ponte) e com a internet.
 - Serial externa: pty no Linux, TCP/RFC2217 no Windows; gravar com `esptool` no emulador [O2].
 - MCP ganha ferramentas de execução: firmware, serial, pinos, eventos (já existe o MCP de montagem) [O9].
+
+**Estado (03/12/2026) — integração 2: parcial, sem tela (merges `81ef4ea` execução e `3a3a3f0`
+rede; commits `5ac116a` e `339ba14`).**
+
+Pronto:
+
+- `execucao` (`81ef4ea`): firmware rodando no laboratório. Trait `McuLigado` (modo de cada pino,
+  `vdd`) sobre `Microcontrolador`, com adaptadores para ESP32, ATmega328P (16 MHz) e RP2040 (Pico).
+  `Bancada` liga o chip à netlist: LED, resistor, botão com rebote, potenciômetro, LDR e NTC no
+  solver `eletrica`; DHT22, SSD1306, LCD I2C, HC-SR04, relé etc. pelos modelos de `pecas`, numa
+  fila de eventos por tempo (pull-up nas linhas I2C/DHT, peça só responde com VCC–GND ≥ 2,4 V,
+  fatia de 2 µs perto de peça reativa). Uma thread por dispositivo (`sessao.rs`), serial com
+  cursor, ritmo por `velocidade`. Placas Arduino Uno e Raspberry Pi Pico no laboratório; peças
+  novas no catálogo (ntc, lcd1602-i2c, lcd2004-i2c, neopixel, mpu6050, sdcard; relé com 6 pinos).
+  **13 ferramentas MCP de execução** (37 no total, [14](14-mcp-e-agente.md)) [O9]; mensagem
+  WebSocket `execucao`; `emulador-mcu rodar --chip atmega328p|rp2040`.
+- `rede` (`3a3a3f0`): rede virtual movida por `Rede::avancar(instante_us)` — switch/AP com
+  aprendizado de MAC, roteador com DHCP real, DNS (nomes locais + resolvedor do PC), NAT TCP/UDP
+  sobre smoltcp 0.12 (0BSD), modos Isolada, NAT e Publicada com publicação de porta TCP/UDP,
+  ESP-NOW entre MACs (quadro de ação 802.11), broker MQTT 3.1.1 e servidor HTTP virtuais, PC
+  virtual (`Estacao`), registro de eventos em JSON para o modo Simulação. Ponte com a placa do PC
+  atrás da feature `ponte` (Npcap/AF_PACKET), com confirmação explícita. Gancho no ESP32:
+  `Esp32::rede_ligar`, `rede_quadros_enviados`, `rede_receber_quadro`.
+
+Falta:
+
+- **Interface**: nada em `app/ui` desenha a execução (as mensagens `execucao` chegam ao
+  WebSocket sem tela); Mapa/modo Simulação ainda não consomem os eventos da `rede`.
+- **`rede` não está ligado** ao `laboratorio` (o IP do Mapa entra por `reservar_ip`), à
+  `execucao` nem ao MCP. Nenhum firmware real associou ao AP e trocou quadros com a `Rede`;
+  ESP-NOW com firmware real depende do esp32sim emitir o quadro de ação.
+- **Não verificado**: ponte com placa real (só compila; precisa de admin/Npcap) e MAC-NAT do
+  Wi-Fi; publicar em `0.0.0.0` (teste `#[ignore]`); `rede` no Linux (só `cargo check`); NAT para a
+  internet pública; 20/100 dispositivos; ping para fora e RST tardio de NAT.
+- Faltam mDNS, perda/latência/jitter por porta, pcap, IPv6, detecção de rede pública, 802.1X,
+  binário auxiliar com `setcap`; serial externa (pty/RFC2217); clonar/gravar em lote, roteiros de
+  cenário, regimes sincronizado/tempo real; exemplos WebServer/MQTT/HTTPS/NTP.
+- ESP32: a direção do pino é inferida pelos eventos (falta `Esp32::gpio_estado` em `mcu-esp32`);
+  pino escrito e depois lido (DHT22, I2C por software) fica preso como saída, então DHT22 só foi
+  testado com chip de mentira. I2C/SPI de hardware do ESP32 e TWI/SPI do AVR não saem nos pinos
+  (SSD1306 só por bit-bang, testado com roteiro). ESP32-S3 não ligado ao laboratório.
+- Pico: `pino_definir` com `milivolts` dá erro; só a UART0 é registrada. O trace da CLI mostra o
+  AVR com numeração do Uno.
+- Só build debug: desempenho da bancada e da rede não medido em release.
 
 **Pronto quando:** os exemplos rodam, o servidor web do ESP32 abre em `localhost` e dois ESP32
 trocam mensagens por ESP-NOW — em Windows e Linux; um celular na mesma rede abre o servidor web
@@ -165,7 +211,7 @@ Pronto:
 
 Falta:
 
-- **`pecas` não está ligado** ao núcleo, ao `eletrica` nem à interface; testado só no `Banco`. Tempos do datasheet, sem conferência com firmware real ou hardware. Divergências com o catálogo do laboratório: relé de 3 pinos (faltam NC, COM, NO), `endereco` texto × número no SSD1306, buzzer `tipo="passivo"` × `ativo=0/1`; faltam no catálogo ntc, lcd1602-i2c, lcd2004-i2c, neopixel, mpu6050 e sdcard.
+- ~~`pecas` não está ligado ao núcleo~~ — ligado em 03/12/2026 (`81ef4ea`) pela `Bancada` do crate `execucao`; ainda **sem interface**. Tempos do datasheet, sem conferência com hardware; com firmware real só ESP32/AVR/Pico piscando LED e botão (DHT22 e SSD1306 por roteiro). As divergências de catálogo foram resolvidas: relé com 6 pinos, peças que faltavam entraram, `endereco` em texto e buzzer `tipo` são traduzidos na bancada.
 - Peças: UART e 1-Wire genéricos, rolagem por hardware do SSD1306, busy flag do HD44780, SD em SDIO; peças declarativas (JSON/SVG) e editor de pinos; L298N, motor DC, motor de passo, touch; BLE e rádio.
 - Importadores: Velxio (sem formato público documentado), ESP-IDF, KiCad e EasyEDA como origem; guardar o código dos sketches no projeto; trocar os arquivos de teste de Fritzing e SimulIDE por arquivos reais com licença livre; botão Importar/Exportar na interface.
 
@@ -196,8 +242,8 @@ CTC, PWM de servo). Dois bugs achados e corrigidos (BCLR agia como BSET; TOV em 
 
 Falta: SPI, TWI/I2C, comparador analógico, watchdog e captura de entrada; ADC só em rodar livre;
 modos de sono não param os timers; só 16 MHz conferido; sem HEX real do avr-gcc (não comparado com
-o avr8js nem com hardware); ATmega2560 (Mega); **adaptador para o trait `Microcontrolador`** do
-`nucleo` (a API é própria, `Atmega328p`).
+o avr8js nem com hardware); ATmega2560 (Mega). O adaptador para o trait `Microcontrolador` foi
+feito em 03/12/2026 (`81ef4ea`, `execucao/src/avr.rs`); TWI/SPI não saem nos pinos.
 
 ## Fase 8 — RP2040 (Pico / Pico W)
 
@@ -210,7 +256,8 @@ watchdog; `.bin` e `.uf2`; boot sem bootrom (pula o boot2); 32 testes de ouro (p
 
 Falta: segundo núcleo e FIFO do SIO; PIO, DMA, PWM, ADC, I2C, SPI, RTC e USB (blocos ignorados);
 bootrom real nunca baixada nem executada; nenhum firmware real (SDK C ou Rust) testado, só Thumb
-montado à mão; Pico W (CYW43/Wi-Fi); adaptador para o trait `Microcontrolador`.
+montado à mão; Pico W (CYW43/Wi-Fi). O adaptador para o trait `Microcontrolador` foi feito em
+03/12/2026 (`81ef4ea`, `execucao/src/rp2040.rs`); tensão analógica de fora não é aceita.
 
 ~~Fase 9 — Navegador (WebAssembly)~~ — removida em 03/12/2026 (D18: sem WebAssembly, tudo local).
 

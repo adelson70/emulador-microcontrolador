@@ -319,3 +319,5 @@ Gerado inteiro pelo MCP (roteiro de teste com 24 chamadas).
 
 `eventos` do modo Simulação, o botão Importar/Exportar na interface e a tela que desenha a
 execução (LED aceso, display, serial ao vivo) com as mensagens `execucao` do WebSocket.
+Também ligar o crate `rede` (integração 2, 03/12/2026, ainda isolado) às sessões de execução e
+ao MCP: modo de rede de verdade por dispositivo, portas publicadas e os eventos de pacote.

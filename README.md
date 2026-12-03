@@ -5,13 +5,16 @@ abra o programa, escolha o microcontrolador (começando pelo **ESP32**), monte o
 **protoboard virtual**, coloque o seu código e rode — com **rede de verdade** (Wi-Fi virtual com
 saída para a internet), monitor serial e componentes (LED, botão, sensores, displays…).
 
-> **Estado (03/12/2026):** laboratório ao vivo + **MCP para agentes de IA** (24 ferramentas)
-> funcionando; importação de Wokwi, Fritzing, SimulIDE, Arduino IDE e PlatformIO e exportação para
-> Wokwi e KiCad; **firmware do ESP32 rodando** sem tela (`emulador-mcu rodar`, com placa, flash
-> persistente, ELF e trace de GPIO); compilação de sketches Arduino sob demanda
-> (`emulador-mcu compilar`); CI em Windows, Linux x86_64 e arm64. Prontos como crates isolados, ainda
-> sem ligação ao laboratório e à tela: solver elétrico (`eletrica`), comportamento das peças
-> (`pecas`), ATmega328P (`mcus/avr`) e RP2040 (`mcus/rp2040`). Veja o [roteiro](docs/08-roteiro.md).
+> **Estado (03/12/2026):** laboratório ao vivo + **MCP para agentes de IA** (37 ferramentas)
+> funcionando; **firmware rodando no laboratório** (ESP32, Arduino Uno e Raspberry Pi Pico) com o
+> circuito resolvido pelo solver elétrico e as peças (LED, botão, DHT22, SSD1306, LCD…) reagindo
+> aos pinos, comandado pelo MCP (`firmware_carregar`, `executar`, `serial_esperar`, `pino_definir`,
+> `tela_capturar`…) — ainda **sem tela** para a execução; importação de Wokwi, Fritzing, SimulIDE,
+> Arduino IDE e PlatformIO e exportação para Wokwi e KiCad; `emulador-mcu rodar` (ESP32, ATmega328P,
+> RP2040) e `emulador-mcu compilar`; CI em Windows, Linux x86_64 e arm64. Pronto como crate
+> isolado, ainda sem ligação ao laboratório e ao MCP: a **rede virtual** (`rede`: switch/AP, DHCP,
+> DNS, NAT, modos Isolada/NAT/Publicada, ESP-NOW, MQTT e HTTP virtuais). Veja o
+> [roteiro](docs/08-roteiro.md).
 
 ## Baixar
 
@@ -92,7 +95,7 @@ em [docs/10](docs/10-dores-e-oportunidades.md).
 | [11 — Windows e Linux](docs/11-plataformas-windows-linux.md) | plataformas suportadas, pacotes, diferenças entre os sistemas e CI |
 | [12 — Rede](docs/12-rede.md) | modos de rede, da rede isolada à ponte com a placa de rede do PC e hotspot real |
 | [13 — Laboratório e desempenho](docs/13-laboratorio-e-desempenho.md) | vários dispositivos com IP próprio, mundo real, regimes de tempo, metas e técnicas de desempenho |
-| [14 — MCP e agente ao vivo](docs/14-mcp-e-agente.md) | como ligar na IA, as 24 ferramentas, cursor do agente, segurança |
+| [14 — MCP e agente ao vivo](docs/14-mcp-e-agente.md) | como ligar na IA, as 37 ferramentas, cursor do agente, execução do firmware, segurança |
 
 Para contribuir, leia [CONTRIBUTING.md](CONTRIBUTING.md). Agentes de IA (Codex, Claude Code)
 seguem o [AGENTS.md](AGENTS.md).

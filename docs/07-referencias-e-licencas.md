@@ -21,6 +21,7 @@ R10). A coluna **Uso** diz o que podemos fazer com cada um sob a nossa licença 
 | [Tinkercad Circuits](https://www.tinkercad.com/circuits) | Fechado (Autodesk) | — | Arduino Uno no navegador, didático; sem ESP32 | **Só ideias de UX didática.** |
 | [Proteus VSM](https://www.labcenter.com) | Comercial | — | Simulação SPICE + MCU, só Windows; ESP32 depende de modelo de terceiros | **Só referência** de recursos analógicos. |
 | [esprite](https://github.com/rvben/esprite) | MIT | C++ | CLI de simulação ESP32 voltada a agentes de IA | Ideias para a CLI (`--esperar`, saída estruturada). |
+| [smoltcp](https://github.com/smoltcp-rs/smoltcp) | 0BSD | Rust | Pilha TCP/IP em espaço de usuário | **Dependência** do crate `rede` (03/12/2026, versão 0.12): NAT, DHCP e sockets do roteador virtual. Nenhum código copiado; a 0BSD não exige aviso, mas ele está em `rede/NOTICE.txt` e no `THIRD_PARTY_LICENSES`. Com a feature `ponte` (desligada por padrão) entram também libloading (ISC, carrega o `wpcap.dll` do Npcap instalado pelo usuário) e libc (MIT OR Apache-2.0); o Npcap não é distribuído. |
 | [esp-rom-elfs](https://github.com/espressif/esp-rom-elfs) | Apache-2.0 | — | ROMs de máscara dos chips | **Baixadas no primeiro uso** (D10): release `20260528`, SHA-256 do pacote e de cada ROM conferidos (`mcus/esp32/src/rom.rs`). Não ficam no repositório. |
 
 ### Firmware de terceiros nos testes

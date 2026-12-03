@@ -1,41 +1,53 @@
 # 09 — Arquitetura
 
-Estado real do workspace em 03/12/2026 (depois da integração 1) e, mais abaixo, o **plano** das
+Estado real do workspace em 03/12/2026 (depois da integração 2) e, mais abaixo, o **plano** das
 pastas que ainda não existem. Atualizar junto com o código.
 
 ## O que já existe (03/12/2026)
 
 ```
 emulador-microcontrolador/
-├── Cargo.toml            workspace (13 membros)
+├── Cargo.toml            workspace (15 membros)
 ├── nucleo/               trait Microcontrolador + tipos comuns, sem dependências e sem E/S:
 │                         tempo.rs (Instante, Relogio, D13), pino.rs (PinoId, Nivel, EventoPino),
 │                         firmware.rs (Firmware, FormatoFirmware), erro.rs, microcontrolador.rs
 ├── laboratorio/          modelo (Laboratorio, Dispositivo, Peca, Fio, Link), catálogo, comandos,
 │                         rede (DHCP/sub-redes/MAC), circuito (netlist + avisos) — sem E/S
 ├── servidor/             app local: estado + desfazer + salvar, rotas HTTP, WebSocket, espera da
-│                         animação do agente, proteção de Host/Origin; embute app/ui
-├── mcp/                  servidor MCP stdio (JSON-RPC), 24 ferramentas = comandos
+│                         animação do agente, proteção de Host/Origin; embute app/ui;
+│                         exec.rs: sessões de execução por dispositivo, mensagem WS `execucao`
+├── execucao/             firmware rodando no laboratório: mcu.rs (trait McuLigado sobre
+│                         Microcontrolador), adaptadores esp32.rs, avr.rs, rp2040.rs; bancada.rs
+│                         (chip ↔ netlist ↔ eletrica + pecas, fila de eventos, sondas, captura
+│                         de tela); sessao.rs (uma thread por dispositivo); firmware.rs
+├── rede/                 rede virtual (D15), movida por Rede::avancar(instante_us): switch,
+│                         wifi (802.11 ↔ Ethernet), gateway (NAT com smoltcp, portas publicadas),
+│                         dhcp, dns, relay, pilha, servico, estacao (PC virtual), http, mqtt,
+│                         espnow, eventos (JSON para o modo Simulação), ponte (feature `ponte`:
+│                         Npcap/AF_PACKET). Ainda não ligada ao laboratório nem ao MCP
+├── mcp/                  servidor MCP stdio (JSON-RPC), 37 ferramentas = comandos (13 de execução)
 ├── importar/             importadores (D19): wokwi, fritzing (.fzz/.fz), simulide, arduino,
 │                         platformio, placas, exportar (diagram.json do Wokwi e netlist KiCad),
 │                         zip.rs (leitor mínimo); testes/ com arquivos próprios por formato
 ├── eletrica/             solver elétrico (D6), sem dependências: análise nodal + iteração de
 │                         estados (LED, NPN, MOSFET-N), avisos, resolver_com por evento.
-│                         Ainda não ligado ao laboratório
+│                         Usado pela bancada de `execucao`
 ├── pecas/                comportamento das peças: trait Peca, decodificadores I2C/SPI, DHT22,
 │                         HC-SR04, SSD1306, LCD I2C, servo, NeoPixel, MPU6050, buzzer, relé,
-│                         botão, analógicas, SD; `Banco` de teste. Ainda não ligado ao núcleo
+│                         botão, analógicas, SD; `Banco` de teste. Usado pela bancada de `execucao`
 ├── compilar/             arduino-cli e mklittlefs sob demanda (SHA-256 fixado), núcleo por projeto,
 │                         dicas em pt-BR, LittleFS
 ├── desempenho/           medir | adotar | listar e cargo bench (8 cenários); linha de base em
 │                         docs/desempenho
 ├── mcus/esp32/           crate mcu-esp32: `Esp32` sobre o esp32sim, implementa `Microcontrolador`;
-│                         placas, flash em arquivo, ELF, trace de GPIO, ROMs com SHA-256
+│                         placas, flash em arquivo, ELF, trace de GPIO, ROMs com SHA-256;
+│                         rede.rs: gancho de quadros Ethernet crus (modo relé do esp32sim)
 ├── mcus/avr/             crate mcu-avr: ATmega328P (port do avr8js). API própria (`Atmega328p`);
-│                         falta o adaptador para o trait
+│                         o adaptador para o trait fica em execucao/src/avr.rs
 ├── mcus/rp2040/          crate mcu-rp2040: RP2040 (port do rp2040js), .bin e .uf2. API própria
-│                         (`Rp2040`); falta o adaptador para o trait
-├── app/cli/              binário emulador-mcu (abrir | mcp | rodar | compilar)
+│                         (`Rp2040`); o adaptador fica em execucao/src/rp2040.rs
+├── app/cli/              binário emulador-mcu (abrir | mcp | rodar [--chip atmega328p|rp2040] |
+│                         compilar)
 ├── app/ui/               index.html, app.js, estilo.css (Mapa, Bancada, cursor do agente)
 ├── exemplos/             laboratorio-iot.json
 ├── site/                 site do projeto (GitHub Pages, workflow site.yml)
@@ -44,10 +56,12 @@ emulador-microcontrolador/
                           release.yml (executáveis por tag v*), site.yml
 ```
 
-Dependências entre crates: `mcu-esp32` → `nucleo`; `emulador-mcu` (app/cli) → `nucleo`, `mcu-esp32`,
-`compilar`, `servidor`, `laboratorio`, `mcp`; `servidor` → `laboratorio`, `importar`; `desempenho` → `mcu-esp32`,
-`laboratorio`. `eletrica`, `pecas`, `mcu-avr` e `mcu-rp2040` ainda não são usados por nenhum outro
-crate (integração 2).
+Dependências entre crates: `mcu-esp32` → `nucleo`; `execucao` → `nucleo`, `laboratorio`,
+`eletrica`, `pecas`, `mcu-esp32`, `mcu-avr`, `mcu-rp2040`; `servidor` → `laboratorio`, `importar`,
+`execucao`, `compilar`; `mcp` → `servidor`, `laboratorio`, `execucao`, `mcu-esp32`; `emulador-mcu`
+(app/cli) → `nucleo`, `mcu-esp32`, `compilar`, `servidor`, `laboratorio`, `mcp`, `execucao`;
+`importar` e `pecas` → `laboratorio`; `desempenho` → `mcu-esp32`, `laboratorio`. `rede` não
+depende de outro crate do workspace e ainda não é usado por nenhum (integração 3).
 
 Rodar: `cargo run -p emulador-mcu -- abrir exemplos/laboratorio-iot.json`. Testes: `cargo test --workspace`.
 
@@ -76,8 +90,10 @@ pub trait Microcontrolador {
 }
 ```
 
-Só `mcus/esp32` o implementa. `mcus/avr` e `mcus/rp2040` precisam de adaptador. O `Nivel` do
-`eletrica` é próprio e precisa ser convertido para o do `nucleo` na ligação. Também diverge do
+Implementam o trait: `mcus/esp32` (`Esp32`) e os adaptadores de `execucao` (`Esp32Ligado`, `Avr`,
+`Pico`). `execucao::McuLigado` estende o trait com o modo de cada pino e o `vdd`, que a bancada usa
+para resolver o circuito. O `Nivel` do `eletrica` é próprio e a bancada o converte para o do
+`nucleo`. Também diverge do
 rascunho o trait `Peca` de `pecas` (sem `DefPino`, `CtxPeca` e `Barramento`; recebe níveis
 resolvidos dos nós e devolve o que passa a dirigir).
 
@@ -116,13 +132,14 @@ emulador-microcontrolador/
 │   ├── esp32/                adaptador sobre o esp32sim (ESP32, S3, C3, C6…)
 │   │   ├── placas/             devkit-v1.rs, esp32dev-38.rs, s3-devkitc.rs…
 │   │   └── README.md           o que é emulado, limites, como adicionar placa
-│   ├── avr/                  ✅ (fase 7) ATmega328P; falta 2560 e o adaptador
-│   └── rp2040/               ✅ (fase 8) port do rp2040js; falta o adaptador
+│   ├── avr/                  ✅ (fase 7) ATmega328P; falta 2560 (adaptador em `execucao/`)
+│   └── rp2040/               ✅ (fase 8) port do rp2040js (adaptador em `execucao/`)
 ├── circuito/               netlist, solver digital + resistivo, avisos elétricos
 │                           (✅ solver em `eletrica/`; netlist e avisos em `laboratorio/`)
 ├── pecas/                  ✅ peças nativas (uma por arquivo) + carregador de peças declarativas (JSON/SVG)
-├── rede/                   modos Isolada/NAT/Publicada/Ponte/Hotspot (D15), roteador e switch
+├── rede/                   ✅ modos Isolada/NAT/Publicada/Ponte/Hotspot (D15), roteador e switch
 │   │                         virtuais, redirecionamento de porta, mDNS, pcap, falhas, MAC-NAT
+│   │                         (✅ até Publicada + ponte em feature; falta mDNS, pcap, falhas, MAC-NAT)
 │   └── auxiliar/             binário mínimo com privilégio (raw socket/TAP/Npcap) que só troca
 │                             quadros com a placa de rede do PC; o app fala com ele por socket local
 ├── simulacao/              modo Simulação (D14): fila de eventos, passo a passo, filtros
@@ -187,5 +204,7 @@ resolve o nó (pull-up interno puxado a GND) e chama `aplicar_pino` no microcont
   ocioso não ocupa thread; regimes sincronizado (janelas) e tempo real (D16, [13](13-laboratorio-e-desempenho.md)).
 - **Circuito:** na mesma thread do MCU (evita latência); com vários MCUs, sincronizados por
   instante.
-- **Rede:** a pilha de NAT do esp32sim, com sockets do sistema.
+- **Rede:** crate `rede` (smoltcp no roteador, sockets do sistema no NAT), avançado pelo mesmo
+  relógio emulado (`Rede::avancar`). Hoje (03/12/2026) cada execução roda numa thread por
+  dispositivo (`execucao/src/sessao.rs`); o pool e os regimes de tempo ainda são plano.
 - **Interface:** thread principal do Tauri; recebe estado por canal, nunca bloqueia a emulação.

@@ -40,7 +40,7 @@ rede do laboratório (switch, DHCP, NAT, MQTT, HTTP, ESP-NOW, eventos) é nossa,
 para que vários dispositivos e serviços compartilhem uma rede só. O gancho no lado do ESP32 é
 `mcus/esp32/src/rede.rs` (`Esp32::rede_ligar`, `rede_quadros_enviados`, `rede_receber_quadro`).
 
-## Estado da implementação (crate `rede`, fase f3-rede)
+## Estado da implementação (crate `rede`, fase f3-rede, integrada em 03/12/2026 no merge `3a3a3f0`)
 
 Código em [`rede/`](../rede). Tudo anda por um relógio de simulação em microssegundos
 (`Rede::avancar`), sem threads de rede próprias (só threads curtas para `connect` e DNS do PC).
