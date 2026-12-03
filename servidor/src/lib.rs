@@ -74,6 +74,16 @@ fn caminho_json(c: &str) -> PathBuf {
     p
 }
 
+/// Onde gravar a exportação: o caminho dado, ou `<dispositivo>.<extensão>` dentro da pasta dada.
+fn destino_exportacao(c: &str, exp: &importar::exportar::Exportado) -> PathBuf {
+    let p = PathBuf::from(c);
+    if p.is_dir() {
+        p.join(format!("{}.{}", exp.dispositivo, exp.extensao))
+    } else {
+        p
+    }
+}
+
 impl App {
     pub fn novo(lab: Laboratorio, arquivo: Option<PathBuf>, porta: u16) -> Arc<App> {
         let (tx, _) = broadcast::channel(256);
@@ -188,6 +198,28 @@ impl App {
                             json!({"vista":"bancada","dispositivo":disp,"alvo":{"tipo":"nenhum"}}),
                         ),
                     )
+                }
+                Comando::LaboratorioExportar {
+                    formato,
+                    dispositivo,
+                    caminho,
+                } => {
+                    // Só lê: não muda o laboratório, não entra no histórico e não gera evento.
+                    let exp =
+                        importar::exportar::exportar(&i.lab, &formato, dispositivo.as_deref())?;
+                    let mut dados = serde_json::to_value(&exp).map_err(|e| e.to_string())?;
+                    let mut msg = exp.mensagem();
+                    if let Some(c) = caminho.as_deref().filter(|c| !c.trim().is_empty()) {
+                        let destino = destino_exportacao(c, &exp);
+                        tokio::fs::write(&destino, &exp.conteudo)
+                            .await
+                            .map_err(|e| {
+                                format!("não consegui gravar {}: {e}", destino.display())
+                            })?;
+                        msg += &format!(". Gravado em {}", destino.display());
+                        dados["arquivo"] = json!(destino);
+                    }
+                    (msg, dados, None)
                 }
                 outro => {
                     let antes = i.lab.clone();
@@ -449,6 +481,67 @@ mod testes {
             )
             .await
             .is_err());
+    }
+
+    #[tokio::test]
+    async fn exportar_wokwi_e_kicad_sem_mudar_o_laboratorio() {
+        let app = App::novo(Laboratorio::novo("t"), None, 4810);
+        let diagrama = json!({
+            "version": 1,
+            "parts": [
+                { "type": "wokwi-esp32-devkit-v1", "id": "esp" },
+                { "type": "wokwi-led", "id": "led1", "attrs": { "color": "red" } }
+            ],
+            "connections": [ [ "esp:D2", "led1:A", "green", [] ] ]
+        })
+        .to_string();
+        app.executar(
+            Ator::Agente,
+            json!({"acao":"laboratorio_importar","formato":"wokwi","conteudo":diagrama}),
+        )
+        .await
+        .unwrap();
+        let antes = app.estado().await;
+        let r = app
+            .executar(
+                Ator::Agente,
+                json!({"acao":"laboratorio_exportar","formato":"wokwi"}),
+            )
+            .await
+            .unwrap();
+        assert_eq!(r["dados"]["extensao"], "json");
+        assert!(r["dados"]["conteudo"]
+            .as_str()
+            .unwrap()
+            .contains("wokwi-led"));
+        let r = app
+            .executar(
+                Ator::Agente,
+                json!({"acao":"laboratorio_exportar","formato":"kicad","dispositivo":"esp32-1"}),
+            )
+            .await
+            .unwrap();
+        assert!(r["dados"]["conteudo"]
+            .as_str()
+            .unwrap()
+            .starts_with("(export"));
+        assert_eq!(app.estado().await, antes);
+        // Formato ruim e lab sem ESP32 dão erro.
+        assert!(app
+            .executar(
+                Ator::Agente,
+                json!({"acao":"laboratorio_exportar","formato":"xyz"})
+            )
+            .await
+            .is_err());
+        // Desfazer continua desfazendo a importação (a exportação não entrou no histórico).
+        app.executar(Ator::Agente, json!({"acao":"desfazer"}))
+            .await
+            .unwrap();
+        assert!(app.estado().await["dispositivos"]
+            .as_array()
+            .unwrap()
+            .is_empty());
     }
 
     #[tokio::test]

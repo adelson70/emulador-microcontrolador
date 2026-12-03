@@ -1,0 +1,61 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<module fritzingVersion="0.9.3b">
+ <instances>
+  <instance moduleIdRef="breadboard2" modelIndex="10" path=":/breadboard2.fzp"><title>Breadboard1</title>
+   <views><breadboardView layer="breadboardbreadboard"><geometry z="1" x="0" y="0"/>
+    <connectors>
+     <connector connectorId="pin10E" layer="breadboardbreadboard"><connects><connect connectorId="connector1" modelIndex="11" layer="breadboardbreadboard"/></connects></connector>
+     <connector connectorId="pin10A" layer="breadboardbreadboard"><connects><connect connectorId="connector1" modelIndex="30" layer="breadboardWire"/></connects></connector>
+     <connector connectorId="pin11E" layer="breadboardbreadboard"><connects><connect connectorId="connector0" modelIndex="11"/></connects></connector>
+     <connector connectorId="pin11D" layer="breadboardbreadboard"><connects><connect connectorId="connector0" modelIndex="12"/></connects></connector>
+     <connector connectorId="pin15D" layer="breadboardbreadboard"><connects><connect connectorId="connector1" modelIndex="12"/></connects></connector>
+     <connector connectorId="pin15A" layer="breadboardbreadboard"><connects><connect connectorId="connector0" modelIndex="32"/></connects></connector>
+     <connector connectorId="pin3W"><connects><connect connectorId="connector1" modelIndex="33"/></connects></connector>
+    </connectors></breadboardView></views></instance>
+  <instance moduleIdRef="5mmColorLEDModuleID" modelIndex="11" path=":/5mmColorLEDModuleID.fzp">
+   <property name="color" value="Green (570nm)"/><title>LED1</title>
+   <views><breadboardView layer="breadboard"><connectors>
+     <connector connectorId="connector1"><connects><connect connectorId="pin10E" modelIndex="10"/></connects></connector>
+     <connector connectorId="connector0"><connects><connect connectorId="pin11E" modelIndex="10"/></connects></connector>
+   </connectors></breadboardView></views></instance>
+  <instance moduleIdRef="ResistorModuleID" modelIndex="12" path=":/resistor.fzp">
+   <property name="resistance" value="330Ω"/><title>R1</title>
+   <views><breadboardView layer="breadboard"><connectors>
+     <connector connectorId="connector0"><connects><connect connectorId="pin11D" modelIndex="10"/></connects></connector>
+     <connector connectorId="connector1"><connects><connect connectorId="pin15D" modelIndex="10"/></connects></connector>
+   </connectors></breadboardView></views></instance>
+  <instance moduleIdRef="ESP32-DevKitC-FZ" modelIndex="20" path="x.fzp"><title>ESP32</title>
+   <views><breadboardView layer="breadboard"><connectors>
+     <connector connectorId="connector7"><connects><connect connectorId="connector0" modelIndex="30"/></connects></connector>
+     <connector connectorId="connector9"><connects><connect connectorId="connector0" modelIndex="33"/></connects></connector>
+   </connectors></breadboardView></views></instance>
+  <instance moduleIdRef="WireModuleID" modelIndex="30"><title>Wire1</title>
+   <views><breadboardView layer="breadboardWire"><wireExtras mils="22.2" color="#418dd9" opacity="1" banded="0"/>
+    <connectors>
+     <connector connectorId="connector0"><connects><connect connectorId="connector0" modelIndex="31"/></connects></connector>
+     <connector connectorId="connector1"><connects><connect connectorId="pin10A" modelIndex="10"/></connects></connector>
+    </connectors></breadboardView></views></instance>
+  <instance moduleIdRef="WireModuleID" modelIndex="31"><title>Wire2</title>
+   <views><breadboardView layer="breadboardWire"><wireExtras color="#418dd9"/>
+    <connectors>
+     <connector connectorId="connector0"><connects><connect connectorId="connector0" modelIndex="30"/></connects></connector>
+     <connector connectorId="connector1"><connects><connect connectorId="connector7" modelIndex="20"/></connects></connector>
+    </connectors></breadboardView></views></instance>
+  <instance moduleIdRef="WireModuleID" modelIndex="32"><title>Wire3</title>
+   <views><breadboardView layer="breadboardWire"><wireExtras color="#cc1414"/>
+    <connectors>
+     <connector connectorId="connector0"><connects><connect connectorId="pin15A" modelIndex="10"/></connects></connector>
+     <connector connectorId="connector1"><connects><connect connectorId="pin3W" modelIndex="10"/></connects></connector>
+    </connectors></breadboardView></views></instance>
+  <instance moduleIdRef="WireModuleID" modelIndex="33"><title>Wire4</title>
+   <views><breadboardView layer="breadboardWire"><wireExtras color="#404040"/>
+    <connectors>
+     <connector connectorId="connector0"><connects><connect connectorId="connector9" modelIndex="20"/></connects></connector>
+     <connector connectorId="connector1"><connects><connect connectorId="pin3W" modelIndex="10"/></connects></connector>
+    </connectors></breadboardView></views></instance>
+  <instance moduleIdRef="ArduinoUnoModuleID" modelIndex="40"><title>Arduino Uno</title>
+   <views><breadboardView layer="breadboard"><connectors/></breadboardView></views></instance>
+  <instance moduleIdRef="WireModuleID" modelIndex="50"><title>FioDeEsquema</title>
+   <views><schematicView layer="schematicTrace"><connectors/></schematicView></views></instance>
+ </instances>
+</module>

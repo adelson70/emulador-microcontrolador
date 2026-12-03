@@ -368,19 +368,29 @@ guardá-los em `testes/importar/`).
 Exportar: `projeto.json`, `diagram.json` (Wokwi), netlist KiCad (O12), PNG/SVG e lista de
 materiais.
 
-**Estado em 03/12/2026** (crate `importar`, ferramenta `laboratorio_importar` — ver
-[14](14-mcp-e-agente.md#importar-laboratorio_importar-d19)):
+**Estado em 03/12/2026** (crate `importar`; ferramentas `laboratorio_importar` e
+`laboratorio_exportar` — ver [14](14-mcp-e-agente.md#importar-laboratorio_importar-d19)):
 
-- ✅ **Wokwi** adiantado da fase 4: placa ESP32, 13 tipos de peça, protoboard (encaixes `$bb`),
-  fios com cor, atributos. A importação **adiciona** um ESP32 novo (não substitui o laboratório).
-  `sketch.ino` e `libraries.txt` são lidos e informados, mas o código ainda não é guardado (o
-  modelo não tem lugar para firmware até a fase 1).
-- 🟡 **Fritzing**: lê o `.fzz`/`.fz` e lista as peças; a conversão devolve erro claro.
+- ✅ **Wokwi**: placa ESP32, 13 tipos de peça, protoboard (encaixes `$bb`), fios com cor, atributos.
+  A importação **adiciona** um ESP32 novo (não substitui o laboratório).
+- ✅ **Fritzing** (`.fzz`/`.fz`): `moduleIdRef` → catálogo, protoboard do Fritzing → furos, fios
+  (com pontos de dobra), ESP32 pelos nomes de pino do `.fzp`. Ids de conector do núcleo e
+  polaridade das trilhas são suposições (sem `.fzz` real à mão).
+- ✅ **SimulIDE** (`.sim1`/`.simu`): só o formato; circuito vai para um ESP32 vazio (o SimulIDE não
+  tem ESP32); microcontroladores do SimulIDE ficam em `nao_importadas`.
+- ✅ **Arduino IDE** (pasta do sketch + `sketch.yaml`) e **PlatformIO** (`platformio.ini` + `src/`):
+  placa, framework, bibliotecas e código; criam um ESP32 vazio. Placa de outra família é recusada
+  até as fases 6 a 8.
+- ✅ **Exportar**: `diagram.json` do Wokwi (ida e volta com o importador) e netlist KiCad (.net).
+- 🟡 **Velxio**: pendente. Sem formato de projeto documentado publicamente; o código deles é
+  AGPL/comercial e não é usado como referência.
+- O código dos sketches é lido e informado, mas ainda **não é guardado** (o modelo não tem lugar
+  para firmware até a fase 1).
 - Diferença desta decisão: ainda **não há "peça genérica"**. Peça sem equivalente fica de fora,
   listada em `nao_importadas`, e as ligações dela vão para `avisos` (nada some em silêncio).
-- Os testes usam arquivos escritos pelo projeto (`importar/testes/wokwi/`), não projetos de
-  terceiros. Arquivos reais com licença livre ainda faltam.
-- Velxio, SimulIDE, Arduino IDE, PlatformIO, ESP-IDF, KiCad, EasyEDA: não começados.
+- Os testes usam arquivos escritos pelo projeto (`importar/testes/`), não projetos de terceiros.
+  Arquivos reais com licença livre ainda faltam, principalmente do Fritzing e do SimulIDE.
+- ESP-IDF, KiCad (importar), EasyEDA: não começados.
 
 ---
 

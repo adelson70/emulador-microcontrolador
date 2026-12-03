@@ -65,7 +65,7 @@ args = ["mcp"]
 
 Opções: `--porta 4810` (porta do app), `--sem-navegador`, `--arquivo lab.json`.
 
-## Ferramentas (23)
+## Ferramentas (24)
 
 | Grupo | Ferramenta | O que faz |
 |---|---|---|
@@ -73,7 +73,8 @@ Opções: `--porta 4810` (porta do app), `--sem-navegador`, `--arquivo lab.json`
 | | `catalogo` | tipos de dispositivos e peças, pinos, furos, formato dos pontos, coordenadas, cores |
 | | `circuito_verificar` | avisos elétricos de um dispositivo ou de todos |
 | Laboratório | `laboratorio_novo`, `laboratorio_renomear`, `laboratorio_salvar`, `laboratorio_abrir`, `desfazer` | arquivo `.json`; depois de salvo, toda mudança é gravada sozinha |
-| Importar | `laboratorio_importar` | projeto do Wokwi (`diagram.json` ou pasta) vira um ESP32 **novo** com a bancada; Fritzing só lista as peças (ver abaixo) |
+| Importar | `laboratorio_importar` | projeto do Wokwi, Fritzing, SimulIDE, Arduino IDE ou PlatformIO vira um ESP32 **novo** (ver abaixo) |
+| Exportar | `laboratorio_exportar` | a bancada de um ESP32 como `diagram.json` do Wokwi ou netlist `.net` do KiCad; não altera o laboratório |
 | Mapa | `dispositivo_adicionar`, `dispositivo_editar`, `dispositivo_remover`, `dispositivo_clonar` | ESP32, roteador, switch, broker MQTT, servidor HTTP, PC, celular, nuvens; clonar N com MAC/IP próprios |
 | Rede | `rede_conectar`, `rede_desconectar`, `rede_configurar` | Wi-Fi/cabo; DHCP por roteador (10.0.2.x, 10.0.3.x…); switch transparente; IP fixo; modo isolada/nat/publicada/ponte |
 | Bancada | `peca_adicionar`, `peca_editar`, `peca_remover` | 12 peças; **encaixe** nos furos da protoboard (`{"A":"e12","K":"e13"}`) ou solta |
@@ -85,16 +86,23 @@ pino 'GPIO99' (veja catalogo → placa_esp32_devkit_v1)"*), para o agente se cor
 
 ## Importar (`laboratorio_importar`, D19)
 
-Argumentos: `formato` (`wokwi`, `fritzing` ou `auto`, padrão), `caminho` (arquivo ou pasta) **ou**
-`conteudo` (texto do `diagram.json`). Código em `importar/`.
+Argumentos: `formato` (`wokwi`, `fritzing`, `simulide`, `arduino`, `platformio` ou `auto`, padrão),
+`caminho` (arquivo ou pasta) **ou** `conteudo` (texto do arquivo principal). Código em `importar/`.
+Com `auto`: pasta com `diagram.json` = Wokwi, com `platformio.ini` = PlatformIO, com `.ino` =
+Arduino; arquivo pela extensão (`.json`, `.fzz`/`.fz`, `.sim1`/`.simu`, `.ino`/`sketch.yaml`,
+`platformio.ini`); `conteudo` pelo começo do texto (`{` Wokwi, `<` Fritzing ou SimulIDE, `[`
+PlatformIO; sketch só com `formato: arduino`).
 
-- **Adiciona, não substitui.** Cria um ESP32 novo (nome = pasta do projeto) com a bancada
-  importada; o que já existe fica. Entra no desfazer como uma ação só. Se der erro no meio, o
-  laboratório não muda.
+- **Adiciona, não substitui.** Cria um ESP32 novo (nome = pasta ou arquivo do projeto) com a
+  bancada importada; o que já existe fica. Entra no desfazer como uma ação só. Se der erro no meio,
+  o laboratório não muda.
 - Tudo é criado por `peca_adicionar` e `fio_ligar` (`laboratorio::aplicar`): a validação é a mesma
   da interface e do agente.
 - Resposta: `dados.pecas` (id de origem → ids criados), `fios`, `encaixes`, `nao_importadas`
-  (peças sem equivalente), `avisos` (ligações ignoradas e diferenças), `codigo` e `bibliotecas`.
+  (peças sem equivalente), `avisos` (ligações ignoradas e diferenças), `codigo` e `bibliotecas`;
+  `placa` e `framework` quando o projeto citar.
+- Arquivo de até 10 MB. `.fzz` é lido com um descompressor deflate próprio (limites de tamanho e de
+  quantidade de entradas).
 
 **Wokwi** (`diagram.json`; na pasta também `sketch.ino`/`.cpp`/`.h` e `libraries.txt`):
 
@@ -116,16 +124,75 @@ Argumentos: `formato` (`wokwi`, `fritzing` ou `auto`, padrão), `caminho` (arqui
 - Ligação com rota `["$bb"]` (peça espetada) vira **encaixe**; as outras viram fios. Cor CSS ou
   `#rrggbb` → cor mais próxima da paleta; vazia ou marrom → cor automática.
 - `$serialMonitor` e peças sem equivalente: ligações ignoradas e listadas.
-- O código (`sketch.ino`) é lido e informado, mas **não é guardado**: o modelo ainda não tem lugar
-  para firmware (fase 1).
 
-**Fritzing** (`.fzz` ou `.fz`): o zip e o XML são lidos e a resposta é um **erro claro** com o
-inventário (peças e quantidade de fios). Falta: mapear `moduleIdRef` do núcleo para o catálogo,
-reconhecer o ESP32 (peça de terceiros dentro do `.fzz`), traduzir os conectores da protoboard do
-Fritzing para furos e seguir os fios. Precisa de `.fzz` reais com licença livre para os testes.
+**Fritzing** (`.fzz` = zip com o `.fz` e os `.fzp`; ou `.fz` solto): converte a **vista protoboard**.
 
-**Pendentes:** Velxio, SimulIDE, Arduino IDE (pasta do sketch), PlatformIO, ESP-IDF, KiCad,
-EasyEDA; peça genérica para o que não tem equivalente; exportar `diagram.json`.
+- `moduleIdRef` → catálogo: LED, resistor (`resistance`), botão, potenciômetro, LDR, buzzer pelos
+  ids de conector do núcleo; LED RGB, DHT22, HC-SR04, SSD1306, servo e relé (peças de terceiros)
+  pelo **nome do pino** no `.fzp` de dentro do `.fzz`.
+- ESP32 = peça cujo módulo ou título cita "esp32"; o nome do pino (`IO2`, `GND`…) vem do `.fzp`.
+  Sem o `.fzp`, o pino sem nome vira aviso.
+- Protoboard do Fritzing (`pin12E`) → furo (`e12`); perna ligada direto a furo vira **encaixe**.
+  Trilhas `W`/`X` (topo) e `Y`/`Z` (base): a polaridade vem de onde a trilha é ligada (GND → `-`,
+  3V3/VIN → `+`); sem pista, é assumida e avisada.
+- Fios (`WireModuleID`) ligados entre si (pontos de dobra) formam uma rede só e viram fios entre
+  os pontos reais; a cor vem de `wireExtras`. Fio só da vista esquemática ou de placa de circuito
+  não conta. Peça sem equivalente vai para `nao_importadas`.
+- **Não verificado com `.fzz` real do Fritzing** (sem arquivo com licença livre à mão): os ids de
+  conector do núcleo (LED: `connector0` = cátodo, `connector1` = ânodo) e a polaridade das trilhas
+  são suposições, marcadas nos avisos. Os testes usam arquivos escritos pelo projeto.
+
+**SimulIDE** (`.sim1`/`.simu`, XML; só o formato, nenhum código do SimulIDE): componentes `Resistor`
+(`Resistance` + `Unit`), `Led` (`Color`), `Ground`, `Node`, fontes de tensão e `Connector`
+(`startpinid`/`endpinid`). Terra e nós viram as redes; cada rede vira fios entre os pontos reais
+(`placa:GND`, `placa:3V3`, pinos de peça). O SimulIDE não tem ESP32: o circuito entra num ESP32
+vazio; ligações a Arduino/AVR/PIC e instrumentos (osciloscópio) vão para `nao_importadas` e
+`avisos`, e o firmware (`Program`) é só citado. Pino não reconhecido recebe o próximo pino livre da
+peça, com aviso. Também sem arquivo real à mão: os nomes de atributo e de pino são o que se sabe
+do formato.
+
+**Arduino IDE** (pasta do sketch, ou o `.ino` / `sketch.yaml` dela): lê o `.ino` e as abas (`.ino`,
+`.cpp`, `.h`) e o `sketch.yaml` do Arduino CLI (`default_fqbn`, `profiles` com `fqbn` e
+`libraries`; o perfil escolhido é o `default_profile`). Bibliotecas = as do `sketch.yaml` + os
+`#include <...>` que não são do núcleo do ESP32. Não descreve circuito: cria um ESP32 vazio e informa
+a placa em `dados.placa`. Placa de outra família (AVR, RP2040, ESP8266) é **recusada** com erro
+claro até as fases 6 a 8, sem mudar o laboratório.
+
+**PlatformIO** (pasta ou `platformio.ini`): ambiente escolhido por `[platformio] default_envs` (ou
+o primeiro `[env:...]`, com aviso se houver vários), com `[env]` comum, `extends`, linhas de
+continuação e `${secao.chave}`. Lê `platform`, `board`, `framework` e `lib_deps`; o código vem de
+`src/` e `include/` (até 3 níveis). Mesma regra de placa e de ESP32 vazio do Arduino.
+
+**Código:** o firmware é lido e resumido em `dados.codigo` (arquivo, linhas, bytes), mas **não é
+guardado**: o modelo ainda não tem lugar para ele (fase 1).
+
+**Velxio: pendente.** Não achei documentação pública do formato de projeto (a pasta `docs/` do
+repositório deles não descreve o JSON de projeto) e o código tem licença AGPL/comercial, que não
+podemos copiar nem usar como referência. Pedir `formato: velxio` devolve esse motivo. Quando
+houver formato documentado, entra com arquivos de teste próprios.
+
+**Pendentes:** ESP-IDF, KiCad (importar), EasyEDA; peça genérica para o que não tem equivalente;
+código guardado no projeto (fase 1); botão Importar/Exportar na interface.
+
+## Exportar (`laboratorio_exportar`, D19)
+
+Argumentos: `formato` (`wokwi` ou `kicad`), `dispositivo` (id do ESP32; opcional se houver só um) e
+`caminho` (opcional: arquivo ou pasta; grava `<dispositivo>.json` ou `<dispositivo>.net`). O texto
+sempre volta em `dados.conteudo`. **Não altera o laboratório**, não entra no desfazer e não gera
+evento na interface. Código em `importar/src/exportar.rs`.
+
+- **`wokwi`** (`diagram.json`): placa `wokwi-esp32-devkit-v1`, peças com os atributos de volta
+  (cor, ohms, posição…), protoboard `wokwi-breadboard` (encaixe → `$bb`), fios com cor. **Ida e
+  volta:** o que sai daqui entra de novo em `laboratorio_importar` com as mesmas peças, encaixes e
+  fios (teste `ida_e_volta_do_wokwi`). Peça sem equivalente no Wokwi (LDR sozinho) vai para
+  `dados.avisos`.
+- **`kicad`** (netlist `.net`, S-expression do KiCad 6+): componentes (`comp`) e redes (`net`)
+  calculadas pela **ligação elétrica real** (fios, furos e trilhas da protoboard, pernas
+  encaixadas); a rede leva o nome do pino da placa (`GND`, `GPIO2`) ou `Net-(D1-K)`. Abre no
+  Pcbnew para desenhar a placa. Os componentes saem sem símbolo da biblioteca do KiCad e só LED,
+  resistor e botão têm footprint: o resto o usuário associa lá.
+- Ainda não existe: `projeto.json` por esta ferramenta (use `laboratorio_salvar`), PNG/SVG e lista de
+  materiais (O7).
 
 ## Avisos elétricos que o agente (e o usuário) recebem
 
@@ -153,5 +220,4 @@ Gerado inteiro pelo MCP (roteiro de teste com 24 chamadas).
 Quando o núcleo ESP32 existir (fase 1): `firmware_carregar`, `compilar`, `executar`/`pausar`/
 `reiniciar`, `serial_ler`/`serial_escrever`/`serial_esperar`, `pino_ler`/`pino_definir`,
 `peca_ajustar` em execução (temperatura do DHT, botão apertado), `eventos` do modo Simulação e
-`tela_capturar` (imagem do display). Depois: os outros importadores (D19) dentro de
-`laboratorio_importar` e o botão Importar na interface.
+`tela_capturar` (imagem do display). Depois: o botão Importar/Exportar na interface.
