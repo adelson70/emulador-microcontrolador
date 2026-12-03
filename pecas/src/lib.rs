@@ -5,6 +5,7 @@
 //! - Barramentos: `i2c` (escravo e decodificador), `spi` (escravo e decodificador).
 //! - Peças: DHT22, HC-SR04, SSD1306, LCD I2C, servo, NeoPixel, MPU6050, buzzer, relé, botão,
 //!   potenciômetro, LDR, NTC, cartão SD.
+//! - Rádio (`radio`): SX1276 (LoRa) e nRF24L01+, ligados ao "ar" do crate `radio`.
 //! - `Banco`: mini-circuito digital para testar peças sem o núcleo.
 //!
 //! Veja `pecas/README.md` e `docs/progresso/f4-pecas.md`.
@@ -23,6 +24,7 @@ mod lcd;
 mod mpu6050;
 mod neopixel;
 pub mod png;
+pub mod radio;
 mod rele;
 mod sdcard;
 mod servo;
@@ -63,6 +65,8 @@ pub fn tipos() -> &'static [&'static InfoTipo] {
         &neopixel::INFO,
         &mpu6050::INFO,
         &sdcard::INFO,
+        &radio::INFO_SX1276,
+        &radio::INFO_NRF24,
     ]
 }
 

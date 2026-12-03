@@ -5,7 +5,9 @@ version.workspace = true
 edition.workspace = true
 license.workspace = true
 
-# Sem dependências: o crate só trabalha com eventos de pino datados em ns.
+# Só o "ar" dos rádios (crate `radio`, também sem dependências): as peças de rádio falam com ele.
+[dependencies]
+radio = { path = "../radio" }
 [dev-dependencies]
 # Só nos testes: confere se os pinos das peças batem com o catálogo do laboratório.
 laboratorio = { path = "../laboratorio" }
