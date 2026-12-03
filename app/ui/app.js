@@ -23,23 +23,54 @@ let processando = false;
 let posCursor = { x: 700, y: 400 };
 
 // ---------------------------------------------------------------- geometria
-const PLACA = { x: 60, y: 110, w: 170, h: 470 };
+// Pinos do ESP32 DevKit V1, usados enquanto o catálogo não chegou.
 const ESQ = ['EN', 'GPIO36', 'GPIO39', 'GPIO34', 'GPIO35', 'GPIO32', 'GPIO33', 'GPIO25', 'GPIO26', 'GPIO27', 'GPIO14', 'GPIO12', 'GPIO13', 'GND', 'VIN'];
 const DIR = ['GPIO23', 'GPIO22', 'GPIO1', 'GPIO3', 'GPIO21', 'GPIO19', 'GPIO18', 'GPIO5', 'GPIO17', 'GPIO16', 'GPIO4', 'GPIO2', 'GPIO15', 'GND2', '3V3'];
+// Visual de cada placa: texto do módulo, nome na serigrafia e cor da placa. A pinagem, o LED e o
+// botão BOOT vêm do catálogo (laboratorio/src/catalogo.rs).
+const VISUAL_PLACA = {
+  'esp32-devkit-v1': { modulo: 'ESP32', nome: 'DevKit V1', cor: '#1C1C1C', classico: true },
+  'esp32-s3-devkitc-1': { modulo: 'ESP32-S3', nome: 'S3-DevKitC-1', cor: '#1C1C1C' },
+  'esp32-c3-devkitm-1': { modulo: 'ESP32-C3', nome: 'C3-DevKitM-1', cor: '#1C1C1C' },
+  'esp32-c6-devkitc-1': { modulo: 'ESP32-C6', nome: 'C6-DevKitC-1', cor: '#1C1C1C' },
+  'arduino-uno': { modulo: 'ATmega328P', nome: 'Arduino Uno', cor: '#00727A' },
+  'raspberry-pi-pico': { modulo: 'RP2040', nome: 'Pico', cor: '#1E6B30' },
+};
+
+// Geometria da placa do dispositivo aberto na bancada: 27 px entre pinos até 16 por lado,
+// 21 px acima disso (as DevKits do S3 têm 22).
+function geometriaPlaca() {
+  const d = estado && vista.tipo === 'bancada' && estado.dispositivos.find((x) => x.id === vista.dispositivo);
+  const tipo = d ? d.tipo : 'esp32-devkit-v1';
+  const info = catalogo && (catalogo.placas || []).find((x) => x.dispositivo === tipo);
+  const esq = info ? info.pinos_esquerda : ESQ, dir = info ? info.pinos_direita : DIR;
+  const n = Math.max(esq.length, dir.length);
+  const passo = n <= 16 ? 27 : 21;
+  return { x: 60, y: 110, w: 170, h: 48 + (n - 1) * passo + 44, esq, dir, passo, tipo, info, visual: VISUAL_PLACA[tipo] || { modulo: tipo, nome: '', cor: '#1C1C1C' } };
+}
 const PB = { x: 330, y: 190, w: 960, h: 380 };
 const LINHAS = 'abcdefghij';
 
-function posPinoPlaca(n) {
-  let i = ESQ.indexOf(n);
-  if (i >= 0) return { x: PLACA.x + 16, y: PLACA.y + 48 + i * 27 };
-  i = DIR.indexOf(n);
-  if (i >= 0) return { x: PLACA.x + PLACA.w - 16, y: PLACA.y + 48 + i * 27 };
+function posPinoPlaca(n, g = geometriaPlaca()) {
+  let i = g.esq.indexOf(n);
+  if (i >= 0) return { x: g.x + 16, y: g.y + 48 + i * g.passo };
+  i = g.dir.indexOf(n);
+  if (i >= 0) return { x: g.x + g.w - 16, y: g.y + 48 + i * g.passo };
   return null;
 }
-function serigrafia(n) {
-  const especiais = { GPIO36: 'VP', GPIO39: 'VN', GPIO1: 'TX0', GPIO3: 'RX0', GPIO17: 'TX2', GPIO16: 'RX2', GND2: 'GND' };
-  if (especiais[n]) return especiais[n];
-  return n.startsWith('GPIO') ? 'D' + n.slice(4) : n;
+// O que está escrito na placa ao lado do pino.
+function serigrafia(n, g = geometriaPlaca()) {
+  if (g.visual.classico) {
+    const especiais = { GPIO36: 'VP', GPIO39: 'VN', GPIO1: 'TX0', GPIO3: 'RX0', GPIO17: 'TX2', GPIO16: 'RX2', GND2: 'GND' };
+    if (especiais[n]) return especiais[n];
+    return n.startsWith('GPIO') ? 'D' + n.slice(4) : n;
+  }
+  const det = g.info && g.info.detalhes;
+  if (det && det.uart0[0] === n) return 'TX';
+  if (det && det.uart0[1] === n) return 'RX';
+  const sem = n.replace(/_\d+$/, '').replace(/^(GND|NC)\d+$/, '$1');
+  // DevKits novas da Espressif: só o número do GPIO.
+  return det && sem.startsWith('GPIO') ? sem.slice(4) : sem;
 }
 function posFuro(nome) {
   const m = /^([a-j])(\d+)$/.exec(nome) || /^([tb][+-])(\d+)$/.exec(nome);
@@ -203,19 +234,7 @@ function desenharBancada(id) {
   }
   for (let i = 0; i < 10; i++) { const p = posFuro(LINHAS[i] + 1); el('text', { x: 352, y: p.y + 3, class: 'rotulo-pb', 'text-anchor': 'middle' }, conteudo, LINHAS[i]); }
 
-  // placa ESP32 DevKit V1
-  el('rect', { x: PLACA.x, y: PLACA.y, width: PLACA.w, height: PLACA.h, rx: 8, class: 'placa-corpo' }, conteudo);
-  el('rect', { x: PLACA.x + 62, y: PLACA.y + 14, width: 46, height: 120, rx: 3, class: 'placa-modulo' }, conteudo);
-  el('text', { x: PLACA.x + 85, y: PLACA.y + 80, class: 'placa-texto', 'text-anchor': 'middle', fill: '#333' }, conteudo, 'ESP32');
-  el('text', { x: PLACA.x + 85, y: PLACA.y + 300, class: 'placa-texto', 'text-anchor': 'middle' }, conteudo, 'DevKit V1');
-  el('rect', { x: PLACA.x + 67, y: PLACA.y + PLACA.h - 18, width: 36, height: 22, rx: 3, fill: '#9AA0A6' }, conteudo);
-  for (const [lista, esq] of [[ESQ, true], [DIR, false]]) {
-    for (const n of lista) {
-      const p = posPinoPlaca(n);
-      el('text', { x: esq ? p.x + 12 : p.x - 12, y: p.y + 3.5, class: 'placa-texto', 'text-anchor': esq ? 'start' : 'end' }, conteudo, serigrafia(n));
-      el('circle', { cx: p.x, cy: p.y, r: 5, class: 'pino' + (fioPendente === 'placa:' + n ? ' marcado' : ''), 'data-ponto': 'placa:' + n }, conteudo).appendChild(titulo(n));
-    }
-  }
+  desenharPlaca();
 
   // peças
   for (const p of estado.pecas.filter((x) => x.dispositivo === id)) desenharPeca(p);
@@ -227,6 +246,37 @@ function desenharBancada(id) {
     const cor = COR_FIO[f.cor] || f.cor || '#E8B417';
     el('path', { d: caminhoFio(a, b), class: 'fio' + (sel('fio', f.id) ? ' selecionado' : ''), stroke: cor, 'data-id': f.id, 'data-tipo': 'fio' }, conteudo).appendChild(titulo(`${f.id}: ${f.de} → ${f.para}`));
     for (const q of [a, b]) el('rect', { x: q.x - 3, y: q.y - 7, width: 6, height: 9, class: 'ponta-fio', fill: cor }, conteudo);
+  }
+}
+
+// Placa do dispositivo aberto: corpo, módulo, LED, botão BOOT, conector USB e pinos.
+function desenharPlaca() {
+  const g = geometriaPlaca(), v = g.visual, det = g.info && g.info.detalhes;
+  const meio = g.x + g.w / 2;
+  el('rect', { x: g.x, y: g.y, width: g.w, height: g.h, rx: 8, class: 'placa-corpo', fill: v.cor, 'data-placa': g.tipo }, conteudo);
+  el('rect', { x: meio - 23, y: g.y + 14, width: 46, height: 120, rx: 3, class: 'placa-modulo' }, conteudo);
+  el('text', { x: meio, y: g.y + 80, class: 'placa-texto', 'text-anchor': 'middle', fill: '#333', style: v.modulo.length > 6 ? 'font-size:8px' : null }, conteudo, v.modulo);
+  // Nome da placa: deitado no meio (como na serigrafia) quando as colunas de pinos não deixam espaço.
+  if (v.classico) el('text', { x: meio, y: g.y + g.h - 170, class: 'placa-texto', 'text-anchor': 'middle' }, conteudo, v.nome);
+  else el('text', { x: meio + 3, y: g.y + g.h - 90, class: 'placa-texto', 'text-anchor': 'start', transform: `rotate(-90 ${meio + 3} ${g.y + g.h - 90})` }, conteudo, v.nome);
+  if (det && det.led) {
+    el('rect', { x: meio - 18, y: g.y + 150, width: 10, height: 10, rx: 2, class: 'placa-led', fill: det.led_rgb ? '#F2F2F2' : '#5BC0EB', stroke: '#888' }, conteudo)
+      .appendChild(titulo(`LED${det.led_rgb ? ' RGB (WS2812)' : ''} da placa: ${det.led}`));
+    el('text', { x: meio - 13, y: g.y + 172, class: 'placa-texto', 'text-anchor': 'middle', style: 'font-size:7px' }, conteudo, det.led_rgb ? 'RGB' : 'LED');
+  }
+  if (det && det.botao_boot) {
+    el('rect', { x: meio + 6, y: g.y + 148, width: 14, height: 14, rx: 2, fill: '#C8C8C8', class: 'placa-botao' }, conteudo)
+      .appendChild(titulo(`Botão BOOT: ${det.botao_boot} (em GND no boot = modo de gravação)`));
+    el('circle', { cx: meio + 13, cy: g.y + 155, r: 4, fill: '#333' }, conteudo);
+    el('text', { x: meio + 13, y: g.y + 172, class: 'placa-texto', 'text-anchor': 'middle', style: 'font-size:7px' }, conteudo, 'BOOT');
+  }
+  el('rect', { x: meio - 18, y: g.y + g.h - 18, width: 36, height: 22, rx: 3, fill: '#9AA0A6' }, conteudo);
+  for (const [lista, esq] of [[g.esq, true], [g.dir, false]]) {
+    for (const n of lista) {
+      const p = posPinoPlaca(n, g);
+      el('text', { x: esq ? p.x + 12 : p.x - 12, y: p.y + 3.5, class: 'placa-texto', 'text-anchor': esq ? 'start' : 'end' }, conteudo, serigrafia(n, g));
+      el('circle', { cx: p.x, cy: p.y, r: g.passo < 27 ? 4.5 : 5, class: 'pino' + (fioPendente === 'placa:' + n ? ' marcado' : ''), 'data-ponto': 'placa:' + n }, conteudo).appendChild(titulo(n));
+    }
   }
 }
 

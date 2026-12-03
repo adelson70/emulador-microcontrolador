@@ -299,7 +299,10 @@ mod testes {
             .unwrap()
             .dados;
         let placas = cat["placas"].as_array().expect("catálogo lista as placas");
-        assert_eq!(placas.len(), 3);
+        assert_eq!(placas.len(), catalogo::PLACAS.len());
+        for d in ["esp32-devkit-v1", "arduino-uno", "raspberry-pi-pico"] {
+            assert!(placas.iter().any(|p| p["dispositivo"] == d), "{d}");
+        }
     }
 
     #[test]

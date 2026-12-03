@@ -8,10 +8,11 @@ esp32sim
 --------
 
 Uso: dependência Git do crate mcus/esp32 (crates emu-core, esp-periph, esp-soc,
-xtensa-lx7, esp32, esp32s3), fixada no commit
+xtensa-lx7, esp32, esp32s3, riscv-rv32, esp32c3, esp32c6), fixada no commit
 8d018ca9831631fbd5aa3f0065084d013f851769 de https://github.com/mikroverk/esp32sim.
 Também: mcus/esp32/testes/hello-classico/esperado-uart0.txt (saída de ouro do
-esp32sim, tests/golden/hello-classic.console.txt).
+esp32sim, tests/golden/hello-classic.console.txt) e
+mcus/esp32/testes/hello-s3/esperado-uart0.txt (tests/golden/hello-s3.console.txt).
 
 MIT License
 
@@ -45,6 +46,18 @@ Vêm do esp32sim (web/wasm/fw/public/classic-hello-*). Fonte do exemplo: CC0-1.0
 (MIT), TLSF (BSD-3-Clause), Xtensa HAL (MIT), newlib (licenças por arquivo) e o
 runtime do GCC (GPLv3 com a GCC Runtime Library Exception 3.1). Os textos das
 licenças estão em mcus/esp32/testes/hello-classico/NOTICE.txt.
+
+Firmware hello_world do ESP32-S3, ESP32-C3 e ESP32-C6 (testes)
+---------------------------------------------------------------
+
+Arquivos: mcus/esp32/testes/hello-s3/, hello-c3/ e hello-c6/ (bootloader.bin,
+particoes.bin, app.bin). Vêm do esp32sim (web/wasm/fw/public/hello-*, c3-hello-*,
+c6-hello-*), sem alteração. Fonte do exemplo: CC0-1.0 (Espressif). O esp32sim
+não publica um NOTICE próprio para estes três; supomos as mesmas bibliotecas do
+hello do ESP32 clássico (ESP-IDF e Mbed TLS Apache-2.0, FreeRTOS MIT, TLSF
+BSD-3-Clause, newlib, runtime do GCC com a exceção 3.1; Xtensa HAL MIT só no S3),
+sem conferir no mapa de ligação. Os textos das licenças estão no NOTICE.txt de
+cada pasta.
 
 Bootloader e tabela de partições embutidos no executável (ESP32 clássico)
 -------------------------------------------------------------------------
