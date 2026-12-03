@@ -304,6 +304,12 @@ const svgExp = await page.evaluate(async (d) => { await window.exportarBancada('
 ok('exporta SVG da bancada', svgExp.nome.endsWith('.svg') && svgExp.texto.includes('<svg') && svgExp.texto.includes('<style'), `${svgExp.texto.length} caracteres`);
 const bom = await page.evaluate(async (d) => { await window.exportarBancada('materiais', d); return window.__ultimoDownload; }, dispGrav).catch((e) => ({ nome: '', texto: String(e) }));
 ok('lista de materiais tem a placa e o 7 segmentos', bom.nome.endsWith('.csv') && /7 segmentos/i.test(bom.texto) && /ESP32 DevKit/.test(bom.texto), bom.texto.replace(/\s+/g, ' ').slice(0, 160));
+const zipProj = await page.evaluate(async (d) => {
+  await window.exportarBancada('projeto', d);
+  const u = window.__ultimoDownload;
+  return { nome: u.nome, pk: u.texto[0] === 0x50 && u.texto[1] === 0x4b, tam: u.texto.length };
+}, dispGrav).catch((e) => ({ nome: String(e), pk: false, tam: 0 }));
+ok('exporta o projeto inteiro em .zip', zipProj.nome.endsWith('.zip') && zipProj.pk && zipProj.tam > 200, `${zipProj.nome} ${zipProj.tam} bytes`);
 const pngExp = await page.evaluate(async (d) => { await window.exportarBancada('png', d); return window.__ultimoDownload; }, dispGrav).catch((e) => ({ nome: '', texto: String(e) }));
 // O Obscura não rasteriza SVG em <img>/canvas: o PNG só é conferido num navegador com desenho.
 if (pngExp.nome.endsWith('.png')) ok('exporta PNG da bancada', true, pngExp.texto);

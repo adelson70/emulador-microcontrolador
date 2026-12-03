@@ -1,5 +1,6 @@
-//! Leitor mínimo de zip (só o que o `.fzz` do Fritzing usa: entradas guardadas ou deflate).
-//! Não grava nada em disco: devolve o conteúdo de uma entrada em memória.
+//! Zip mínimo. Leitor: o que o `.fzz` do Fritzing usa (entradas guardadas ou deflate); devolve o
+//! conteúdo em memória, sem gravar em disco. Gravador: [`montar`], deflate + CRC-32, para o
+//! arquivo de projeto `.zip` do laboratório.
 
 const ASS_FIM: u32 = 0x0605_4b50;
 const ASS_CENTRAL: u32 = 0x0201_4b50;
@@ -117,6 +118,78 @@ pub fn extrair_todas(
         v.push((e.nome, conteudo));
     }
     Ok(v)
+}
+
+/// CRC-32 (IEEE 802.3, o do zip).
+pub(crate) fn crc32(dados: &[u8]) -> u32 {
+    let mut crc = !0u32;
+    for &b in dados {
+        crc ^= u32::from(b);
+        for _ in 0..8 {
+            crc = (crc >> 1) ^ (0xEDB8_8320 & 0u32.wrapping_sub(crc & 1));
+        }
+    }
+    !crc
+}
+
+/// Monta um zip com as entradas comprimidas (deflate; guardada sem compressão quando não
+/// diminui). Nomes com `/` viram pastas. Erro se passar dos limites do zip sem Zip64.
+pub fn montar(arquivos: &[(String, Vec<u8>)]) -> Result<Vec<u8>, String> {
+    if arquivos.len() > usize::from(u16::MAX) {
+        return Err("arquivos demais para um zip".into());
+    }
+    let grande = || "projeto grande demais para o zip (limite de 4 GiB)".to_string();
+    let mut saida = vec![];
+    let mut central = vec![];
+    for (nome, dados) in arquivos {
+        let nome_len =
+            u16::try_from(nome.len()).map_err(|_| format!("nome longo demais: {nome}"))?;
+        let comprimido = miniz_oxide::deflate::compress_to_vec(dados, 6);
+        let (metodo, corpo): (u16, &[u8]) = if comprimido.len() < dados.len() {
+            (8, &comprimido)
+        } else {
+            (0, dados)
+        };
+        let crc = crc32(dados);
+        let local = u32::try_from(saida.len()).map_err(|_| grande())?;
+        let tam = u32::try_from(dados.len()).map_err(|_| grande())?;
+        let comp = u32::try_from(corpo.len()).map_err(|_| grande())?;
+        // versão 2.0, bit 11 = nome em UTF-8, método, hora 00:00, data 01/01/1980
+        let comum = |v: &mut Vec<u8>| {
+            v.extend_from_slice(&20u16.to_le_bytes());
+            v.extend_from_slice(&(1u16 << 11).to_le_bytes());
+            v.extend_from_slice(&metodo.to_le_bytes());
+            v.extend_from_slice(&0u16.to_le_bytes());
+            v.extend_from_slice(&0x21u16.to_le_bytes());
+            v.extend_from_slice(&crc.to_le_bytes());
+            v.extend_from_slice(&comp.to_le_bytes());
+            v.extend_from_slice(&tam.to_le_bytes());
+            v.extend_from_slice(&nome_len.to_le_bytes());
+            v.extend_from_slice(&0u16.to_le_bytes()); // extra
+        };
+        saida.extend_from_slice(&ASS_LOCAL.to_le_bytes());
+        comum(&mut saida);
+        saida.extend_from_slice(nome.as_bytes());
+        saida.extend_from_slice(corpo);
+        central.extend_from_slice(&ASS_CENTRAL.to_le_bytes());
+        central.extend_from_slice(&20u16.to_le_bytes()); // feito por
+        comum(&mut central);
+        central.extend_from_slice(&[0; 10]); // comentário, disco, atributos internos e externos
+        central.extend_from_slice(&local.to_le_bytes());
+        central.extend_from_slice(nome.as_bytes());
+    }
+    let inicio = u32::try_from(saida.len()).map_err(|_| grande())?;
+    let tam_central = u32::try_from(central.len()).map_err(|_| grande())?;
+    saida.extend(central);
+    let n = arquivos.len() as u16;
+    saida.extend_from_slice(&ASS_FIM.to_le_bytes());
+    saida.extend_from_slice(&[0, 0, 0, 0]);
+    saida.extend_from_slice(&n.to_le_bytes());
+    saida.extend_from_slice(&n.to_le_bytes());
+    saida.extend_from_slice(&tam_central.to_le_bytes());
+    saida.extend_from_slice(&inicio.to_le_bytes());
+    saida.extend_from_slice(&0u16.to_le_bytes());
+    Ok(saida)
 }
 
 /// Monta um zip sem compressão (só para testes).

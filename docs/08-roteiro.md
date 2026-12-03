@@ -94,7 +94,8 @@ Falta:
 - Pasta `data/` → imagem LittleFS/SPIFFS [D2].
 - Salvar/abrir `projeto.json` e `.zip`; ~~exportar PNG/SVG + **lista de materiais**~~ (feito na
   integração 3, diálogo Exportar) [G2] [G3] [O7]. Integração 3: o arquivo do laboratório leva o
-  código do editor de cada microcontrolador (`codigo_definir`); falta o `.zip`.
+  código do editor de cada microcontrolador (`codigo_definir`); ~~`.zip`~~ feito (projeto
+  empacotado com `laboratorio.json` + `codigo/<id>/<id>.ino`, `importar/src/projeto.rs`).
 - Interface em pt-BR [A6].
 - **Instaladores:** Windows `.exe`/`.msi`/`.zip` portátil; Linux AppImage/`.deb`/`.rpm` [A3]
   ([11](11-plataformas-windows-linux.md)).
@@ -393,7 +394,7 @@ Pendente, por fase (detalhes nas seções acima):
   WiFiClient; ocioso 3,35 % (meta < 1 %).
 - **Fase 2:** Tauri e instaladores (fora desta rodada); ~~exportar PNG/SVG e lista de materiais~~;
   compilar para ESP32/Pico não verificado (núcleos não baixados); ESP-IDF/Rust e
-  `projeto.json`/`.zip`; ~~tema escuro~~ (os dois feitos na integração 3).
+  ~~`projeto.json`/`.zip`~~; ~~tema escuro~~ (feitos na integração 3).
 - **Fase 3:** ações de rede fora do `Comando` (sem desfazer nem arquivo); exemplos `webserver` e
   `mqtt` nunca compilados; ESP-NOW e NAT para a internet com firmware real; ponte real; mDNS,
   pcap, falhas, serial externa; uma rede por roteador; 20/100 dispositivos.

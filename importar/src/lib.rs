@@ -24,6 +24,7 @@ pub mod exportar;
 pub mod fritzing;
 pub mod placas;
 pub mod platformio;
+pub mod projeto;
 pub mod simulide;
 pub mod wokwi;
 mod zip;

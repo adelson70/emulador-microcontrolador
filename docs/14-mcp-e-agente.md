@@ -78,9 +78,9 @@ O processo do `mcp` tem de rodar com o mesmo usuário do app.
 | Ver | `laboratorio_estado` | tudo: dispositivos (IP, MAC, modo de rede), peças, fios, links, avisos |
 | | `catalogo` | tipos de dispositivos e peças, pinos, furos, formato dos pontos, coordenadas, cores |
 | | `circuito_verificar` | avisos elétricos de um dispositivo ou de todos |
-| Laboratório | `laboratorio_novo`, `laboratorio_renomear`, `laboratorio_salvar`, `laboratorio_abrir`, `desfazer` | arquivo `.json`; depois de salvo, toda mudança é gravada sozinha |
+| Laboratório | `laboratorio_novo`, `laboratorio_renomear`, `laboratorio_salvar`, `laboratorio_abrir`, `desfazer` | arquivo `.json` ou projeto `.zip` (pela extensão); depois de salvo, toda mudança é gravada sozinha no mesmo formato |
 | Importar | `laboratorio_importar` | projeto do Wokwi, Fritzing, SimulIDE, Arduino IDE ou PlatformIO vira um microcontrolador **novo** da placa do projeto (ver abaixo) |
-| Exportar | `laboratorio_exportar` | a bancada de um ESP32 como `diagram.json` do Wokwi ou netlist `.net` do KiCad; não altera o laboratório |
+| Exportar | `laboratorio_exportar` | a bancada de um ESP32 como `diagram.json` do Wokwi ou netlist `.net` do KiCad, ou o laboratório inteiro como projeto `.zip`; não altera o laboratório |
 | Mapa | `dispositivo_adicionar`, `dispositivo_editar`, `dispositivo_remover`, `dispositivo_clonar` | ESP32 (DevKit V1, S3, C3, C6), Arduino Uno e Mega, Raspberry Pi Pico, roteador, switch, broker MQTT, servidor HTTP, PC, celular, nuvens; clonar N com MAC/IP próprios |
 | Rede | `rede_conectar`, `rede_desconectar`, `rede_configurar` | Wi-Fi/cabo; DHCP por roteador (10.0.2.x, 10.0.3.x…); switch transparente; IP fixo; modo isolada/nat/publicada/ponte |
 | Rede viva | `rede_estado`, `rede_wifi`, `rede_publicar`, `eventos`, `simulacao` | rede ligada à execução: membros e IPs, SSID/senha do roteador, porta do PC para um dispositivo, eventos de pacote, modo Simulação (ver "Rede e Simulação") |
@@ -375,7 +375,7 @@ integração 3 (o código importado vai para o editor).
 
 ## Exportar (`laboratorio_exportar`, D19)
 
-Argumentos: `formato` (`wokwi` ou `kicad`), `dispositivo` (id do ESP32; opcional se houver só um) e
+Argumentos: `formato` (`wokwi`, `kicad` ou `projeto`), `dispositivo` (id do ESP32; opcional se houver só um) e
 `caminho` (opcional: arquivo ou pasta; grava `<dispositivo>.json` ou `<dispositivo>.net`). O texto
 sempre volta em `dados.conteudo`. **Não altera o laboratório**, não entra no desfazer e não gera
 evento na interface. Código em `importar/src/exportar.rs`.
@@ -390,8 +390,25 @@ evento na interface. Código em `importar/src/exportar.rs`.
   encaixadas); a rede leva o nome do pino da placa (`GND`, `GPIO2`) ou `Net-(D1-K)`. Abre no
   Pcbnew para desenhar a placa. Os componentes saem sem símbolo da biblioteca do KiCad e só LED,
   resistor e botão têm footprint: o resto o usuário associa lá.
-- Ainda não existe: `projeto.json` por esta ferramenta (use `laboratorio_salvar`), PNG/SVG e lista de
-  materiais (O7).
+- **`projeto`** (`.zip`): o laboratório inteiro, igual ao `laboratorio_salvar` com caminho `.zip`.
+  Volta em `dados.base64` (com `bytes`); com `caminho` grava `<caminho>.zip` (pasta →
+  `laboratorio.zip`). Ignora `dispositivo`. Formato do arquivo em "Projeto `.zip`" abaixo.
+- PNG/SVG e lista de materiais (O7) saem pela interface (diálogo Exportar), não por esta ferramenta.
+
+### Projeto `.zip`
+
+`laboratorio_salvar`/`laboratorio_abrir` com caminho `.zip` (ou `laboratorio_exportar` com
+`formato: projeto`). Código em `importar/src/projeto.rs`; o zip é gravado e lido em memória por
+`importar/src/zip.rs` (deflate + CRC-32, sem extrair nada para o disco). Dentro:
+
+- `laboratorio.json` — o mesmo conteúdo do `.json` (fonte da verdade);
+- `codigo/<id>/<id>.ino` — o código do editor de cada microcontrolador que tem código (a pasta
+  abre direto no Arduino IDE). Ao abrir, um `.ino` editado dentro do zip vale mais que o JSON;
+- `LEIAME.txt` — o que é cada arquivo.
+
+Limites: zip até 64 MiB, `laboratorio.json` até 16 MiB, cada `.ino` até 1 MiB (o mesmo de
+`codigo_definir`). O firmware carregado não vai no zip (a sessão de execução não é parte do
+laboratório): recompile ou carregue de novo.
 
 ## Avisos elétricos que o agente (e o usuário) recebem
 
@@ -437,7 +454,7 @@ de strapping e ADC2 (só do ESP32).
     `127.0.0.1:<outra porta>` que o dono abra no mesmo navegador recebe o cookie; e o MCP Remoto
     ainda confia em quem ocupa a porta (manda a chave da sessão; se a porta for de outro, a chave
     do arquivo já é de sessão morta, porque o dono do arquivo não está mais servindo nela).
-- `laboratorio_salvar`/`abrir` só trabalham com arquivos `.json` (a extensão é forçada).
+- `laboratorio_salvar`/`abrir` trabalham com `.json` e `.zip`; outra extensão vira `.json`.
 - O firmware emulado não alcança a API pelo NAT da rede virtual: o NAT recusa `127.x` e a porta do
   próprio app (EMU-SA-01, corrigido em 03/12/2026; ver [seguranca](seguranca/auditoria-03-12-2026.md)).
 - O esboço do editor vai para a pasta privada do usuário (`esbocos/`), não para o `/tmp` comum

@@ -100,7 +100,8 @@ fn dialogo(handle: &AppHandle, titulo: &str) -> FileDialogBuilder<Wry> {
         .dialog()
         .file()
         .set_title(titulo)
-        .add_filter("Laboratório", &["json"]);
+        .add_filter("Laboratório", &["json", "zip"])
+        .add_filter("Projeto empacotado (código junto)", &["zip"]);
     if let Some(janela) = handle.get_webview_window(JANELA) {
         d = d.set_parent(&janela);
     }

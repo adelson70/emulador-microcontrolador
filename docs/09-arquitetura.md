@@ -46,7 +46,8 @@ emulador-microcontrolador/
 │                         e Simulação)
 ├── importar/             importadores (D19): wokwi, fritzing (.fzz/.fz), simulide, arduino,
 │                         platformio, placas, exportar (diagram.json do Wokwi e netlist KiCad),
-│                         zip.rs (leitor mínimo); testes/ com arquivos próprios por formato
+│                         projeto (arquivo .zip do laboratório), zip.rs (leitor e gravador
+│                         mínimos, deflate + CRC-32); testes/ com arquivos próprios por formato
 ├── eletrica/             solver elétrico (D6), sem dependências: análise nodal + iteração de
 │                         estados (LED, NPN, MOSFET-N), avisos, resolver_com por evento.
 │                         Usado pela bancada de `execucao`

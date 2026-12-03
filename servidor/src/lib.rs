@@ -73,6 +73,22 @@ pub struct App {
 
 /// Lê um laboratório de um arquivo JSON.
 pub async fn ler_arquivo(caminho: &std::path::Path) -> Result<Laboratorio, String> {
+    if eh_zip(caminho) {
+        let tam = tokio::fs::metadata(caminho)
+            .await
+            .map_err(|e| format!("não consegui ler {}: {e}", caminho.display()))?
+            .len();
+        if tam > importar::projeto::MAXIMO_ZIP as u64 {
+            return Err(format!("{} passa do limite de 64 MiB", caminho.display()));
+        }
+        let bytes = tokio::fs::read(caminho)
+            .await
+            .map_err(|e| format!("não consegui ler {}: {e}", caminho.display()))?;
+        return tokio::task::spawn_blocking(move || importar::projeto::desempacotar(&bytes))
+            .await
+            .map_err(|e| e.to_string())?
+            .map_err(|e| format!("{}: {e}", caminho.display()));
+    }
     let txt = tokio::fs::read_to_string(caminho)
         .await
         .map_err(|e| format!("não consegui ler {}: {e}", caminho.display()))?;
@@ -80,12 +96,28 @@ pub async fn ler_arquivo(caminho: &std::path::Path) -> Result<Laboratorio, Strin
         .map_err(|e| format!("{} não é um laboratório válido: {e}", caminho.display()))
 }
 
-fn caminho_json(c: &str) -> PathBuf {
+fn eh_zip(p: &std::path::Path) -> bool {
+    p.extension()
+        .and_then(|e| e.to_str())
+        .is_some_and(|e| e.eq_ignore_ascii_case("zip"))
+}
+
+/// Caminho do arquivo do laboratório: `.zip` fica `.zip` (projeto empacotado); o resto vira `.json`.
+fn caminho_lab(c: &str) -> PathBuf {
     let mut p = PathBuf::from(c);
-    if p.extension().and_then(|e| e.to_str()) != Some("json") {
+    if !eh_zip(&p) && p.extension().and_then(|e| e.to_str()) != Some("json") {
         p.set_extension("json");
     }
     p
+}
+
+/// Conteúdo do arquivo do laboratório, no formato pedido pela extensão.
+fn conteudo_lab(lab: &Laboratorio, destino: &std::path::Path) -> Result<Vec<u8>, String> {
+    if eh_zip(destino) {
+        importar::projeto::empacotar(lab)
+    } else {
+        serde_json::to_vec_pretty(lab).map_err(|e| e.to_string())
+    }
 }
 
 /// Onde gravar a exportação: o caminho dado, ou `<dispositivo>.<extensão>` dentro da pasta dada.
@@ -241,13 +273,13 @@ impl App {
                 }
                 Comando::LaboratorioSalvar { caminho } => {
                     let destino = match caminho {
-                        Some(c) => caminho_json(&c),
+                        Some(c) => caminho_lab(&c),
                         None => i
                             .arquivo
                             .clone()
                             .ok_or("informe o caminho (ainda não há arquivo aberto)")?,
                     };
-                    let txt = serde_json::to_string_pretty(&i.lab).map_err(|e| e.to_string())?;
+                    let txt = conteudo_lab(&i.lab, &destino)?;
                     tokio::fs::write(&destino, txt).await.map_err(|e| {
                         format!("não consegui salvar em {}: {e}", destino.display())
                     })?;
@@ -256,7 +288,7 @@ impl App {
                     (msg, json!({ "arquivo": destino }), None)
                 }
                 Comando::LaboratorioAbrir { caminho } => {
-                    let origem = caminho_json(&caminho);
+                    let origem = caminho_lab(&caminho);
                     let novo = ler_arquivo(&origem).await?;
                     let antigo = std::mem::replace(&mut i.lab, novo);
                     empilhar(&mut i.historico, antigo);
@@ -298,6 +330,38 @@ impl App {
                             json!({"vista":"bancada","dispositivo":disp,"alvo":{"tipo":"nenhum"}}),
                         ),
                     )
+                }
+                Comando::LaboratorioExportar {
+                    formato,
+                    dispositivo,
+                    caminho,
+                } if matches!(formato.trim().to_lowercase().as_str(), "projeto" | "zip") => {
+                    // O laboratório inteiro empacotado (.zip com o código do editor). Volta em
+                    // base64 para a interface baixar; com `caminho`, também é gravado.
+                    let _ = dispositivo;
+                    let bytes = importar::projeto::empacotar(&i.lab)?;
+                    let mut dados = json!({
+                        "formato": "projeto",
+                        "extensao": "zip",
+                        "bytes": bytes.len(),
+                        "base64": execucao::base64::codificar(&bytes),
+                    });
+                    let mut msg =
+                        format!("projeto empacotado ({} KiB)", bytes.len().div_ceil(1024));
+                    if let Some(c) = caminho.as_deref().filter(|c| !c.trim().is_empty()) {
+                        let mut destino = PathBuf::from(c);
+                        if destino.is_dir() {
+                            destino.push("laboratorio.zip");
+                        } else if !eh_zip(&destino) {
+                            destino.set_extension("zip");
+                        }
+                        tokio::fs::write(&destino, &bytes).await.map_err(|e| {
+                            format!("não consegui gravar {}: {e}", destino.display())
+                        })?;
+                        msg += &format!(". Gravado em {}", destino.display());
+                        dados["arquivo"] = json!(destino);
+                    }
+                    (msg, dados, None)
                 }
                 Comando::LaboratorioExportar {
                     formato,
@@ -386,7 +450,7 @@ fn empilhar(h: &mut Vec<Laboratorio>, lab: Laboratorio) {
 
 async fn salvar_auto(i: &Interno) {
     if let Some(arq) = &i.arquivo {
-        if let Ok(txt) = serde_json::to_string_pretty(&i.lab) {
+        if let Ok(txt) = conteudo_lab(&i.lab, arq) {
             if let Err(e) = tokio::fs::write(arq, txt).await {
                 eprintln!(
                     "aviso: salvamento automático falhou em {}: {e}",

@@ -1030,7 +1030,7 @@ function dialogoExportar() {
   if (!micros.length) { erro('não há microcontrolador para exportar'); return; }
   abrirDialogo('Exportar bancada', (corpo) => {
     const f = campo(corpo, 'Formato', criar('select', { id: 'exp-formato' }));
-    for (const [v, t] of [['wokwi', 'Wokwi (diagram.json)'], ['kicad', 'KiCad (netlist .net)'], ['svg', 'Imagem SVG da bancada'], ['png', 'Imagem PNG da bancada'], ['materiais', 'Lista de materiais (.csv)']]) { const o = document.createElement('option'); o.value = v; o.textContent = t; f.appendChild(o); }
+    for (const [v, t] of [['wokwi', 'Wokwi (diagram.json)'], ['kicad', 'KiCad (netlist .net)'], ['svg', 'Imagem SVG da bancada'], ['png', 'Imagem PNG da bancada'], ['materiais', 'Lista de materiais (.csv)'], ['projeto', 'Projeto inteiro (.zip, com o código)']]) { const o = document.createElement('option'); o.value = v; o.textContent = t; f.appendChild(o); }
     const s = campo(corpo, 'Dispositivo', criar('select', { id: 'exp-disp' }));
     for (const d of micros) { const o = document.createElement('option'); o.value = d.id; o.textContent = d.nome; s.appendChild(o); }
     s.value = dispAtual() || micros[0].id;
@@ -1041,6 +1041,13 @@ function dialogoExportar() {
 async function exportar(formato, disp) {
   if (formato === 'svg' || formato === 'png' || formato === 'materiais') return exportarLocal(formato, disp);
   const d = await pedir({ acao: 'laboratorio_exportar', formato, dispositivo: disp });
+  if (formato === 'projeto') {
+    const bin = Uint8Array.from(atob(d.base64), (c) => c.charCodeAt(0));
+    const nome = `${(estado && estado.nome ? estado.nome : 'laboratorio').replace(/[\\/:*?"<>|]+/g, '_')}.zip`;
+    baixar(nome, bin, 'application/zip');
+    aviso(`Exportado ${nome} (${Math.ceil(d.bytes / 1024)} KiB)`);
+    return d;
+  }
   const ext = d.extensao || (formato === 'kicad' ? 'net' : 'json');
   baixar(`${d.dispositivo || disp}.${ext}`, d.conteudo, ext === 'json' ? 'application/json' : 'text/plain');
   aviso(`Exportado ${d.dispositivo || disp}.${ext}` + (d.avisos && d.avisos.length ? ` (${d.avisos.length} aviso(s))` : ''));

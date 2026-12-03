@@ -77,3 +77,49 @@ async fn sessao_grava_salva_e_reproduz_igual() {
         .unwrap_err();
     assert!(e.contains("não há gravação"), "{e}");
 }
+
+/// Projeto `.zip`: salvar empacota o laboratório e o código do editor; abrir de volta dá o mesmo
+/// laboratório, e o salvamento automático continua no `.zip`.
+#[tokio::test]
+async fn projeto_zip_salva_e_abre() {
+    let dir = std::env::temp_dir().join(format!("emu-projeto-zip-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let arquivo = dir.join("aula.zip");
+    let app = App::novo(laboratorio::Laboratorio::novo("Aula"), None, 4832);
+    let id = rodar(
+        &app,
+        json!({"acao":"dispositivo_adicionar","tipo":"arduino-uno"}),
+    )
+    .await["dados"]["id"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    rodar(
+        &app,
+        json!({"acao":"codigo_definir","dispositivo":id,"codigo":"void setup(){}\nvoid loop(){}\n"}),
+    )
+    .await;
+    rodar(&app, json!({"acao":"laboratorio_salvar","caminho":arquivo})).await;
+    let bytes = std::fs::read(&arquivo).unwrap();
+    assert_eq!(&bytes[..2], b"PK");
+    let lido = ler_arquivo(&arquivo).await.unwrap();
+    assert_eq!(lido.dispositivos.len(), 1);
+    assert_eq!(
+        lido.dispositivos[0].codigo.as_deref(),
+        Some("void setup(){}\nvoid loop(){}\n")
+    );
+    // abrir pelo comando e mudar algo: o salvamento automático regrava o .zip
+    rodar(&app, json!({"acao":"laboratorio_abrir","caminho":arquivo})).await;
+    rodar(
+        &app,
+        json!({"acao":"dispositivo_adicionar","tipo":"arduino-mega"}),
+    )
+    .await;
+    let depois = ler_arquivo(&arquivo).await.unwrap();
+    assert_eq!(
+        depois.dispositivos.len(),
+        2,
+        "salvamento automático no .zip"
+    );
+    let _ = std::fs::remove_dir_all(&dir);
+}

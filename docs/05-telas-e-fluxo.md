@@ -208,7 +208,9 @@ firmware_carregar ─► (pausado) ─► executar ─► rodando ─► pausar 
   rodando vira `peca_ajustar`; sem firmware, edita a peça.
 - **Importar/Exportar** (barra de cima): importar por arquivo (texto) ou caminho (também `.fzz`);
   o código importado vai para o editor do dispositivo novo. Exportar Wokwi (`diagram.json`) ou
-  KiCad (`.net`) baixa o arquivo.
+  KiCad (`.net`) baixa o arquivo; **Projeto inteiro (.zip, com o código)** baixa o laboratório
+  empacotado (`<nome do laboratório>.zip`). No app desktop, Abrir/Salvar como aceitam `.json` e
+  `.zip`.
 - **Agente**: as ações de execução do agente (`firmware_carregar`, `compilar`, `executar`,
   `pausar`, `reiniciar`, `serial_escrever`) viram evento; o cursor do agente sai do desenho, vai até
   o botão da barra (ou o campo da serial) e "clica". `peca_ajustar` aponta para a peça e
@@ -269,6 +271,7 @@ Telas tiradas do app rodando, com o Obscura (roteiro em
 | Aba Aula (enunciado, Corrigir com nota e motivo de cada checagem), Gravar/Reproduzir | implementado (integração 3) | captura do roteiro do Obscura |
 | Tema escuro (segue o sistema; botão ◐ na barra fixa claro/escuro) | implementado (integração 3) | captura do roteiro do Obscura |
 | Exportar SVG/PNG da bancada e lista de materiais (.csv) no diálogo Exportar | implementado (integração 3); PNG não conferido no Obscura (não desenha SVG em canvas) | — |
+| Projeto `.zip` (Exportar no navegador; Abrir/Salvar no desktop) e seletor de UART na aba Serial | implementado (integração 3) | captura do roteiro do Obscura |
 | Tela inicial, janela do dispositivo com abas, nuvem "Rede do PC" com placa real, aba Rede, Configurações | planejado | — |
 
 O painel de rede fica no topo da coluna lateral, acima das abas Código/Peça/Atividade, também na
