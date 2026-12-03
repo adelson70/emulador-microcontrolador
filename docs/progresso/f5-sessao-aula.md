@@ -88,3 +88,16 @@ Tipos públicos: `Ensaio`, `Fabrica`, `FabricaArquivos`, `Saida`, `Gravacao`, `E
   workspace; nenhum outro crate mudou.
 - Teste com ESP32 de verdade: não feito (sem ROM/firmware de blink compilado à mão); o caminho
   `FabricaArquivos` foi testado com o AVR.
+
+### Validação independente (03/12, 2ª rodada): bloqueada por disco
+
+- O validador não conseguiu compilar: o `clippy` parou com `os error 112` (disco cheio) ao
+  gravar o `.rmeta` do `sessao`. Por isso os 10 testes e o clippy acima **ainda não têm
+  confirmação independente**.
+- Na 2ª rodada esperei 9 minutos (14:29–14:38) e o C: ficou entre 0 e 1 GB livres. A regra
+  da fase exige 6 GB, então não rodei build, clippy nem testes. A pasta `target`
+  compartilhada e os outros worktrees ficaram como estavam, porque outros agentes usam.
+- Para aprovar, com mais de 6 GB livres no C:, rode no worktree:
+  `cargo fmt --all -- --check`,
+  `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test -p sessao` e
+  `cargo test --workspace` (com `-j 4` e `--target-dir` compartilhado).
