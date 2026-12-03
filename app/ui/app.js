@@ -411,6 +411,12 @@ function statusAgente(texto, ativo) {
 }
 
 // ---------------------------------------------------------------- cursor do agente
+// Esconde/mostra elementos SVG pela classe e também pelo atributo display (alguns renderizadores
+// de SVG ignoram regras de classe CSS).
+function mostrar(e, sim) {
+  e.classList.toggle('oculto', !sim);
+  if (sim) e.removeAttribute('display'); else e.setAttribute('display', 'none');
+}
 const esperar = (ms) => new Promise((r) => setTimeout(r, ms));
 const suave = (t) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
 function velocidade() {
@@ -433,7 +439,7 @@ function animar(dur, passo) {
   });
 }
 async function moverCursor(p, v) {
-  cursor.classList.remove('oculto');
+  mostrar(cursor, true);
   const de = { ...posCursor };
   const dist = Math.hypot(p.x - de.x, p.y - de.y);
   const dur = Math.min(900, Math.max(250, dist * 1.1)) * v;
@@ -446,7 +452,7 @@ async function clicar(v) {
   c.remove();
 }
 async function falar(texto, v) {
-  cursor.classList.remove('oculto');
+  mostrar(cursor, true);
   const balao = $('#balao');
   const linhas = [];
   let atual = '';
@@ -466,9 +472,9 @@ async function falar(texto, v) {
   r.setAttribute('y', -h - 8);
   r.setAttribute('height', h);
   r.setAttribute('width', w);
-  balao.classList.remove('oculto');
+  mostrar(balao, true);
   await esperar(Math.max(1400, texto.length * 45) * Math.max(v, 0.4));
-  balao.classList.add('oculto');
+  mostrar(balao, false);
 }
 
 function posAlvo(alvo, est) {
@@ -532,7 +538,7 @@ async function animarAgente(ev) {
     await esperar(300 * v);
   }
   if (!visivel(f)) { aplicarEstado(ev.estado); registrar(ev); statusAgente('Agente: pronto', false); return; }
-  cursor.classList.remove('oculto');
+  mostrar(cursor, true);
   if (ev.acao === 'dizer') {
     await falar(ev.mensagem, v);
   } else if (f.alvo.tipo === 'fio' || f.alvo.tipo === 'link') {
@@ -699,6 +705,8 @@ window.addEventListener('hashchange', () => { vistaDoEndereco(); renderizar(); }
 (async () => {
   vistaDoEndereco();
   colocarCursor(posCursor);
+  mostrar(cursor, false);
+  mostrar($('#balao'), false);
   try {
     catalogo = await (await fetch('/api/catalogo')).json();
     aplicarEstado(await (await fetch('/api/estado')).json());
