@@ -1,0 +1,1484 @@
+[
+ {
+  "coverage_id": ".github%2Fworkflows%2Frelease.yml%23workflow_dispatch%20e%20tag%3B%20ci.yml%23pull_request::.github%2Fworkflows%23permiss%C3%B5es%20e%20entradas%20no%20shell::profile%2Fquick%2Fall-in-scope-subsystems::ATTACK-CLASSES.md%23Chained%20vulnerabilities%20and%20trust%20boundaries",
+  "canonical_refs": {
+   "surface": ".github/workflows/release.yml#workflow_dispatch e tag; ci.yml#pull_request",
+   "boundary": ".github/workflows#permissões e entradas no shell",
+   "subsystem": "profile/quick/all-in-scope-subsystems",
+   "attack_class": "ATTACK-CLASSES.md#Chained vulnerabilities and trust boundaries"
+  },
+  "surface": ".github/workflows/release.yml#workflow_dispatch e tag; ci.yml#pull_request",
+  "boundary": ".github/workflows#permissões e entradas no shell",
+  "subsystem": "profile/quick/all-in-scope-subsystems",
+  "attack_class": "Chained vulnerabilities and trust boundaries",
+  "starting_paths": [
+   ".github/workflows/release.yml",
+   ".github/workflows/ci.yml",
+   ".github/workflows/site.yml"
+  ],
+  "ordinary_attack_class_block": "ATTACK-CLASSES.md#Chained vulnerabilities and trust boundaries",
+  "selected_companion_blocks": [
+   "SUPPLY-CHAIN-AND-RELEASE.md#Core discipline",
+   "SUPPLY-CHAIN-AND-RELEASE.md#CI and automation attack classes",
+   "SUPPLY-CHAIN-AND-RELEASE.md#Release and update attack classes",
+   "SUPPLY-CHAIN-AND-RELEASE.md#Universal moves",
+   "SUPPLY-CHAIN-AND-RELEASE.md#Validation rules"
+  ],
+  "excluded_blocks": [
+   {
+    "block": "AI-AND-LLM.md#Core discipline",
+    "reason": "o app não chama modelo; o MCP só expõe comandos ao agente do próprio dono"
+   },
+   {
+    "block": "CLOUD-AND-DEPLOYMENT.md#Core discipline",
+    "reason": "app de desktop; sem implantação em nuvem no repositório"
+   },
+   {
+    "block": "MEMORY-SAFETY-AND-BINARY.md#Core discipline",
+    "reason": "código novo em Rust seguro; núcleos de CPU fora do escopo desta rodada (run-1 também)"
+   }
+  ],
+  "prior_status": "new",
+  "attempts": [],
+  "wave": 1,
+  "status": "covered",
+  "agent_id": "hunter-app",
+  "reviewed_paths": [
+   ".github/workflows/ci.yml",
+   ".github/workflows/release.yml",
+   ".github/workflows/site.yml"
+  ],
+  "local_checks": [
+   {
+    "agent_id": "hunter-app",
+    "reviewed_paths": [
+     ".github/workflows/release.yml"
+    ],
+    "invariant": "Entradas do dispatch não chegam ao shell por interpolação",
+    "method": "source",
+    "result": "TAG via env entre aspas; ${{ }} em run só matrix constantes; sem segredo além do GITHUB_TOKEN.",
+    "artifact": null
+   },
+   {
+    "agent_id": "hunter-app",
+    "reviewed_paths": [
+     ".github/workflows/ci.yml"
+    ],
+    "invariant": "Código de PR sem segredo nem token de escrita",
+    "method": "source",
+    "result": "pull_request com contents: read, sem secrets, runners hospedados.",
+    "artifact": null
+   },
+   {
+    "agent_id": "hunter-app",
+    "reviewed_paths": [
+     ".github/workflows/site.yml"
+    ],
+    "invariant": "Pages só da main com permissão mínima",
+    "method": "source",
+    "result": "Push na main/dispatch, permissões no job único.",
+    "artifact": null
+   }
+  ],
+  "result_fingerprints": [],
+  "unresolved": [],
+  "hardening_notas": [
+   "release.yml: contents: write no nível do workflow alcança build/teste; separar upload e persist-credentials: false.",
+   "Actions e tauri-cli sem pin (dtolnay@stable/@master, rust-cache@v2, checkout@v4, tauri-cli ^2).",
+   "release.yml: validar inputs.tag e exigir dispatch na main.",
+   "servidor: sem CSP/nosniff/frame-ancestors nas respostas do axum.",
+   "Cookie de sessão não separado por porta (Origin local bloqueia uso).",
+   "abrir-<porta>.html com a chave fica na pasta privada; URL com chave no stderr do MCP.",
+   "desktop: definir on_new_window para links externos.",
+   "app/ui: Map/Object.create(null) para ids como __proto__.",
+   "sessao.rs no Windows: ACL explícita e checagem de reparse point.",
+   "ler_pino_bb (fritzing.rs/wokwi.rs): panic com pino multibyte.",
+   "Importadores: custo quadrático com lock preso; mover para spawn_blocking.",
+   "ler_arquivo (.json) sem teto de tamanho.",
+   "FalhaRede/WifiRoteador validados só no comando, não ao abrir arquivo; vírgula na senha muda ApConfig do esp32sim.",
+   "pagina_servidor (rede_lab.rs): id do dispositivo sem escape no HTML do servidor-http virtual.",
+   "firmware.rs ler_arquivo: limite por metadata (/dev/zero passa); replay pode ler caminho via firmware_carregar.",
+   "Gravação guarda caminhos absolutos e senha de Wi-Fi; nome_seguro aceita CON/NUL.",
+   "pc_acessivel deixa o firmware alcançar outras portas do 127.0.0.1 (decisão documentada).",
+   "Remetentes UDP publicados nunca expiram; MAX_FLUXOS_TCP sem ociosidade.",
+   "udp_publicado_resposta não confere o MAC do dispositivo-alvo.",
+   "DHCP.nomes e Switch.tabela sem teto; hostname DHCP alimenta DNS local.",
+   "ESP-NOW usa MAC do quadro 802.11 (rádio não ligado hoje).",
+   ".pcap gravado sem modo restrito."
+  ]
+ },
+ {
+  "coverage_id": "app%2Fdesktop%2Fsrc%2Fmain.rs%23janela%20Tauri%20e%20menu.rs%20%28di%C3%A1logos%2C%20MCP%20Remoto%29::app%2Fdesktop%2Ftauri.conf.json%23CSP%2C%20capacidades%20e%20chave%20em%20arquivo::profile%2Fquick%2Fall-in-scope-subsystems::ATTACK-CLASSES.md%23Access%20control",
+  "canonical_refs": {
+   "surface": "app/desktop/src/main.rs#janela Tauri e menu.rs (diálogos, MCP Remoto)",
+   "boundary": "app/desktop/tauri.conf.json#CSP, capacidades e chave em arquivo",
+   "subsystem": "profile/quick/all-in-scope-subsystems",
+   "attack_class": "ATTACK-CLASSES.md#Access control"
+  },
+  "surface": "app/desktop/src/main.rs#janela Tauri e menu.rs (diálogos, MCP Remoto)",
+  "boundary": "app/desktop/tauri.conf.json#CSP, capacidades e chave em arquivo",
+  "subsystem": "profile/quick/all-in-scope-subsystems",
+  "attack_class": "Access control",
+  "starting_paths": [
+   "app/desktop/src/main.rs",
+   "app/desktop/src/menu.rs",
+   "app/desktop/tauri.conf.json",
+   "app/desktop/Cargo.toml"
+  ],
+  "ordinary_attack_class_block": "ATTACK-CLASSES.md#Access control",
+  "selected_companion_blocks": [
+   "DESKTOP-MOBILE-AND-LOCAL-IPC.md#Core discipline",
+   "DESKTOP-MOBILE-AND-LOCAL-IPC.md#Webview and native-bridge attack classes",
+   "DESKTOP-MOBILE-AND-LOCAL-IPC.md#Local IPC and exported-component attack classes",
+   "DESKTOP-MOBILE-AND-LOCAL-IPC.md#Universal moves",
+   "DESKTOP-MOBILE-AND-LOCAL-IPC.md#Validation rules"
+  ],
+  "excluded_blocks": [
+   {
+    "block": "AI-AND-LLM.md#Core discipline",
+    "reason": "o app não chama modelo; o MCP só expõe comandos ao agente do próprio dono"
+   },
+   {
+    "block": "CLOUD-AND-DEPLOYMENT.md#Core discipline",
+    "reason": "app de desktop; sem implantação em nuvem no repositório"
+   },
+   {
+    "block": "MEMORY-SAFETY-AND-BINARY.md#Core discipline",
+    "reason": "código novo em Rust seguro; núcleos de CPU fora do escopo desta rodada (run-1 também)"
+   }
+  ],
+  "prior_status": "new",
+  "attempts": [],
+  "wave": 1,
+  "status": "covered",
+  "agent_id": "hunter-app",
+  "reviewed_paths": [
+   "app/desktop/Cargo.toml",
+   "app/desktop/build.rs",
+   "app/desktop/src/main.rs",
+   "app/desktop/src/menu.rs",
+   "app/desktop/tauri.conf.json"
+  ],
+  "local_checks": [
+   {
+    "agent_id": "hunter-app",
+    "reviewed_paths": [
+     "app/desktop/tauri.conf.json",
+     "app/desktop/Cargo.toml",
+     "app/desktop/build.rs"
+    ],
+    "invariant": "Página local não alcança IPC/plugins do Tauri",
+    "method": "source",
+    "result": "Sem capabilities, sem withGlobalTauri; diálogo só do lado Rust.",
+    "artifact": null
+   },
+   {
+    "agent_id": "hunter-app",
+    "reviewed_paths": [
+     "app/desktop/src/main.rs"
+    ],
+    "invariant": "Janela só navega no servidor local e a chave não vaza",
+    "method": "source",
+    "result": "on_navigation restrito a 127.0.0.1:<porta>; chave trocada por cookie HttpOnly e 303.",
+    "artifact": null
+   },
+   {
+    "agent_id": "hunter-app",
+    "reviewed_paths": [
+     "app/desktop/src/menu.rs"
+    ],
+    "invariant": "Diálogos do menu não dão ao conteúdo web poder de escolher caminho",
+    "method": "source",
+    "result": "Diálogo nativo do SO e App::executar em processo.",
+    "artifact": null
+   }
+  ],
+  "result_fingerprints": [],
+  "unresolved": [],
+  "hardening_notas": []
+ },
+ {
+  "coverage_id": "app%2Fui%2F%2A.js%23renderiza%C3%A7%C3%A3o%20de%20dados%20do%20laborat%C3%B3rio%2C%20eventos%20de%20rede%20e%20serial::app%2Fui%2Fapp.js%23textContent%2FinnerHTML%20com%20dados%20de%20menor%20confian%C3%A7a::profile%2Fquick%2Fall-in-scope-subsystems::ATTACK-CLASSES.md%23Injection",
+  "canonical_refs": {
+   "surface": "app/ui/*.js#renderização de dados do laboratório, eventos de rede e serial",
+   "boundary": "app/ui/app.js#textContent/innerHTML com dados de menor confiança",
+   "subsystem": "profile/quick/all-in-scope-subsystems",
+   "attack_class": "ATTACK-CLASSES.md#Injection"
+  },
+  "surface": "app/ui/*.js#renderização de dados do laboratório, eventos de rede e serial",
+  "boundary": "app/ui/app.js#textContent/innerHTML com dados de menor confiança",
+  "subsystem": "profile/quick/all-in-scope-subsystems",
+  "attack_class": "Injection",
+  "starting_paths": [
+   "app/ui/app.js",
+   "app/ui/execucao.js",
+   "app/ui/simulacao.js",
+   "app/ui/editor.js",
+   "app/ui/index.html"
+  ],
+  "ordinary_attack_class_block": "ATTACK-CLASSES.md#Injection",
+  "selected_companion_blocks": [
+   "CLIENT-SIDE.md#Core discipline",
+   "CLIENT-SIDE.md#DOM and object-state attack classes",
+   "CLIENT-SIDE.md#Universal moves",
+   "CLIENT-SIDE.md#Validation rules"
+  ],
+  "excluded_blocks": [
+   {
+    "block": "AI-AND-LLM.md#Core discipline",
+    "reason": "o app não chama modelo; o MCP só expõe comandos ao agente do próprio dono"
+   },
+   {
+    "block": "CLOUD-AND-DEPLOYMENT.md#Core discipline",
+    "reason": "app de desktop; sem implantação em nuvem no repositório"
+   },
+   {
+    "block": "MEMORY-SAFETY-AND-BINARY.md#Core discipline",
+    "reason": "código novo em Rust seguro; núcleos de CPU fora do escopo desta rodada (run-1 também)"
+   }
+  ],
+  "prior_status": "new",
+  "attempts": [],
+  "wave": 1,
+  "status": "covered",
+  "agent_id": "hunter-app",
+  "reviewed_paths": [
+   "app/ui/app.js",
+   "app/ui/editor.js",
+   "app/ui/execucao.js",
+   "app/ui/index.html",
+   "app/ui/simulacao.js"
+  ],
+  "local_checks": [
+   {
+    "agent_id": "hunter-app",
+    "reviewed_paths": [
+     "app/ui/app.js",
+     "app/ui/editor.js",
+     "app/ui/execucao.js",
+     "app/ui/simulacao.js",
+     "app/ui/index.html"
+    ],
+    "invariant": "Dados de menor confiança chegam ao DOM como texto",
+    "method": "source",
+    "result": "Três innerHTML, todos escapados ou constantes; resto createElement+textContent; href só de URL montada pelo servidor; sem eval/postMessage.",
+    "artifact": null
+   }
+  ],
+  "result_fingerprints": [],
+  "unresolved": [],
+  "hardening_notas": []
+ },
+ {
+  "coverage_id": "app%2Fui%2Fexecucao.js%23listaDeMateriais%2FexportarLocal%20e%20importar%2Fsrc%2Fexportar.rs::dados%20do%20laborat%C3%B3rio%20de%20terceiros%20saem%20em%20CSV%2FSVG%2FKiCad%2FWokwi%20abertos%20por%20outra%20ferramenta::profile%2Fquick%2Fall-in-scope-subsystems::ATTACK-CLASSES.md%23Injection",
+  "canonical_refs": {
+   "surface": "app/ui/execucao.js#listaDeMateriais/exportarLocal e importar/src/exportar.rs",
+   "boundary": "dados do laboratório de terceiros saem em CSV/SVG/KiCad/Wokwi abertos por outra ferramenta",
+   "subsystem": "profile/quick/all-in-scope-subsystems",
+   "attack_class": "ATTACK-CLASSES.md#Injection"
+  },
+  "surface": "app/ui/execucao.js#listaDeMateriais/exportarLocal e importar/src/exportar.rs",
+  "boundary": "dados do laboratório de terceiros saem em CSV/SVG/KiCad/Wokwi abertos por outra ferramenta",
+  "subsystem": "profile/quick/all-in-scope-subsystems",
+  "attack_class": "Injection",
+  "starting_paths": [
+   "app/ui/execucao.js",
+   "importar/src/exportar.rs",
+   "importar/src/projeto.rs",
+   "importar/src/zip.rs"
+  ],
+  "ordinary_attack_class_block": "ATTACK-CLASSES.md#Injection",
+  "selected_companion_blocks": [
+   "CLIENT-SIDE.md#Core discipline",
+   "CLIENT-SIDE.md#DOM and object-state attack classes",
+   "CLIENT-SIDE.md#Universal moves",
+   "CLIENT-SIDE.md#Validation rules"
+  ],
+  "excluded_blocks": [
+   {
+    "block": "AI-AND-LLM.md#Core discipline",
+    "reason": "o app não chama modelo; o MCP só expõe comandos ao agente do próprio dono"
+   },
+   {
+    "block": "CLOUD-AND-DEPLOYMENT.md#Core discipline",
+    "reason": "app de desktop; sem implantação em nuvem no repositório"
+   },
+   {
+    "block": "MEMORY-SAFETY-AND-BINARY.md#Core discipline",
+    "reason": "código novo em Rust seguro; núcleos de CPU fora do escopo desta rodada (run-1 também)"
+   }
+  ],
+  "prior_status": "new",
+  "attempts": [],
+  "wave": 1,
+  "status": "deferred",
+  "agent_id": null,
+  "reviewed_paths": [],
+  "local_checks": [],
+  "result_fingerprints": [],
+  "unresolved": [
+   "quick_profile_final_critic: CSV de materiais sem neutralizar = + - @ (execucao.js:1135-1153); exportar.rs fora de todas as unidades. O pai neutralizou = + - @ no CSV da lista de materiais, sem nova caça."
+  ]
+ },
+ {
+  "coverage_id": "compilar%2Fsrc%2Fcompilacao.rs%23compilar%20%28pasta%2Fsketch.yaml%20de%20terceiros%29%2C%20nucleo.rs%2C%20dados.rs::pasta%20de%20sketch%20ou%20argumentos%20do%20agente%20viram%20caminho%20de%20dados%20e%20argumentos%20do%20arduino-cli::profile%2Fquick%2Fall-in-scope-subsystems::ATTACK-CLASSES.md%23Resource%20and%20file%20handling",
+  "canonical_refs": {
+   "surface": "compilar/src/compilacao.rs#compilar (pasta/sketch.yaml de terceiros), nucleo.rs, dados.rs",
+   "boundary": "pasta de sketch ou argumentos do agente viram caminho de dados e argumentos do arduino-cli",
+   "subsystem": "profile/quick/all-in-scope-subsystems",
+   "attack_class": "ATTACK-CLASSES.md#Resource and file handling"
+  },
+  "surface": "compilar/src/compilacao.rs#compilar (pasta/sketch.yaml de terceiros), nucleo.rs, dados.rs",
+  "boundary": "pasta de sketch ou argumentos do agente viram caminho de dados e argumentos do arduino-cli",
+  "subsystem": "profile/quick/all-in-scope-subsystems",
+  "attack_class": "Resource and file handling",
+  "starting_paths": [
+   "compilar/src/compilacao.rs",
+   "compilar/src/nucleo.rs",
+   "compilar/src/arduino.rs",
+   "compilar/src/dados.rs",
+   "compilar/src/ferramentas.rs",
+   "servidor/src/exec.rs"
+  ],
+  "ordinary_attack_class_block": "ATTACK-CLASSES.md#Resource and file handling",
+  "selected_companion_blocks": [
+   "DESKTOP-MOBILE-AND-LOCAL-IPC.md#Privileged-helper and local-file attack classes",
+   "SUPPLY-CHAIN-AND-RELEASE.md#Dependency and build-input attack classes"
+  ],
+  "excluded_blocks": [
+   {
+    "block": "AI-AND-LLM.md#Core discipline",
+    "reason": "o app não chama modelo; o MCP só expõe comandos ao agente do próprio dono"
+   },
+   {
+    "block": "CLOUD-AND-DEPLOYMENT.md#Core discipline",
+    "reason": "app de desktop; sem implantação em nuvem no repositório"
+   },
+   {
+    "block": "MEMORY-SAFETY-AND-BINARY.md#Core discipline",
+    "reason": "código novo em Rust seguro; núcleos de CPU fora do escopo desta rodada (run-1 também)"
+   }
+  ],
+  "prior_status": "new",
+  "attempts": [],
+  "wave": 1,
+  "status": "deferred",
+  "agent_id": null,
+  "reviewed_paths": [],
+  "local_checks": [],
+  "result_fingerprints": [],
+  "unresolved": [
+   "quick_profile_final_critic: do_fqbn não valida pacote/arquitetura que entram no slug de pasta (nucleo.rs:38-66, dados.rs:48-50); sketch.yaml de terceiros pode acionar perfil que baixa plataforma fora do pin. A pasta temporária da compilação foi movida para a pasta de dados do usuário (EMU-SA-11, needs_validation)."
+  ]
+ },
+ {
+  "coverage_id": "importar%2Fsrc%2Ffritzing.rs%23importar%20%28.fzz%2F.fzp%29%2C%20simulide.rs%2C%20wokwi.rs::importar%2Fsrc%2Fzip.rs%23limites%20de%20leitura%20em%20mem%C3%B3ria::profile%2Fquick%2Fall-in-scope-subsystems::ATTACK-CLASSES.md%23Injection",
+  "canonical_refs": {
+   "surface": "importar/src/fritzing.rs#importar (.fzz/.fzp), simulide.rs, wokwi.rs",
+   "boundary": "importar/src/zip.rs#limites de leitura em memória",
+   "subsystem": "profile/quick/all-in-scope-subsystems",
+   "attack_class": "ATTACK-CLASSES.md#Injection"
+  },
+  "surface": "importar/src/fritzing.rs#importar (.fzz/.fzp), simulide.rs, wokwi.rs",
+  "boundary": "importar/src/zip.rs#limites de leitura em memória",
+  "subsystem": "profile/quick/all-in-scope-subsystems",
+  "attack_class": "Injection",
+  "starting_paths": [
+   "importar/src/fritzing.rs",
+   "importar/src/simulide.rs",
+   "importar/src/wokwi.rs",
+   "importar/src/placas.rs",
+   "importar/src/zip.rs"
+  ],
+  "ordinary_attack_class_block": "ATTACK-CLASSES.md#Injection",
+  "selected_companion_blocks": [
+   "RESOURCE-EXHAUSTION-AND-AVAILABILITY.md#Core discipline",
+   "RESOURCE-EXHAUSTION-AND-AVAILABILITY.md#Computational amplification attack classes",
+   "RESOURCE-EXHAUSTION-AND-AVAILABILITY.md#Universal moves",
+   "RESOURCE-EXHAUSTION-AND-AVAILABILITY.md#Validation rules"
+  ],
+  "excluded_blocks": [
+   {
+    "block": "AI-AND-LLM.md#Core discipline",
+    "reason": "o app não chama modelo; o MCP só expõe comandos ao agente do próprio dono"
+   },
+   {
+    "block": "CLOUD-AND-DEPLOYMENT.md#Core discipline",
+    "reason": "app de desktop; sem implantação em nuvem no repositório"
+   },
+   {
+    "block": "MEMORY-SAFETY-AND-BINARY.md#Core discipline",
+    "reason": "código novo em Rust seguro; núcleos de CPU fora do escopo desta rodada (run-1 também)"
+   }
+  ],
+  "prior_status": "prior_rejected_claim_changed",
+  "attempts": [],
+  "wave": 1,
+  "status": "candidate",
+  "agent_id": "hunter-entrada",
+  "reviewed_paths": [
+   "importar/Cargo.toml",
+   "importar/src/construtor.rs",
+   "importar/src/fritzing.rs",
+   "importar/src/lib.rs",
+   "importar/src/placas.rs",
+   "importar/src/simulide.rs",
+   "importar/src/wokwi.rs",
+   "importar/src/zip.rs"
+  ],
+  "local_checks": [
+   {
+    "agent_id": "hunter-entrada",
+    "reviewed_paths": [
+     "importar/src/zip.rs",
+     "importar/src/lib.rs"
+    ],
+    "invariant": "Leitor de zip em memória (.fzz) tem teto total e nome de entrada nunca vira caminho",
+    "method": "source",
+    "result": "Zip slip segue rejeitado (nome só filtrado, nada em disco). Bomba: limite só no tamanho declarado e no deflate; método 0 devolve e.comprimido bytes sem conferir; sem orçamento total; 500 entradas podem apontar ao mesmo cabeçalho local.",
+    "artifact": null
+   },
+   {
+    "agent_id": "hunter-entrada",
+    "reviewed_paths": [
+     "importar/src/fritzing.rs",
+     "importar/src/wokwi.rs",
+     "importar/src/simulide.rs",
+     "importar/src/placas.rs",
+     "importar/src/construtor.rs",
+     "importar/Cargo.toml"
+    ],
+    "invariant": "Importadores não viram caminho/comando/XML com entidades; sem panic/laço sem teto por entrada de terceiros",
+    "method": "source",
+    "result": "Sem travessia; roxmltree recusa DTD. ler_pino_bb dá panic com pino terminado em multibyte (só derruba a requisição) e há custo quadrático: hardening.",
+    "artifact": null
+   }
+  ],
+  "result_fingerprints": [
+   "importar/src/zip.rs:ler_entrada:sem-orcamento-total-e-guardado-sem-limite"
+  ],
+  "unresolved": [],
+  "hardening_notas": []
+ },
+ {
+  "coverage_id": "importar%2Fsrc%2Flib.rs%20ler_pasta_%2A%2C%20arduino.rs%2C%20platformio.rs::pasta%20de%20projeto%20de%20terceiros%3A%20symlinks%20seguidos%20e%20agregados%20sem%20teto::profile%2Fquick%2Fall-in-scope-subsystems::ATTACK-CLASSES.md%23Resource%20and%20file%20handling",
+  "canonical_refs": {
+   "surface": "importar/src/lib.rs ler_pasta_*, arduino.rs, platformio.rs",
+   "boundary": "pasta de projeto de terceiros: symlinks seguidos e agregados sem teto",
+   "subsystem": "profile/quick/all-in-scope-subsystems",
+   "attack_class": "ATTACK-CLASSES.md#Resource and file handling"
+  },
+  "surface": "importar/src/lib.rs ler_pasta_*, arduino.rs, platformio.rs",
+  "boundary": "pasta de projeto de terceiros: symlinks seguidos e agregados sem teto",
+  "subsystem": "profile/quick/all-in-scope-subsystems",
+  "attack_class": "Resource and file handling",
+  "starting_paths": [
+   "importar/src/lib.rs",
+   "importar/src/arduino.rs",
+   "importar/src/platformio.rs",
+   "importar/src/construtor.rs"
+  ],
+  "ordinary_attack_class_block": "ATTACK-CLASSES.md#Resource and file handling",
+  "selected_companion_blocks": [
+   "RESOURCE-EXHAUSTION-AND-AVAILABILITY.md#Core discipline",
+   "RESOURCE-EXHAUSTION-AND-AVAILABILITY.md#Computational amplification attack classes",
+   "RESOURCE-EXHAUSTION-AND-AVAILABILITY.md#Universal moves",
+   "RESOURCE-EXHAUSTION-AND-AVAILABILITY.md#Validation rules",
+   "DESKTOP-MOBILE-AND-LOCAL-IPC.md#Privileged-helper and local-file attack classes"
+  ],
+  "excluded_blocks": [
+   {
+    "block": "AI-AND-LLM.md#Core discipline",
+    "reason": "o app não chama modelo; o MCP só expõe comandos ao agente do próprio dono"
+   },
+   {
+    "block": "CLOUD-AND-DEPLOYMENT.md#Core discipline",
+    "reason": "app de desktop; sem implantação em nuvem no repositório"
+   },
+   {
+    "block": "MEMORY-SAFETY-AND-BINARY.md#Core discipline",
+    "reason": "código novo em Rust seguro; núcleos de CPU fora do escopo desta rodada (run-1 também)"
+   }
+  ],
+  "prior_status": "new",
+  "attempts": [],
+  "wave": 1,
+  "status": "deferred",
+  "agent_id": null,
+  "reviewed_paths": [],
+  "local_checks": [],
+  "result_fingerprints": [],
+  "unresolved": [
+   "quick_profile_final_critic: ler_codigo_pasta junta 300x10 MiB sem teto agregado e segue symlink (lib.rs:278-318); platformio.rs:87-112 expande ${} com fan-out."
+  ]
+ },
+ {
+  "coverage_id": "importar%2Fsrc%2Fprojeto.rs%23desempacotar%20%28projeto%20.zip%20de%20outra%20pessoa%29::importar%2Fsrc%2Fprojeto.rs%23id_seguro%20e%20MAXIMO_ZIP::profile%2Fquick%2Fall-in-scope-subsystems::ATTACK-CLASSES.md%23Resource%20and%20file%20handling",
+  "canonical_refs": {
+   "surface": "importar/src/projeto.rs#desempacotar (projeto .zip de outra pessoa)",
+   "boundary": "importar/src/projeto.rs#id_seguro e MAXIMO_ZIP",
+   "subsystem": "profile/quick/all-in-scope-subsystems",
+   "attack_class": "ATTACK-CLASSES.md#Resource and file handling"
+  },
+  "surface": "importar/src/projeto.rs#desempacotar (projeto .zip de outra pessoa)",
+  "boundary": "importar/src/projeto.rs#id_seguro e MAXIMO_ZIP",
+  "subsystem": "profile/quick/all-in-scope-subsystems",
+  "attack_class": "Resource and file handling",
+  "starting_paths": [
+   "importar/src/projeto.rs",
+   "importar/src/zip.rs",
+   "servidor/src/lib.rs"
+  ],
+  "ordinary_attack_class_block": "ATTACK-CLASSES.md#Resource and file handling",
+  "selected_companion_blocks": [
+   "DESKTOP-MOBILE-AND-LOCAL-IPC.md#Core discipline",
+   "DESKTOP-MOBILE-AND-LOCAL-IPC.md#Privileged-helper and local-file attack classes",
+   "DESKTOP-MOBILE-AND-LOCAL-IPC.md#Universal moves",
+   "DESKTOP-MOBILE-AND-LOCAL-IPC.md#Validation rules",
+   "RESOURCE-EXHAUSTION-AND-AVAILABILITY.md#Core discipline",
+   "RESOURCE-EXHAUSTION-AND-AVAILABILITY.md#Computational amplification attack classes",
+   "RESOURCE-EXHAUSTION-AND-AVAILABILITY.md#Universal moves",
+   "RESOURCE-EXHAUSTION-AND-AVAILABILITY.md#Validation rules"
+  ],
+  "excluded_blocks": [
+   {
+    "block": "AI-AND-LLM.md#Core discipline",
+    "reason": "o app não chama modelo; o MCP só expõe comandos ao agente do próprio dono"
+   },
+   {
+    "block": "CLOUD-AND-DEPLOYMENT.md#Core discipline",
+    "reason": "app de desktop; sem implantação em nuvem no repositório"
+   },
+   {
+    "block": "MEMORY-SAFETY-AND-BINARY.md#Core discipline",
+    "reason": "código novo em Rust seguro; núcleos de CPU fora do escopo desta rodada (run-1 também)"
+   }
+  ],
+  "prior_status": "prior_rejected_claim_changed",
+  "attempts": [],
+  "wave": 1,
+  "status": "candidate",
+  "agent_id": "hunter-entrada",
+  "reviewed_paths": [
+   "importar/src/projeto.rs",
+   "importar/src/zip.rs",
+   "servidor/src/exec.rs",
+   "servidor/src/lib.rs"
+  ],
+  "local_checks": [
+   {
+    "agent_id": "hunter-entrada",
+    "reviewed_paths": [
+     "importar/src/projeto.rs",
+     "servidor/src/exec.rs",
+     "servidor/src/lib.rs"
+    ],
+    "invariant": "Id do dispositivo do projeto nunca vira caminho sem sanear",
+    "method": "source",
+    "result": "Seguro: id só comparado (id_seguro), esboço reduz a [A-Za-z0-9_] com prefixo em pasta privada, autosave só no arquivo aberto; abrir não compila.",
+    "artifact": null
+   },
+   {
+    "agent_id": "hunter-entrada",
+    "reviewed_paths": [
+     "importar/src/projeto.rs",
+     "importar/src/zip.rs",
+     "servidor/src/lib.rs"
+    ],
+    "invariant": "Tamanho/quantidade/expansão do zip do projeto dentro de teto",
+    "method": "source",
+    "result": "Entradas guardadas (método 0) ignoram MAXIMO_CODIGO; 256 entradas sobrepostas de ~60 MiB ~ 15 GiB em spawn_blocking.",
+    "artifact": null
+   },
+   {
+    "agent_id": "pai",
+    "reviewed_paths": [
+     "importar/src/zip.rs"
+    ],
+    "invariant": "Entrada guardada respeita o limite e entradas não se sobrepõem",
+    "method": "local",
+    "result": "cargo test -p importar zip_de_terceiros_respeita_os_limites: falhou no código antigo ('guardada passou do limite'); passa depois da correção (sa06-depois.txt).",
+    "artifact": "agents/pai/artifacts/sa06-antes.txt"
+   }
+  ],
+  "result_fingerprints": [
+   "importar/src/zip.rs:ler_entrada:sem-orcamento-total-e-guardado-sem-limite"
+  ],
+  "unresolved": [],
+  "hardening_notas": []
+ },
+ {
+  "coverage_id": "laboratorio.json%2F.zip%20aberto%3A%20rede.wifi%2C%20falha%2C%20modo%20validados%20s%C3%B3%20no%20comando::arquivo%20de%20terceiros%20-%3E%20texto%20de%20configura%C3%A7%C3%A3o%20do%20AP%20do%20esp32sim%20%28texto_esp32sim%2C%20rede_ligar%29::profile%2Fquick%2Fall-in-scope-subsystems::ATTACK-CLASSES.md%23Injection",
+  "canonical_refs": {
+   "surface": "laboratorio.json/.zip aberto: rede.wifi, falha, modo validados só no comando",
+   "boundary": "arquivo de terceiros -> texto de configuração do AP do esp32sim (texto_esp32sim, rede_ligar)",
+   "subsystem": "profile/quick/all-in-scope-subsystems",
+   "attack_class": "ATTACK-CLASSES.md#Injection"
+  },
+  "surface": "laboratorio.json/.zip aberto: rede.wifi, falha, modo validados só no comando",
+  "boundary": "arquivo de terceiros -> texto de configuração do AP do esp32sim (texto_esp32sim, rede_ligar)",
+  "subsystem": "profile/quick/all-in-scope-subsystems",
+  "attack_class": "Injection",
+  "starting_paths": [
+   "laboratorio/src/modelo.rs",
+   "laboratorio/src/comandos.rs",
+   "execucao/src/rede_lab.rs",
+   "execucao/src/sessao.rs",
+   "servidor/src/lib.rs"
+  ],
+  "ordinary_attack_class_block": "ATTACK-CLASSES.md#Injection",
+  "selected_companion_blocks": [
+   "PROTOCOLS-RPC-AND-MESSAGING.md#Core discipline",
+   "PROTOCOLS-RPC-AND-MESSAGING.md#Framing, schema, and interpretation attack classes",
+   "PROTOCOLS-RPC-AND-MESSAGING.md#Universal moves",
+   "PROTOCOLS-RPC-AND-MESSAGING.md#Validation rules"
+  ],
+  "excluded_blocks": [
+   {
+    "block": "AI-AND-LLM.md#Core discipline",
+    "reason": "o app não chama modelo; o MCP só expõe comandos ao agente do próprio dono"
+   },
+   {
+    "block": "CLOUD-AND-DEPLOYMENT.md#Core discipline",
+    "reason": "app de desktop; sem implantação em nuvem no repositório"
+   },
+   {
+    "block": "MEMORY-SAFETY-AND-BINARY.md#Core discipline",
+    "reason": "código novo em Rust seguro; núcleos de CPU fora do escopo desta rodada (run-1 também)"
+   }
+  ],
+  "prior_status": "new",
+  "attempts": [],
+  "wave": 1,
+  "status": "deferred",
+  "agent_id": null,
+  "reviewed_paths": [],
+  "local_checks": [],
+  "result_fingerprints": [],
+  "unresolved": [
+   "quick_profile_final_critic: WifiRoteador::validar só em comandos.rs:624; ler_arquivo e desempacotar carregam rede.wifi sem validar e texto_esp32sim concatena ssid/psk (rede_lab.rs:52-60). O pai passou a validar rede.wifi/falha ao abrir o arquivo (Laboratorio::validar_arquivo), sem nova caça."
+  ]
+ },
+ {
+  "coverage_id": "mcp%2Fsrc%2Flib.rs%23tools%2Fcall%20%28texto%20devolvido%20ao%20agente%29::conte%C3%BAdo%20de%20menor%20confian%C3%A7a%20%28serial%2C%20eventos%20de%20rede%2C%20textos%20de%20arquivo%29%20no%20contexto%20do%20agente%20com%20ferramentas%20de%20caminho%20livre::profile%2Fquick%2Fall-in-scope-subsystems::ATTACK-CLASSES.md%23Chained%20vulnerabilities%20and%20trust%20boundaries",
+  "canonical_refs": {
+   "surface": "mcp/src/lib.rs#tools/call (texto devolvido ao agente)",
+   "boundary": "conteúdo de menor confiança (serial, eventos de rede, textos de arquivo) no contexto do agente com ferramentas de caminho livre",
+   "subsystem": "profile/quick/all-in-scope-subsystems",
+   "attack_class": "ATTACK-CLASSES.md#Chained vulnerabilities and trust boundaries"
+  },
+  "surface": "mcp/src/lib.rs#tools/call (texto devolvido ao agente)",
+  "boundary": "conteúdo de menor confiança (serial, eventos de rede, textos de arquivo) no contexto do agente com ferramentas de caminho livre",
+  "subsystem": "profile/quick/all-in-scope-subsystems",
+  "attack_class": "Chained vulnerabilities and trust boundaries",
+  "starting_paths": [
+   "mcp/src/lib.rs",
+   "mcp/src/ferramentas.rs",
+   "servidor/src/exec.rs",
+   "servidor/src/aula.rs",
+   "servidor/src/rede_lab.rs",
+   "rede/src/eventos.rs"
+  ],
+  "ordinary_attack_class_block": "ATTACK-CLASSES.md#Chained vulnerabilities and trust boundaries",
+  "selected_companion_blocks": [
+   "AI-AND-LLM.md#Core discipline",
+   "AI-AND-LLM.md#Tool and action attack classes",
+   "AI-AND-LLM.md#MCP and sub-agent trust classes",
+   "AI-AND-LLM.md#Output and disclosure attack classes",
+   "AI-AND-LLM.md#Universal moves",
+   "AI-AND-LLM.md#Validation rules"
+  ],
+  "excluded_blocks": [
+   {
+    "block": "CLOUD-AND-DEPLOYMENT.md#Core discipline",
+    "reason": "app de desktop; sem implantação em nuvem no repositório"
+   },
+   {
+    "block": "MEMORY-SAFETY-AND-BINARY.md#Core discipline",
+    "reason": "código novo em Rust seguro; núcleos de CPU fora do escopo desta rodada (run-1 também)"
+   }
+  ],
+  "prior_status": "new",
+  "attempts": [],
+  "wave": 1,
+  "status": "deferred",
+  "agent_id": null,
+  "reviewed_paths": [],
+  "local_checks": [],
+  "result_fingerprints": [],
+  "unresolved": [
+   "quick_profile_final_critic: Nenhuma unidade cobre o caminho de saída do MCP (mcp/src/lib.rs:129-140): injeção indireta por firmware/arquivo que vira ação do agente."
+  ]
+ },
+ {
+  "coverage_id": "rede%2Fsrc%2Fgateway.rs%23NAT%20do%20roteador%20virtual%20%28dispositivo%20-%3E%20PC%29::rede%2Fsrc%2Fgateway.rs%23destino_real%20%28porta%20da%20API%20e%20127.x%20bloqueados%29::profile%2Fquick%2Fall-in-scope-subsystems::ATTACK-CLASSES.md%23Chained%20vulnerabilities%20and%20trust%20boundaries",
+  "canonical_refs": {
+   "surface": "rede/src/gateway.rs#NAT do roteador virtual (dispositivo -> PC)",
+   "boundary": "rede/src/gateway.rs#destino_real (porta da API e 127.x bloqueados)",
+   "subsystem": "profile/quick/all-in-scope-subsystems",
+   "attack_class": "ATTACK-CLASSES.md#Chained vulnerabilities and trust boundaries"
+  },
+  "surface": "rede/src/gateway.rs#NAT do roteador virtual (dispositivo -> PC)",
+  "boundary": "rede/src/gateway.rs#destino_real (porta da API e 127.x bloqueados)",
+  "subsystem": "profile/quick/all-in-scope-subsystems",
+  "attack_class": "Chained vulnerabilities and trust boundaries",
+  "starting_paths": [
+   "rede/src/gateway.rs",
+   "rede/src/rede.rs",
+   "execucao/src/rede_lab.rs",
+   "servidor/src/lib.rs"
+  ],
+  "ordinary_attack_class_block": "ATTACK-CLASSES.md#Chained vulnerabilities and trust boundaries",
+  "selected_companion_blocks": [
+   "DESKTOP-MOBILE-AND-LOCAL-IPC.md#Core discipline",
+   "DESKTOP-MOBILE-AND-LOCAL-IPC.md#Local IPC and exported-component attack classes",
+   "DESKTOP-MOBILE-AND-LOCAL-IPC.md#Universal moves",
+   "DESKTOP-MOBILE-AND-LOCAL-IPC.md#Validation rules"
+  ],
+  "excluded_blocks": [
+   {
+    "block": "AI-AND-LLM.md#Core discipline",
+    "reason": "o app não chama modelo; o MCP só expõe comandos ao agente do próprio dono"
+   },
+   {
+    "block": "CLOUD-AND-DEPLOYMENT.md#Core discipline",
+    "reason": "app de desktop; sem implantação em nuvem no repositório"
+   },
+   {
+    "block": "MEMORY-SAFETY-AND-BINARY.md#Core discipline",
+    "reason": "código novo em Rust seguro; núcleos de CPU fora do escopo desta rodada (run-1 também)"
+   }
+  ],
+  "prior_status": "prior_confirmed_changed_source",
+  "attempts": [],
+  "wave": 1,
+  "status": "covered",
+  "agent_id": "hunter-rede",
+  "reviewed_paths": [
+   "app/cli/src/main.rs",
+   "app/desktop/src/main.rs",
+   "docs/12-rede.md",
+   "execucao/src/rede_lab.rs",
+   "rede/src/dns.rs",
+   "rede/src/gateway.rs",
+   "rede/src/rede.rs",
+   "rede/src/relay.rs",
+   "servidor/src/lib.rs"
+  ],
+  "local_checks": [
+   {
+    "agent_id": "hunter-rede",
+    "reviewed_paths": [
+     "rede/src/gateway.rs",
+     "rede/src/rede.rs",
+     "rede/src/relay.rs",
+     "rede/src/dns.rs",
+     "execucao/src/rede_lab.rs",
+     "servidor/src/lib.rs",
+     "app/cli/src/main.rs",
+     "app/desktop/src/main.rs",
+     "docs/12-rede.md"
+    ],
+    "invariant": "Firmware só alcança 127.0.0.1 do PC pelo IP do roteador, fora das portas bloqueadas",
+    "method": "source",
+    "result": "EMU-SA-01 segue corrigido: destino_real nos três caminhos (SYN, poll_tcp revalidado, UDP); redes novas herdam portas bloqueadas; serviços virtuais só em memória; ponte não ligada; DNS para 127.x descartado.",
+    "artifact": null
+   }
+  ],
+  "result_fingerprints": [],
+  "unresolved": [],
+  "hardening_notas": []
+ },
+ {
+  "coverage_id": "rede%2Fsrc%2Fgateway.rs%23publicar_tcp%2Fpublicar_udp%20%28modo%20Publicada%2C%20LAN%29%20e%20broker%2FHTTP%20virtuais::rede%2Fsrc%2Frede.rs%23Alcance%3A%3ALan%20s%C3%B3%20no%20modo%20Publicada::profile%2Fquick%2Fall-in-scope-subsystems::ATTACK-CLASSES.md%23Access%20control",
+  "canonical_refs": {
+   "surface": "rede/src/gateway.rs#publicar_tcp/publicar_udp (modo Publicada, LAN) e broker/HTTP virtuais",
+   "boundary": "rede/src/rede.rs#Alcance::Lan só no modo Publicada",
+   "subsystem": "profile/quick/all-in-scope-subsystems",
+   "attack_class": "ATTACK-CLASSES.md#Access control"
+  },
+  "surface": "rede/src/gateway.rs#publicar_tcp/publicar_udp (modo Publicada, LAN) e broker/HTTP virtuais",
+  "boundary": "rede/src/rede.rs#Alcance::Lan só no modo Publicada",
+  "subsystem": "profile/quick/all-in-scope-subsystems",
+  "attack_class": "Access control",
+  "starting_paths": [
+   "rede/src/gateway.rs",
+   "rede/src/rede.rs",
+   "rede/src/servico.rs",
+   "rede/src/mqtt.rs",
+   "rede/src/http.rs",
+   "execucao/src/rede_lab.rs",
+   "servidor/src/rede_lab.rs"
+  ],
+  "ordinary_attack_class_block": "ATTACK-CLASSES.md#Access control",
+  "selected_companion_blocks": [
+   "PROTOCOLS-RPC-AND-MESSAGING.md#Core discipline",
+   "PROTOCOLS-RPC-AND-MESSAGING.md#RPC identity and authorization attack classes",
+   "PROTOCOLS-RPC-AND-MESSAGING.md#Universal moves",
+   "PROTOCOLS-RPC-AND-MESSAGING.md#Validation rules"
+  ],
+  "excluded_blocks": [
+   {
+    "block": "AI-AND-LLM.md#Core discipline",
+    "reason": "o app não chama modelo; o MCP só expõe comandos ao agente do próprio dono"
+   },
+   {
+    "block": "CLOUD-AND-DEPLOYMENT.md#Core discipline",
+    "reason": "app de desktop; sem implantação em nuvem no repositório"
+   },
+   {
+    "block": "MEMORY-SAFETY-AND-BINARY.md#Core discipline",
+    "reason": "código novo em Rust seguro; núcleos de CPU fora do escopo desta rodada (run-1 também)"
+   }
+  ],
+  "prior_status": "prior_covered_changed_source",
+  "attempts": [],
+  "wave": 1,
+  "status": "candidate",
+  "agent_id": "hunter-rede",
+  "reviewed_paths": [
+   "execucao/src/rede_lab.rs",
+   "rede/src/dhcp.rs",
+   "rede/src/gateway.rs",
+   "rede/src/http.rs",
+   "rede/src/mqtt.rs",
+   "rede/src/rede.rs",
+   "rede/src/servico.rs",
+   "rede/src/switch.rs",
+   "servidor/src/lib.rs",
+   "servidor/src/rede_lab.rs"
+  ],
+  "local_checks": [
+   {
+    "agent_id": "hunter-rede",
+    "reviewed_paths": [
+     "rede/src/gateway.rs",
+     "rede/src/rede.rs",
+     "rede/src/servico.rs",
+     "rede/src/mqtt.rs",
+     "rede/src/http.rs",
+     "rede/src/dhcp.rs",
+     "rede/src/switch.rs",
+     "execucao/src/rede_lab.rs",
+     "servidor/src/rede_lab.rs",
+     "servidor/src/lib.rs"
+    ],
+    "invariant": "Porta na LAN só com consentimento e modo Publicada; LAN não esgota memória; teto EMU-SA-03 vale",
+    "method": "source",
+    "result": "Controles íntegros e MAX_REMETENTES_UDP=256 segue. Falhas: publicações LAN persistem entre laboratórios; ServidorHttp.requisicoes e Broker.publicacoes/retidas acumulam sem teto.",
+    "artifact": null
+   },
+   {
+    "agent_id": "pai",
+    "reviewed_paths": [
+     "rede/src/http.rs",
+     "rede/src/mqtt.rs"
+    ],
+    "invariant": "Servidor HTTP e broker MQTT virtuais têm teto de memória",
+    "method": "local",
+    "result": "cargo test -p rede registro_de_requisicoes_tem_teto broker_tem_teto_de_memoria: 356 requisições e 1124 publicações retidas no código antigo; limitadas depois (sa10-depois.txt).",
+    "artifact": "agents/pai/artifacts/sa10-antes.txt"
+   }
+  ],
+  "result_fingerprints": [
+   "execucao/src/rede_lab.rs:aplicar_publicacoes:publicacao-lan-persiste-entre-laboratorios",
+   "rede/src/http.rs:ServidorHttp::dados:log-de-requisicoes-e-publicacoes-sem-teto"
+  ],
+  "unresolved": [],
+  "hardening_notas": []
+ },
+ {
+  "coverage_id": "rede%2Fsrc%2Frede.rs%23injetar%2Fsoltar_atrasados%2C%20pcap.rs%23Captura%20%28quadros%20do%20firmware%20e%20da%20LAN%29::rede%2Fsrc%2Frede.rs%23Falha%20e%20LIMITE_CAPTURA::profile%2Fquick%2Fall-in-scope-subsystems::ATTACK-CLASSES.md%23Feature%20abuse%20and%20data%20leakage",
+  "canonical_refs": {
+   "surface": "rede/src/rede.rs#injetar/soltar_atrasados, pcap.rs#Captura (quadros do firmware e da LAN)",
+   "boundary": "rede/src/rede.rs#Falha e LIMITE_CAPTURA",
+   "subsystem": "profile/quick/all-in-scope-subsystems",
+   "attack_class": "ATTACK-CLASSES.md#Feature abuse and data leakage"
+  },
+  "surface": "rede/src/rede.rs#injetar/soltar_atrasados, pcap.rs#Captura (quadros do firmware e da LAN)",
+  "boundary": "rede/src/rede.rs#Falha e LIMITE_CAPTURA",
+  "subsystem": "profile/quick/all-in-scope-subsystems",
+  "attack_class": "Feature abuse and data leakage",
+  "starting_paths": [
+   "rede/src/rede.rs",
+   "rede/src/pcap.rs",
+   "execucao/src/rede_lab.rs",
+   "rede/src/gateway.rs",
+   "radio/src/ar.rs",
+   "radio/src/canal.rs"
+  ],
+  "ordinary_attack_class_block": "ATTACK-CLASSES.md#Feature abuse and data leakage",
+  "selected_companion_blocks": [
+   "RESOURCE-EXHAUSTION-AND-AVAILABILITY.md#Core discipline",
+   "RESOURCE-EXHAUSTION-AND-AVAILABILITY.md#Resource accumulation attack classes",
+   "RESOURCE-EXHAUSTION-AND-AVAILABILITY.md#Universal moves",
+   "RESOURCE-EXHAUSTION-AND-AVAILABILITY.md#Validation rules"
+  ],
+  "excluded_blocks": [
+   {
+    "block": "AI-AND-LLM.md#Core discipline",
+    "reason": "o app não chama modelo; o MCP só expõe comandos ao agente do próprio dono"
+   },
+   {
+    "block": "CLOUD-AND-DEPLOYMENT.md#Core discipline",
+    "reason": "app de desktop; sem implantação em nuvem no repositório"
+   },
+   {
+    "block": "MEMORY-SAFETY-AND-BINARY.md#Core discipline",
+    "reason": "código novo em Rust seguro; núcleos de CPU fora do escopo desta rodada (run-1 também)"
+   }
+  ],
+  "prior_status": "prior_confirmed_changed_source",
+  "attempts": [],
+  "wave": 1,
+  "status": "candidate",
+  "agent_id": "hunter-rede",
+  "reviewed_paths": [
+   "execucao/src/rede_lab.rs",
+   "importar/src/projeto.rs",
+   "laboratorio/src/comandos.rs",
+   "laboratorio/src/modelo.rs",
+   "radio/src/ar.rs",
+   "radio/src/canal.rs",
+   "rede/src/espnow.rs",
+   "rede/src/eventos.rs",
+   "rede/src/pcap.rs",
+   "rede/src/rede.rs",
+   "rede/src/simulacao.rs",
+   "rede/src/switch.rs",
+   "servidor/src/lib.rs",
+   "servidor/src/rede_lab.rs"
+  ],
+  "local_checks": [
+   {
+    "agent_id": "hunter-rede",
+    "reviewed_paths": [
+     "rede/src/rede.rs",
+     "rede/src/pcap.rs",
+     "rede/src/simulacao.rs",
+     "rede/src/eventos.rs",
+     "rede/src/espnow.rs",
+     "rede/src/switch.rs",
+     "execucao/src/rede_lab.rs",
+     "servidor/src/rede_lab.rs",
+     "servidor/src/lib.rs",
+     "laboratorio/src/modelo.rs",
+     "laboratorio/src/comandos.rs",
+     "importar/src/projeto.rs",
+     "radio/src/ar.rs",
+     "radio/src/canal.rs"
+    ],
+    "invariant": "Filas alimentadas por firmware/LAN têm teto e limites de latência valem para arquivo",
+    "method": "source",
+    "result": "Captura, simulação, eventos, switch e ESP-NOW com teto; Rede.atrasados sem teto e FalhaRede::validar só no comando (arquivo entra sem validar).",
+    "artifact": null
+   },
+   {
+    "agent_id": "pai",
+    "reviewed_paths": [
+     "rede/src/rede.rs",
+     "laboratorio/src/modelo.rs",
+     "servidor/src/lib.rs"
+    ],
+    "invariant": "Fila de atrasados tem teto e arquivo com falha inválida é recusado",
+    "method": "local",
+    "result": "cargo test -p rede fila_de_atrasados_tem_teto: panic de overflow no código antigo (debug); passa depois com ATRASADOS_MAX (sa09-depois.txt).",
+    "artifact": "agents/pai/artifacts/sa09-antes.txt"
+   }
+  ],
+  "result_fingerprints": [
+   "rede/src/rede.rs:Rede::injetar:fila-de-atrasados-sem-teto-e-falha-de-arquivo-sem-validar"
+  ],
+  "unresolved": [],
+  "hardening_notas": []
+ },
+ {
+  "coverage_id": "servidor%2Fsrc%2Faula.rs%23aula_abrir%2Fcorrigir%20%28roteiro.json%20do%20professor%29::sessao%2Fsrc%2Faula.rs%23parse%20e%20caminhos%20do%20roteiro::profile%2Fquick%2Fall-in-scope-subsystems::ATTACK-CLASSES.md%23Resource%20and%20file%20handling",
+  "canonical_refs": {
+   "surface": "servidor/src/aula.rs#aula_abrir/corrigir (roteiro.json do professor)",
+   "boundary": "sessao/src/aula.rs#parse e caminhos do roteiro",
+   "subsystem": "profile/quick/all-in-scope-subsystems",
+   "attack_class": "ATTACK-CLASSES.md#Resource and file handling"
+  },
+  "surface": "servidor/src/aula.rs#aula_abrir/corrigir (roteiro.json do professor)",
+  "boundary": "sessao/src/aula.rs#parse e caminhos do roteiro",
+  "subsystem": "profile/quick/all-in-scope-subsystems",
+  "attack_class": "Resource and file handling",
+  "starting_paths": [
+   "servidor/src/aula.rs",
+   "sessao/src/aula.rs",
+   "sessao/src/ensaio.rs"
+  ],
+  "ordinary_attack_class_block": "ATTACK-CLASSES.md#Resource and file handling",
+  "selected_companion_blocks": [
+   "DESKTOP-MOBILE-AND-LOCAL-IPC.md#Core discipline",
+   "DESKTOP-MOBILE-AND-LOCAL-IPC.md#Privileged-helper and local-file attack classes",
+   "DESKTOP-MOBILE-AND-LOCAL-IPC.md#Universal moves",
+   "DESKTOP-MOBILE-AND-LOCAL-IPC.md#Validation rules"
+  ],
+  "excluded_blocks": [
+   {
+    "block": "AI-AND-LLM.md#Core discipline",
+    "reason": "o app não chama modelo; o MCP só expõe comandos ao agente do próprio dono"
+   },
+   {
+    "block": "CLOUD-AND-DEPLOYMENT.md#Core discipline",
+    "reason": "app de desktop; sem implantação em nuvem no repositório"
+   },
+   {
+    "block": "MEMORY-SAFETY-AND-BINARY.md#Core discipline",
+    "reason": "código novo em Rust seguro; núcleos de CPU fora do escopo desta rodada (run-1 também)"
+   }
+  ],
+  "prior_status": "new",
+  "attempts": [],
+  "wave": 1,
+  "status": "candidate",
+  "agent_id": "hunter-entrada",
+  "reviewed_paths": [
+   "servidor/src/aula.rs",
+   "sessao/src/aula.rs",
+   "sessao/src/ensaio.rs"
+  ],
+  "local_checks": [
+   {
+    "agent_id": "hunter-entrada",
+    "reviewed_paths": [
+     "servidor/src/aula.rs",
+     "sessao/src/aula.rs"
+    ],
+    "invariant": "Campo do roteiro não vira caminho nem comando",
+    "method": "source",
+    "result": "Seguro: roteiro é só dado; caminhos vêm do dono; nome da sessão saneado.",
+    "artifact": null
+   },
+   {
+    "agent_id": "hunter-entrada",
+    "reviewed_paths": [
+     "sessao/src/aula.rs",
+     "sessao/src/ensaio.rs",
+     "servidor/src/aula.rs"
+    ],
+    "invariant": "Laço e alocação dirigidos pelo roteiro têm teto",
+    "method": "source",
+    "result": "Não: duracao_s sem validação alimenta avancar_ate sem teto; buscar usa profundidade = len(passando_por) do roteiro, custo exponencial.",
+    "artifact": null
+   },
+   {
+    "agent_id": "pai",
+    "reviewed_paths": [
+     "sessao/src/aula.rs"
+    ],
+    "invariant": "Busca de ligação do roteiro tem orçamento",
+    "method": "local",
+    "result": "cargo test -p sessao busca_de_ligacao_tem_teto: 133,9 s com k=22 no código antigo; 1,4 s depois com orçamento de 100 000 passos (sa07-08-depois.txt).",
+    "artifact": "agents/pai/artifacts/sa07-08-antes.txt"
+   }
+  ],
+  "result_fingerprints": [
+   "sessao/src/ensaio.rs:avancar_ate:tempo-emulado-do-arquivo-sem-teto",
+   "sessao/src/aula.rs:buscar:busca-de-caminho-exponencial-por-roteiro"
+  ],
+  "unresolved": [],
+  "hardening_notas": []
+ },
+ {
+  "coverage_id": "servidor%2Fsrc%2Fexec.rs%23gravar_esboco%20e%20serial_escrever%20%28porta%200-3%29::servidor%2Fsrc%2Fexec.rs%23pasta%20privada%20do%20usu%C3%A1rio::profile%2Fquick%2Fall-in-scope-subsystems::ATTACK-CLASSES.md%23Resource%20and%20file%20handling",
+  "canonical_refs": {
+   "surface": "servidor/src/exec.rs#gravar_esboco e serial_escrever (porta 0-3)",
+   "boundary": "servidor/src/exec.rs#pasta privada do usuário",
+   "subsystem": "profile/quick/all-in-scope-subsystems",
+   "attack_class": "ATTACK-CLASSES.md#Resource and file handling"
+  },
+  "surface": "servidor/src/exec.rs#gravar_esboco e serial_escrever (porta 0-3)",
+  "boundary": "servidor/src/exec.rs#pasta privada do usuário",
+  "subsystem": "profile/quick/all-in-scope-subsystems",
+  "attack_class": "Resource and file handling",
+  "starting_paths": [
+   "servidor/src/exec.rs",
+   "servidor/src/sessao.rs",
+   "execucao/src/sessao.rs",
+   "execucao/src/bancada.rs"
+  ],
+  "ordinary_attack_class_block": "ATTACK-CLASSES.md#Resource and file handling",
+  "selected_companion_blocks": [
+   "DESKTOP-MOBILE-AND-LOCAL-IPC.md#Core discipline",
+   "DESKTOP-MOBILE-AND-LOCAL-IPC.md#Privileged-helper and local-file attack classes",
+   "DESKTOP-MOBILE-AND-LOCAL-IPC.md#Universal moves",
+   "DESKTOP-MOBILE-AND-LOCAL-IPC.md#Validation rules"
+  ],
+  "excluded_blocks": [
+   {
+    "block": "AI-AND-LLM.md#Core discipline",
+    "reason": "o app não chama modelo; o MCP só expõe comandos ao agente do próprio dono"
+   },
+   {
+    "block": "CLOUD-AND-DEPLOYMENT.md#Core discipline",
+    "reason": "app de desktop; sem implantação em nuvem no repositório"
+   },
+   {
+    "block": "MEMORY-SAFETY-AND-BINARY.md#Core discipline",
+    "reason": "código novo em Rust seguro; núcleos de CPU fora do escopo desta rodada (run-1 também)"
+   }
+  ],
+  "prior_status": "prior_confirmed_changed_source",
+  "attempts": [],
+  "wave": 1,
+  "status": "candidate",
+  "agent_id": "hunter-app",
+  "reviewed_paths": [
+   "compilar/src/arduino.rs",
+   "compilar/src/compilacao.rs",
+   "servidor/src/aula.rs",
+   "servidor/src/exec.rs",
+   "servidor/src/lib.rs",
+   "servidor/src/rede_lab.rs",
+   "servidor/src/sessao.rs"
+  ],
+  "local_checks": [
+   {
+    "agent_id": "hunter-app",
+    "reviewed_paths": [
+     "servidor/src/exec.rs",
+     "servidor/src/sessao.rs"
+    ],
+    "invariant": "EMU-SA-04: esboço em pasta privada",
+    "method": "source",
+    "result": "Corrigido: pasta privada 0700 conferida, nome [A-Za-z0-9_].",
+    "artifact": null
+   },
+   {
+    "agent_id": "hunter-app",
+    "reviewed_paths": [
+     "servidor/src/aula.rs",
+     "servidor/src/rede_lab.rs",
+     "servidor/src/lib.rs"
+    ],
+    "invariant": "Aula, gravação e .pcap não gravam em temp comum",
+    "method": "source",
+    "result": "Pasta privada ou caminho do dono; nenhum temp_dir().",
+    "artifact": null
+   },
+   {
+    "agent_id": "hunter-app",
+    "reviewed_paths": [
+     "compilar/src/compilacao.rs",
+     "compilar/src/arduino.rs"
+    ],
+    "invariant": "Compilação não usa diretório compartilhado previsível",
+    "method": "source",
+    "result": "preparar_sketch usa temp_dir()/emulador-sketch-<pid>; arduino-cli sem --build-path/TMPDIR privado.",
+    "artifact": null
+   }
+  ],
+  "result_fingerprints": [
+   "compilar/src/compilacao.rs:preparar_sketch:compilacao-usa-temp-compartilhado-no-linux"
+  ],
+  "unresolved": [
+   "Reprodução em Linux com duas contas e comportamento do arduino-cli não observáveis só pela fonte."
+  ],
+  "hardening_notas": []
+ },
+ {
+  "coverage_id": "servidor%2Fsrc%2Flib.rs%23POST%20%2Fapi%2Fcomando%2C%20GET%20%2Fapi%2Festado%2C%20%2Fws::servidor%2Fsrc%2Fsessao.rs%23segredo%20de%20sess%C3%A3o%20e%20arquivo%20de%20chave::profile%2Fquick%2Fall-in-scope-subsystems::ATTACK-CLASSES.md%23Access%20control",
+  "canonical_refs": {
+   "surface": "servidor/src/lib.rs#POST /api/comando, GET /api/estado, /ws",
+   "boundary": "servidor/src/sessao.rs#segredo de sessão e arquivo de chave",
+   "subsystem": "profile/quick/all-in-scope-subsystems",
+   "attack_class": "ATTACK-CLASSES.md#Access control"
+  },
+  "surface": "servidor/src/lib.rs#POST /api/comando, GET /api/estado, /ws",
+  "boundary": "servidor/src/sessao.rs#segredo de sessão e arquivo de chave",
+  "subsystem": "profile/quick/all-in-scope-subsystems",
+  "attack_class": "Access control",
+  "starting_paths": [
+   "servidor/src/lib.rs",
+   "servidor/src/sessao.rs",
+   "app/cli/src/main.rs",
+   "mcp/src/lib.rs"
+  ],
+  "ordinary_attack_class_block": "ATTACK-CLASSES.md#Access control",
+  "selected_companion_blocks": [
+   "WEB-PROTOCOL-AND-AUTH.md#Core discipline",
+   "WEB-PROTOCOL-AND-AUTH.md#Browser-session attack classes",
+   "WEB-PROTOCOL-AND-AUTH.md#Universal moves",
+   "WEB-PROTOCOL-AND-AUTH.md#Validation rules",
+   "DESKTOP-MOBILE-AND-LOCAL-IPC.md#Core discipline",
+   "DESKTOP-MOBILE-AND-LOCAL-IPC.md#Local IPC and exported-component attack classes",
+   "DESKTOP-MOBILE-AND-LOCAL-IPC.md#Universal moves",
+   "DESKTOP-MOBILE-AND-LOCAL-IPC.md#Validation rules"
+  ],
+  "excluded_blocks": [
+   {
+    "block": "AI-AND-LLM.md#Core discipline",
+    "reason": "o app não chama modelo; o MCP só expõe comandos ao agente do próprio dono"
+   },
+   {
+    "block": "CLOUD-AND-DEPLOYMENT.md#Core discipline",
+    "reason": "app de desktop; sem implantação em nuvem no repositório"
+   },
+   {
+    "block": "MEMORY-SAFETY-AND-BINARY.md#Core discipline",
+    "reason": "código novo em Rust seguro; núcleos de CPU fora do escopo desta rodada (run-1 também)"
+   }
+  ],
+  "prior_status": "prior_confirmed_changed_source",
+  "attempts": [],
+  "wave": 1,
+  "status": "candidate",
+  "agent_id": "hunter-app",
+  "reviewed_paths": [
+   "app/cli/src/main.rs",
+   "app/desktop/src/main.rs",
+   "mcp/src/lib.rs",
+   "servidor/src/lib.rs",
+   "servidor/src/sessao.rs"
+  ],
+  "local_checks": [
+   {
+    "agent_id": "hunter-app",
+    "reviewed_paths": [
+     "servidor/src/lib.rs"
+    ],
+    "invariant": "Toda rota sensível exige o segredo; página não o entrega",
+    "method": "source",
+    "result": "Todas as rotas de API e /ws atrás de exigir_chave (origem local + cookie/Bearer em tempo constante); / sem chave dá 401; estáticos sem segredo.",
+    "artifact": null
+   },
+   {
+    "agent_id": "hunter-app",
+    "reviewed_paths": [
+     "servidor/src/sessao.rs"
+    ],
+    "invariant": "Segredo forte, arquivo só do dono, sem corrida, apagado ao sair",
+    "method": "source",
+    "result": "32 bytes getrandom, pasta 0700/arquivo 0600 com create_new, ler_chave confere dono/modo; Windows depende de ACL herdada; fim anormal deixa o arquivo.",
+    "artifact": null
+   },
+   {
+    "agent_id": "hunter-app",
+    "reviewed_paths": [
+     "app/cli/src/main.rs",
+     "mcp/src/lib.rs"
+    ],
+    "invariant": "Chave fora da linha de comando; MCP Remoto só entrega a chave ao app certo",
+    "method": "source",
+    "result": "Chave fora do argv; MCP Remoto envia Bearer a quem ouvir na porta sem provar identidade do servidor.",
+    "artifact": null
+   },
+   {
+    "agent_id": "hunter-app",
+    "reviewed_paths": [
+     "app/desktop/src/main.rs"
+    ],
+    "invariant": "Desktop segue o mesmo esquema",
+    "method": "source",
+    "result": "Mesmo esquema e mesmo resíduo de arquivo obsoleto.",
+    "artifact": null
+   }
+  ],
+  "result_fingerprints": [
+   "servidor/src/sessao.rs:ler_chave:mcp-remoto-envia-chave-sem-provar-o-servidor"
+  ],
+  "unresolved": [],
+  "hardening_notas": []
+ },
+ {
+  "coverage_id": "servidor%2Fsrc%2Flib.rs%23laboratorio_abrir%2Fimportar%20%28laboratorio.json%20de%20outra%20pessoa%29::laboratorio%2Fsrc%2Fmodelo.rs%23validar%20%28modos%20de%20rede%2C%20publica%C3%A7%C3%B5es%2C%20c%C3%B3digo%29::profile%2Fquick%2Fall-in-scope-subsystems::ATTACK-CLASSES.md%23Chained%20vulnerabilities%20and%20trust%20boundaries",
+  "canonical_refs": {
+   "surface": "servidor/src/lib.rs#laboratorio_abrir/importar (laboratorio.json de outra pessoa)",
+   "boundary": "laboratorio/src/modelo.rs#validar (modos de rede, publicações, código)",
+   "subsystem": "profile/quick/all-in-scope-subsystems",
+   "attack_class": "ATTACK-CLASSES.md#Chained vulnerabilities and trust boundaries"
+  },
+  "surface": "servidor/src/lib.rs#laboratorio_abrir/importar (laboratorio.json de outra pessoa)",
+  "boundary": "laboratorio/src/modelo.rs#validar (modos de rede, publicações, código)",
+  "subsystem": "profile/quick/all-in-scope-subsystems",
+  "attack_class": "Chained vulnerabilities and trust boundaries",
+  "starting_paths": [
+   "servidor/src/lib.rs",
+   "laboratorio/src/modelo.rs",
+   "laboratorio/src/comandos.rs",
+   "execucao/src/rede_lab.rs",
+   "servidor/src/exec.rs"
+  ],
+  "ordinary_attack_class_block": "ATTACK-CLASSES.md#Chained vulnerabilities and trust boundaries",
+  "selected_companion_blocks": [
+   "PROTOCOLS-RPC-AND-MESSAGING.md#Core discipline",
+   "PROTOCOLS-RPC-AND-MESSAGING.md#RPC identity and authorization attack classes",
+   "PROTOCOLS-RPC-AND-MESSAGING.md#Universal moves",
+   "PROTOCOLS-RPC-AND-MESSAGING.md#Validation rules"
+  ],
+  "excluded_blocks": [
+   {
+    "block": "AI-AND-LLM.md#Core discipline",
+    "reason": "o app não chama modelo; o MCP só expõe comandos ao agente do próprio dono"
+   },
+   {
+    "block": "CLOUD-AND-DEPLOYMENT.md#Core discipline",
+    "reason": "app de desktop; sem implantação em nuvem no repositório"
+   },
+   {
+    "block": "MEMORY-SAFETY-AND-BINARY.md#Core discipline",
+    "reason": "código novo em Rust seguro; núcleos de CPU fora do escopo desta rodada (run-1 também)"
+   }
+  ],
+  "prior_status": "new",
+  "attempts": [],
+  "wave": 1,
+  "status": "candidate",
+  "agent_id": "hunter-entrada",
+  "reviewed_paths": [
+   "compilar/src/compilacao.rs",
+   "execucao/src/rede_lab.rs",
+   "laboratorio/src/modelo.rs",
+   "laboratorio/src/rede.rs",
+   "rede/src/gateway.rs",
+   "rede/src/rede.rs",
+   "servidor/src/exec.rs",
+   "servidor/src/lib.rs",
+   "servidor/src/rede_lab.rs"
+  ],
+  "local_checks": [
+   {
+    "agent_id": "hunter-entrada",
+    "reviewed_paths": [
+     "servidor/src/lib.rs",
+     "laboratorio/src/modelo.rs",
+     "servidor/src/exec.rs",
+     "compilar/src/compilacao.rs",
+     "laboratorio/src/rede.rs",
+     "execucao/src/rede_lab.rs"
+    ],
+    "invariant": "Abrir laboratório de terceiros não liga compilação, ponte, publicação ou gravação em outro lugar",
+    "method": "source",
+    "result": "Vale em geral (compilar só por comando, ponte vira NAT, publicações não vão ao arquivo), exceto publicação LAN que sobrevive à troca.",
+    "artifact": null
+   },
+   {
+    "agent_id": "hunter-entrada",
+    "reviewed_paths": [
+     "execucao/src/rede_lab.rs",
+     "rede/src/rede.rs",
+     "rede/src/gateway.rs",
+     "servidor/src/rede_lab.rs"
+    ],
+    "invariant": "Publicação LAN autorizada num laboratório não reabre para outro",
+    "method": "source",
+    "result": "Falha: Interno.publicacoes não é limpa em atualizar; aplicar_publicacoes reabre em 0.0.0.0 no dispositivo de mesmo id.",
+    "artifact": null
+   },
+   {
+    "agent_id": "pai",
+    "reviewed_paths": [
+     "servidor/src/lib.rs",
+     "execucao/src/rede_lab.rs"
+    ],
+    "invariant": "Publicação de porta não sobrevive à troca de laboratório",
+    "method": "local",
+    "result": "cargo test -p servidor --test seguranca_rede trocar_de_laboratorio_nao_reabre_publicacao: publicação do laboratório anterior voltou ativa no código antigo; fechada depois (sa05-depois.txt).",
+    "artifact": "agents/pai/artifacts/sa05-antes.txt"
+   }
+  ],
+  "result_fingerprints": [
+   "execucao/src/rede_lab.rs:aplicar_publicacoes:publicacao-lan-persiste-entre-laboratorios"
+  ],
+  "unresolved": [],
+  "hardening_notas": []
+ },
+ {
+  "coverage_id": "sessao%2Fsrc%2Freproducao.rs%23reproduzir%20%28grava%C3%A7%C3%A3o%20de%20ensaio%20de%20outra%20pessoa%29::sessao%2Fsrc%2Fgravacao.rs%23formato%20e%20limites%20da%20grava%C3%A7%C3%A3o::profile%2Fquick%2Fall-in-scope-subsystems::ATTACK-CLASSES.md%23Business%20logic",
+  "canonical_refs": {
+   "surface": "sessao/src/reproducao.rs#reproduzir (gravação de ensaio de outra pessoa)",
+   "boundary": "sessao/src/gravacao.rs#formato e limites da gravação",
+   "subsystem": "profile/quick/all-in-scope-subsystems",
+   "attack_class": "ATTACK-CLASSES.md#Business logic"
+  },
+  "surface": "sessao/src/reproducao.rs#reproduzir (gravação de ensaio de outra pessoa)",
+  "boundary": "sessao/src/gravacao.rs#formato e limites da gravação",
+  "subsystem": "profile/quick/all-in-scope-subsystems",
+  "attack_class": "Business logic",
+  "starting_paths": [
+   "sessao/src/gravacao.rs",
+   "sessao/src/reproducao.rs",
+   "servidor/src/aula.rs"
+  ],
+  "ordinary_attack_class_block": "ATTACK-CLASSES.md#Business logic",
+  "selected_companion_blocks": [
+   "RESOURCE-EXHAUSTION-AND-AVAILABILITY.md#Core discipline",
+   "RESOURCE-EXHAUSTION-AND-AVAILABILITY.md#Resource accumulation attack classes",
+   "RESOURCE-EXHAUSTION-AND-AVAILABILITY.md#Universal moves",
+   "RESOURCE-EXHAUSTION-AND-AVAILABILITY.md#Validation rules"
+  ],
+  "excluded_blocks": [
+   {
+    "block": "AI-AND-LLM.md#Core discipline",
+    "reason": "o app não chama modelo; o MCP só expõe comandos ao agente do próprio dono"
+   },
+   {
+    "block": "CLOUD-AND-DEPLOYMENT.md#Core discipline",
+    "reason": "app de desktop; sem implantação em nuvem no repositório"
+   },
+   {
+    "block": "MEMORY-SAFETY-AND-BINARY.md#Core discipline",
+    "reason": "código novo em Rust seguro; núcleos de CPU fora do escopo desta rodada (run-1 também)"
+   }
+  ],
+  "prior_status": "new",
+  "attempts": [],
+  "wave": 1,
+  "status": "candidate",
+  "agent_id": "hunter-entrada",
+  "reviewed_paths": [
+   "execucao/src/firmware.rs",
+   "servidor/src/aula.rs",
+   "sessao/src/aula.rs",
+   "sessao/src/ensaio.rs",
+   "sessao/src/gravacao.rs",
+   "sessao/src/reproducao.rs"
+  ],
+  "local_checks": [
+   {
+    "agent_id": "hunter-entrada",
+    "reviewed_paths": [
+     "sessao/src/gravacao.rs",
+     "sessao/src/reproducao.rs",
+     "sessao/src/ensaio.rs",
+     "servidor/src/aula.rs"
+    ],
+    "invariant": "Gravação de terceiros não impõe laço/alocação sem teto",
+    "method": "source",
+    "result": "Falha: fim_ns/passo_ns/t_ns do arquivo vão direto a avancar_ate sem teto nem cancelamento, em spawn_blocking.",
+    "artifact": null
+   },
+   {
+    "agent_id": "hunter-entrada",
+    "reviewed_paths": [
+     "sessao/src/ensaio.rs",
+     "execucao/src/firmware.rs",
+     "servidor/src/aula.rs"
+    ],
+    "invariant": "Replay não lê arquivo arbitrário a mando da gravação",
+    "method": "source",
+    "result": "Parcial: firmware_carregar com caminho lê qualquer arquivo (limite por metadata, /dev/zero passa), sem canal de volta ao autor: hardening.",
+    "artifact": null
+   },
+   {
+    "agent_id": "pai",
+    "reviewed_paths": [
+     "sessao/src/gravacao.rs",
+     "sessao/src/aula.rs"
+    ],
+    "invariant": "Gravação e roteiro com tempo fora do teto são recusados",
+    "method": "local",
+    "result": "cargo test -p sessao testes_limites: fim_ns 4e18 e duracao_s 1e12 aceitos no código antigo; recusados depois (sa07-08-depois.txt).",
+    "artifact": "agents/pai/artifacts/sa07-08-antes.txt"
+   }
+  ],
+  "result_fingerprints": [
+   "sessao/src/ensaio.rs:avancar_ate:tempo-emulado-do-arquivo-sem-teto"
+  ],
+  "unresolved": [],
+  "hardening_notas": []
+ }
+]

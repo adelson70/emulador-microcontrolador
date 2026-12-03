@@ -1,0 +1,843 @@
+[
+ {
+  "verdict": "needs_validation",
+  "fingerprint": "compilar/src/compilacao.rs:preparar_sketch:compilacao-usa-temp-compartilhado-no-linux",
+  "title": "Compilação usa a pasta temporária comum a todos os usuários no Linux (cópia do sketch e pasta de build do arduino-cli)",
+  "description": "Quando a pasta do sketch tem um único .ino com nome diferente da pasta, preparar_sketch copia a pasta para std::env::temp_dir()/emulador-sketch-<pid>/<nome> e manda o arduino-cli compilar essa cópia. No Linux, temp_dir() é /tmp, comum a todos. Além disso, Arduino::comando não define TMPDIR, então o arduino-cli põe a pasta de build do sketch em <tmp>/arduino/sketches/<hash do caminho>, também no /tmp comum. Outro usuário do mesmo computador pode criar antes a pasta emulador-sketch-<pid> (o PID é previsível ou pode ser coberto por muitas pastas), deixá-la com ele como dono e trocar fontes e artefatos depois da cópia, ou plantar links simbólicos para a cópia gravar em arquivos do dono. O dono compilaria e carregaria no emulador um firmware diferente do que escreveu. O impacto é limitado: o firmware roda só dentro do emulador, e a sobrescrita por link simbólico grava só conteúdo do próprio sketch do dono. O EMU-SA-04 da run-1 moveu apenas o esboço do editor para a pasta privada e deixou este caminho. A cópia só acontece no caso do .ino com outro nome; o build do arduino-cli no temp comum acontece em toda compilação.",
+  "claimed_root_cause": "Dados de compilação que influenciam o firmware (cópia do sketch e diretório de build do arduino-cli) ficam em /tmp/emulador-sketch-<pid> e /tmp/arduino/sketches/<hash>. O nome é previsível, remove_dir_all tem o erro ignorado e create_dir_all aceita uma pasta já criada por outro usuário, sem checar dono nem modo, e sem usar mkdtemp ou O_EXCL. Isso quebra a fronteira entre usuários do mesmo computador.",
+  "trace": [
+   {
+    "kind": "entrypoint",
+    "file": "servidor/src/exec.rs",
+    "line": 419,
+    "scope": "Comando::Compilar (CLI `emulador-mcu compilar`, MCP e API local)",
+    "description": "O comando de compilação entra com `pasta` do sketch, escolhida pelo dono ou pelo agente dele. O outro usuário não entra por aqui: ele só prepara a pasta no /tmp antes da compilação do dono."
+   },
+   {
+    "kind": "propagation",
+    "file": "compilar/src/compilacao.rs",
+    "line": 138,
+    "scope": "compilar",
+    "description": "Chama preparar_sketch(&pasta) e depois passa preparado.caminho ao arduino-cli (linhas 153 a 156)."
+   },
+   {
+    "kind": "propagation",
+    "file": "compilar/src/compilacao.rs",
+    "line": 293,
+    "scope": "preparar_sketch",
+    "description": "Monta raiz = temp_dir()/emulador-sketch-<pid>, nome previsível e em pasta comum no Linux; a linha 295 apaga com remove_dir_all e ignora o erro (uma pasta de outro usuário em /tmp com sticky bit pode não ser apagada)."
+   },
+   {
+    "kind": "propagation",
+    "file": "compilar/src/compilacao.rs",
+    "line": 296,
+    "scope": "preparar_sketch / copiar_pasta",
+    "description": "copiar_pasta usa create_dir_all (aceita pasta pré-criada) e std::fs::copy (segue link simbólico e reaproveita arquivo existente) em cima de arquivos que o outro usuário pode ter preparado (linhas 304 e 317)."
+   },
+   {
+    "kind": "sink",
+    "file": "compilar/src/arduino.rs",
+    "line": 50,
+    "scope": "Arduino::comando",
+    "description": "O comando do arduino-cli não define TMPDIR, --build-path nem TMP/TEMP; a pasta de build do sketch (objetos .o, .elf, .hex, .bin) fica no temp comum, e dali sai o artefato que o dono carrega. O sink é a compilação sobre fontes e objetos que outro usuário pode ter alterado."
+   }
+  ],
+  "evidence": [
+   {
+    "file": "compilar/src/compilacao.rs",
+    "line": 293,
+    "description": "Nome previsível dentro de std::env::temp_dir(), sem mkdtemp e sem conferir dono ou modo."
+   },
+   {
+    "file": "compilar/src/compilacao.rs",
+    "line": 295,
+    "description": "remove_dir_all com `let _`: falha silenciosa quando a pasta é de outro usuário."
+   },
+   {
+    "file": "compilar/src/arduino.rs",
+    "line": 50,
+    "description": "Nenhum env de temporário nem --build-path; só ARDUINO_BUILD_CACHE_PATH (cache de objetos) é redirecionado para a pasta de dados."
+   },
+   {
+    "file": "docs/seguranca/auditoria-03-12-2026.md",
+    "line": 28,
+    "description": "O EMU-SA-04 tratava a pasta /tmp comum do editor e foi marcado como corrigido sem reprodução com dois usuários; o mesmo padrão sobrou na compilação."
+   }
+  ],
+  "blockers": [
+   "Sem duas contas de usuário num mesmo Linux não dá para observar o que decide o resultado: se remove_dir_all falha de fato sobre a pasta do outro usuário (sticky bit do /tmp e modo da pasta), se create_dir_all e std::fs::copy aceitam a pasta e os links preparados, e se o arduino-cli de terceiros reaproveita ou valida a pasta de build /tmp/arduino/sketches/<hash> criada por outro usuário (isso depende da versão do arduino-cli baixada).",
+   "O impacto real depende de o atacante conseguir trocar fontes ou objetos entre a cópia e a compilação (corrida) e de o PID ser adivinhado; só um teste com dois usuários mostra a janela e a taxa de acerto.",
+   "O ambiente de auditoria não tem sandbox de SO nem duas contas, então nada foi executado."
+  ],
+  "validation_plan": {
+   "local": "Em um Linux de teste (VM descartável) com os usuários `dono` e `outro`, sem tocar rede nem produção: 1) como `outro`, criar /tmp/emulador-sketch-<pid esperado> com modo 0777 e, dentro dele, a subpasta <principal> com um link simbólico <principal>.ino apontando para um arquivo de teste do próprio `outro`; 2) como `dono`, preparar um sketch com um só .ino de nome diferente da pasta e rodar `cargo test -p compilar` com um teste que chame preparar_sketch com esse PID (ou fixe a raiz) e confira quem é o dono da pasta usada, se o arquivo de `outro` foi sobrescrito e se `outro` consegue trocar o .ino depois da cópia; 3) rodar `emulador-mcu compilar` com o arduino-cli real e observar com `ls -l /tmp/arduino/sketches` quem é dono da pasta de build e se ela é reaproveitada quando criada antes por `outro`. Rodar só com arquivos fictícios de teste. O worktree já tem a correção (TMPDIR/TMP/TEMP na pasta de dados do núcleo e cópia sob pasta_dados) para repetir o teste depois.",
+   "deployment": "Pedir ao dono do projeto que repita os passos acima em um Linux multiusuário que ele já use (dois usuários locais), sem tráfego para homologação ou produção, e informe o dono e o modo de /tmp/emulador-sketch-* e de /tmp/arduino/sketches/* após uma compilação, e a versão do arduino-cli usada. Sobre a remediação: a correção do pai (cópia e TMPDIR em pasta_dados()/tmp) resolve o essencial, mas pasta_dados() (XDG_DATA_HOME ou ~/.local/share/emulador-mcu) não garante modo 0700 nem dono; convém passar essa pasta por sessao::garantir_pasta_privada ou criar a cópia com um nome aleatório (tempfile/mkdtemp, O_EXCL) e recusar pasta existente de outro dono."
+  }
+ },
+ {
+  "verdict": "confirmed",
+  "fingerprint": "execucao/src/rede_lab.rs:aplicar_publicacoes:publicacao-lan-persiste-entre-laboratorios",
+  "title": "Publicação de porta (inclusive para a LAN) sobrevive à troca de laboratório e reabre no dispositivo de mesmo id do arquivo novo",
+  "description": "rede_publicar é um consentimento do dono para o laboratório que está aberto (o contrato em servidor/src/rede_lab.rs diz que abrir um projeto não abre porta). Mas a lista Interno.publicacoes, chaveada pelo id de texto do dispositivo, não é limpa ao abrir ou criar outro laboratório. Quando a rede do roteador é refeita, atualizar zera p.id e aplicar_publicacoes reabre a porta no dispositivo de mesmo id do laboratório novo. Os ids padrão colidem (roteador-1, servidor-1). Se o arquivo novo, escrito por um autor de menor confiança, põe um membro em modo Publicada, checar_publicacao aceita alcance lan e o gateway faz bind em 0.0.0.0. Assim uma máquina da LAN alcança, na porta que o dono tinha publicado antes, o serviço do dispositivo virtual do arquivo novo, sem novo consentimento do dono.",
+  "root_cause": "O consentimento de publicação (Interno.publicacoes) tem o ciclo de vida do processo, não o do laboratório aberto. Ele é casado com o laboratório novo só pelo id de texto do dispositivo, e aplicar_publicacoes reabre a porta sempre que o dispositivo existe e p.id é None.",
+  "intended_behavior": "Cada publicação vale só para o laboratório em que o dono a abriu. Abrir ou criar outro laboratório, ou substituí-lo, descarta as publicações e fecha as portas; o dono publica de novo, de propósito, no laboratório novo.",
+  "trace": [
+   {
+    "kind": "entrypoint",
+    "file": "servidor/src/lib.rs",
+    "line": 296,
+    "scope": "Comando::LaboratorioAbrir (e LaboratorioNovo) em App::executar",
+    "description": "O dono abre um arquivo de laboratório de outro autor (ou cria um novo). O laboratório inteiro é substituído, e lab_novo marca a troca."
+   },
+   {
+    "kind": "propagation",
+    "file": "servidor/src/lib.rs",
+    "line": 418,
+    "scope": "App::executar",
+    "description": "Com lab_novo definido, chama atualizar_sessoes (servidor/src/exec.rs:302), que chama rede.atualizar(&lab) sem esquecer as publicações do laboratório anterior."
+   },
+   {
+    "kind": "propagation",
+    "file": "execucao/src/rede_lab.rs",
+    "line": 445,
+    "scope": "RedeLaboratorio::atualizar",
+    "description": "Se a rede do roteador é refeita (membros mudaram), p.id das publicações dessa rede vira None. As publicações em si ficam em Interno.publicacoes."
+   },
+   {
+    "kind": "propagation",
+    "file": "execucao/src/rede_lab.rs",
+    "line": 471,
+    "scope": "RedeLaboratorio::atualizar",
+    "description": "Chama i.aplicar_publicacoes() depois de definir o modo da rede pelo arquivo novo (um membro em Publicada força Modo::Publicada)."
+   },
+   {
+    "kind": "propagation",
+    "file": "execucao/src/rede_lab.rs",
+    "line": 308,
+    "scope": "Interno::aplicar_publicacoes",
+    "description": "Para cada publicação antiga, procura self.membros.get(&p.dispositivo), isto é, o dispositivo do laboratório novo de mesmo id, e reabre a porta com o alcance guardado (lan inclusive)."
+   },
+   {
+    "kind": "propagation",
+    "file": "rede/src/rede.rs",
+    "line": 566,
+    "scope": "Rede::checar_publicacao",
+    "description": "Só confere o modo da rede atual: Publicada aceita alcance lan. O modo vem do arquivo novo."
+   },
+   {
+    "kind": "sink",
+    "file": "rede/src/gateway.rs",
+    "line": 470,
+    "scope": "Gateway::publicar_tcp",
+    "description": "Alcance::Lan resolve para Ipv4Addr::UNSPECIFIED e faz TcpListener::bind em 0.0.0.0:porta_pc, abrindo a porta do PC para toda a LAN, apontada para o dispositivo virtual do arquivo novo."
+   }
+  ],
+  "evidence": [
+   {
+    "file": "execucao/src/rede_lab.rs",
+    "line": 129,
+    "description": "Interno.publicacoes: Vec<Publicacao> é estado do processo, não do laboratório."
+   },
+   {
+    "file": "execucao/src/rede_lab.rs",
+    "line": 664,
+    "description": "rede_publicar registra Publicacao{dispositivo,porta,porta_pc,transporte,alcance}, chaveada pelo id de texto do dispositivo."
+   },
+   {
+    "file": "servidor/src/rede_lab.rs",
+    "line": 6,
+    "description": "Contrato declarado: rede_publicar de propósito não vai para o arquivo, porque abrir um projeto não abre porta. O caminho de troca de laboratório quebra esse contrato."
+   },
+   {
+    "file": "rede/src/rede.rs",
+    "line": 207,
+    "description": "definir_modo(Nat) fecha as publicações lan na rede atual, mas o modo Publicada do arquivo novo as deixa valer."
+   },
+   {
+    "file": "run-2/agents/pai/artifacts/sa05-antes.txt",
+    "line": 1,
+    "description": "O teste servidor/testes/seguranca_rede.rs::trocar_de_laboratorio_nao_reabre_publicacao falhou no código antigo: depois de laboratorio_novo e da remontagem de servidor-1/roteador-1, rede_estado mostra a publicação anterior com ativa:true na porta 64550. O teste usa alcance local para não abrir porta na LAN; o caminho até aplicar_publicacoes é o mesmo, e só o endereço de bind (gateway.rs:470) muda para 0.0.0.0."
+   },
+   {
+    "file": "run-2/agents/pai/artifacts/sa05-depois.txt",
+    "line": 1,
+    "description": "Depois da correção os 3 testes de seguranca_rede passam (3 passed, 0 failed)."
+   }
+  ],
+  "conditions": [
+   {
+    "kind": "user_interaction",
+    "description": "O dono já publicou uma porta com alcance lan (opt-in explícito, modo Publicada) num laboratório anterior e depois abre ou cria outro laboratório na mesma sessão do app, sem reiniciar."
+   },
+   {
+    "kind": "data_state",
+    "description": "O arquivo novo tem um dispositivo com o mesmo id (por exemplo servidor-1), ligado a um roteador cuja rede é refeita, e um membro em modo Publicada. Para lan, a porta_pc guardada precisa estar livre."
+   },
+   {
+    "kind": "network_routing",
+    "description": "Uma máquina da mesma LAN do dono alcança a porta do PC publicada em 0.0.0.0."
+   }
+  ],
+  "execution": {
+   "attacker_perspective": "O autor do laboratório entrega um arquivo laboratorio.json (ou .zip) com servidor-1 ligado a roteador-1 e um dispositivo em modo Publicada, com firmware sob seu controle. Ele não executa nada no PC do dono. A máquina da LAN conecta à porta que o dono publicou antes.",
+   "payloads": [
+    "laboratorio.json com roteador-1 e servidor-1 de mesmo id, ligados, e um membro em modo Publicada"
+   ],
+   "instructions": [
+    "Reproduzir com: cargo test -p servidor --test seguranca_rede trocar_de_laboratorio_nao_reabre_publicacao (código antigo = sa05-antes.txt, corrigido = sa05-depois.txt).",
+    "O teste publica servidor-1:80 (alcance local) no laboratório a, executa laboratorio_novo b, remonta servidor-1/roteador-1 e lê rede_estado."
+   ],
+   "observed_result": "No código antigo o teste falhou: 'publicação do laboratório anterior reaberta: [{\"alcance\":\"local\",\"ativa\":true,\"dispositivo\":\"servidor-1\",\"porta\":80,\"porta_pc\":64550,...}]'. Depois da correção passou. O alcance lan não foi exercitado, para não abrir porta na LAN. Para lan, o que vale é a leitura da fonte: checar_publicacao aceita lan no modo Publicada e gateway.rs:470 faz bind em 0.0.0.0."
+  },
+  "remediation": {
+   "strategy": "Descartar as publicações (e fechar os listeners) sempre que o laboratório for substituído por laboratorio_abrir, laboratorio_novo, importação ou desfazer/refazer que troque o laboratório. A correção do worktree faz isso com RedeLaboratorio::esquecer_publicacoes. A publicação só passa a existir de novo por um rede_publicar explícito. Opcionalmente, também chavear a publicação por um identificador do laboratório aberto, e não só pelo id do dispositivo."
+  },
+  "severity": {
+   "likelihood": {
+    "score": "low",
+    "reason": "Exige que o dono tenha antes publicado uma porta para a LAN (opt-in), que abra o arquivo de um terceiro na mesma sessão e que o arquivo tenha ids colidentes e modo Publicada."
+   },
+   "impact": {
+    "score": "low",
+    "reason": "A porta aberta leva só ao dispositivo virtual do arquivo novo (serviço emulado, sem escape para o PC). O efeito é expor na LAN, sem novo consentimento, um serviço cujo conteúdo o autor do arquivo controla, mais a quebra do contrato de consentimento."
+   },
+   "overall_severity": "low"
+  },
+  "confidence": {
+   "score": "medium",
+   "reason": "O caminho até aplicar_publicacoes foi reproduzido pelo teste com alcance local (falha antes, passa depois), e o ramo lan é o mesmo código, diferindo só em checar_publicacao e no endereço de bind, conferidos na fonte. O ramo lan não foi executado."
+  }
+ },
+ {
+  "verdict": "confirmed",
+  "fingerprint": "importar/src/zip.rs:ler_entrada:sem-orcamento-total-e-guardado-sem-limite",
+  "title": "Leitor de zip sem orçamento total: entrada guardada e entradas sobrepostas multiplicam a memória",
+  "description": "O leitor de zip em memória confere o limite por entrada só contra o tamanho declarado no diretório central (e, no deflate, com decompress_to_vec_with_limit). Na entrada guardada (método 0) devolve e.comprimido bytes sem conferir contra o limite nem contra o tamanho declarado. Não há orçamento total, e vários registros do diretório central podem apontar para o mesmo cabeçalho local. Um .zip de projeto (até 64 MiB, até 256 entradas codigo/*.ino) ou um .fzz (até 10 MiB, até 500 .fzp) feito por terceiros faz o app alocar e reter na memória algo da ordem de 16 GiB (256 x 64 MiB, projeto) ou 5 GiB (500 x 10 MiB, .fzz). O resultado é fim do processo por falta de memória ao abrir o arquivo. Os números são estimativas pela aritmética do código; a falha medida é a aceitação além do limite.",
+  "root_cause": "ler_entrada confia no tamanho declarado no diretório central e devolve e.comprimido bytes na entrada guardada. extrair_todas acumula todos os resultados sem teto total, e entradas() não rejeita duas entradas no mesmo cabeçalho local, então o mesmo conteúdo é contado várias vezes.",
+  "intended_behavior": "O limite por entrada vale para os bytes realmente lidos: a entrada guardada tem de ter tamanho real igual ao declarado e dentro do limite. Cada conteúdo é lido uma vez (cabeçalhos locais distintos). Há um teto total de memória por extração.",
+  "trace": [
+   {
+    "kind": "entrypoint",
+    "file": "servidor/src/lib.rs",
+    "line": 75,
+    "scope": "ler_arquivo (ramo .zip)",
+    "description": "Abre um projeto .zip que pode ter vindo de outra pessoa. Só confere o tamanho do arquivo (64 MiB) e o entrega a spawn_blocking(desempacotar)."
+   },
+   {
+    "kind": "propagation",
+    "file": "importar/src/projeto.rs",
+    "line": 84,
+    "scope": "desempacotar",
+    "description": "Chama zip::extrair_todas com filtro codigo/*.ino, limite de 1 MiB por entrada e no máximo 256 entradas. O filtro vale só para o nome no diretório central, que o remetente controla. O caminho .fzz equivale: importar/src/lib.rs:266 (ler_fzz) com 10 MiB e 500 entradas."
+   },
+   {
+    "kind": "propagation",
+    "file": "importar/src/zip.rs",
+    "line": 113,
+    "scope": "extrair_todas",
+    "description": "Percorre as entradas que casam com o filtro e guarda todos os conteúdos em um Vec, sem orçamento total. Só o número de entradas é limitado."
+   },
+   {
+    "kind": "propagation",
+    "file": "importar/src/zip.rs",
+    "line": 27,
+    "scope": "entradas",
+    "description": "Lê o diretório central sem rejeitar registros que apontam para o mesmo cabeçalho local (campo local, linha 51). O mesmo trecho do arquivo vira várias entradas."
+   },
+   {
+    "kind": "sink",
+    "file": "importar/src/zip.rs",
+    "line": 81,
+    "scope": "ler_entrada",
+    "description": "No método 0, dados.to_vec() copia e.comprimido bytes (até o tamanho do arquivo) sem conferir contra limite. A checagem da linha 67 usa só e.tamanho, que o zip declara livremente."
+   }
+  ],
+  "evidence": [
+   {
+    "file": "importar/src/zip.rs",
+    "line": 67,
+    "description": "O limite é conferido só contra e.tamanho (declarado no diretório central)."
+   },
+   {
+    "file": "importar/src/zip.rs",
+    "line": 79,
+    "description": "dados = b[ini..ini+e.comprimido]. O único teto é o tamanho do arquivo, então uma entrada guardada pode chegar a quase 64 MiB (projeto) ou 10 MiB (.fzz)."
+   },
+   {
+    "file": "importar/src/zip.rs",
+    "line": 82,
+    "description": "No deflate o limite por entrada vale (decompress_to_vec_with_limit), mas não há soma: N entradas sobrepostas ou distintas, cada uma até o limite, ficam todas retidas."
+   },
+   {
+    "file": "importar/src/projeto.rs",
+    "line": 22,
+    "description": "MAXIMO_ZIP = 64 MiB: com 256 entradas guardadas apontando para o mesmo bloco, o total retido chega a ~16 GiB."
+   },
+   {
+    "file": "importar/src/lib.rs",
+    "line": 37,
+    "description": "LIMITE_BYTES = 10 MiB: 500 entradas .fzp sobrepostas dão ~5 GiB no .fzz."
+   }
+  ],
+  "conditions": [
+   {
+    "kind": "user_interaction",
+    "description": "O dono do app abre o projeto .zip ou importa o .fzz que recebeu de outra pessoa."
+   },
+   {
+    "kind": "data_state",
+    "description": "O arquivo é um zip forjado: no projeto, ainda traz um lab.json válido (a primeira extração); as entradas codigo/*.ino (ou *.fzp) apontam para o mesmo cabeçalho local, com tamanho declarado pequeno."
+   },
+   {
+    "kind": "environmental_dependency",
+    "description": "A memória livre da máquina é menor que o total retido; o efeito (aborto ou OOM-kill) depende dela."
+   }
+  ],
+  "execution": {
+   "attacker_perspective": "Quem manda um projeto .zip ou um .fzz ao dono do app. Não tem conta nem acesso ao app, só entrega o arquivo.",
+   "payloads": [
+    "zip com uma entrada guardada de 4 KiB cujo diretório central declara tamanho 1 e limite de leitura 1 KiB",
+    "zip com 3 registros do diretório central apontando para o mesmo cabeçalho local, declarando 4096 bytes e limite de 8192 (reduzido do cenário de 256 x 64 MiB)"
+   ],
+   "instructions": [
+    "Teste de regressão do pai, reproduzível com: cargo test -p importar zip::testes::zip_de_terceiros_respeita_os_limites (importar/src/zip.rs, módulo testes; helper sobreposto monta o zip).",
+    "Saída no código antigo: run-2/agents/pai/artifacts/sa06-antes.txt. Depois da correção: run-2/agents/pai/artifacts/sa06-depois.txt.",
+    "Conferido na leitura do código: o teste chama extrair_todas, o mesmo ponto usado por desempacotar e ler_fzz, e cobre os dois ramos (guardada acima do limite e entradas sobrepostas)."
+   ],
+   "observed_result": "No código antigo o teste falhou: 'zip::testes::zip_de_terceiros_respeita_os_limites ... FAILED', panic em importar\\src\\zip.rs:288 'guardada passou do limite'. A entrada guardada de 4 KiB, declarada com 1 byte, foi aceita com limite de 1 KiB. Depois da correção: test result ok, 37 passed (sa06-depois.txt). A memória de 16 GiB ou 5 GiB não foi medida: é a multiplicação limite x número de entradas lida no código."
+  },
+  "remediation": {
+   "strategy": "Exigir que a entrada guardada tenha tamanho real igual ao declarado (comprimido == tamanho) e dentro do limite. Rejeitar duas entradas no mesmo cabeçalho local. Impor um teto total (64 MiB) de bytes extraídos por chamada, reduzindo o limite de cada leitura pelo restante. O mesmo código corrigido já está no worktree (importar/src/zip.rs: entradas, ler_entrada e extrair_todas com TOTAL_MAXIMO) e impõe a invariante no ponto único de leitura, sem mover a confiança para os chamadores.",
+   "code_changes": [
+    {
+     "file_name": "importar/src/zip.rs",
+     "fixed_code": "// em entradas(): rejeitar locais repetidos\nlet mut locais: Vec<usize> = v.iter().map(|e| e.local).collect();\nlocais.sort_unstable();\nif locais.windows(2).any(|w| w[0] == w[1]) { return Err(ruim()); }\n// em ler_entrada(): match e.metodo { 0 if e.comprimido != e.tamanho => Err(ruim()), 0 => Ok(dados.to_vec()), ... }\n// em extrair_todas(): let mut total = 0usize; ... ler_entrada(b, &e, limite.min(TOTAL_MAXIMO - total))?; total += conteudo.len();"
+    }
+   ]
+  },
+  "severity": {
+   "likelihood": {
+    "score": "low",
+    "reason": "Precisa que o dono abra um arquivo forjado de terceiro. Montar o zip é trivial, mas a interação é obrigatória e o app é local."
+   },
+   "impact": {
+    "score": "low",
+    "reason": "Só disponibilidade do app local: aborto ou OOM-kill ao abrir o arquivo, com perda do que não foi salvo. Nenhuma confidencialidade, integridade nem execução de código. A memória não foi medida."
+   },
+   "overall_severity": "low"
+  },
+  "confidence": {
+   "score": "medium",
+   "reason": "O código e o teste de regressão mostram a aceitação além do limite e das entradas sobrepostas, e a soma sem teto é lida no código. A memória de GiB é estimada, não medida, e o resultado depende da RAM da máquina."
+  }
+ },
+ {
+  "verdict": "confirmed",
+  "fingerprint": "rede/src/http.rs:ServidorHttp::dados:log-de-requisicoes-e-publicacoes-sem-teto",
+  "title": "Log de requisições HTTP e de publicações MQTT, retidas e filtros crescem sem teto, por firmware ou por máquina da LAN",
+  "description": "ServidorHttp.requisicoes (um Vec<Requisicao> que guarda cada requisição inteira, com corpo de até 256 KiB) e Broker.publicacoes (guarda cada PUBLISH com carga), além de Broker.retidas (um tópico novo por mensagem retida) e Cliente.filtros (um filtro por SUBSCRIBE), acumulam sem limite. Esses servidores são os dispositivos servidor-http e broker-mqtt de rede_lab.rs. Qualquer cliente que os alcança pode crescer a memória do emulador sem fim: o firmware do laboratório aberto e, quando o dono publicou a porta do servidor para a LAN (modo Publicada, alcance lan), qualquer máquina da LAN, por gateway.rs poll_publicacoes -> servico.rs -> AppTcp::dados.",
+  "root_cause": "Estruturas de registro para teste e painel (requisicoes, publicacoes) e estados do broker (retidas, filtros) foram feitas sem capacidade máxima nem política de descarte. O limite de 256 KiB cobre só a requisição única em andamento.",
+  "intended_behavior": "Todo estado que cresce por mensagem de um cliente da rede virtual tem teto (contagem e bytes), com descarte do mais antigo ou recusa de itens novos, de modo que um cliente não consiga esgotar a memória do PC do dono.",
+  "trace": [
+   {
+    "kind": "entrypoint",
+    "file": "rede/src/gateway.rs",
+    "line": 660,
+    "scope": "Gateway::poll_publicacoes",
+    "description": "Com a porta do servidor publicada para a LAN (0.0.0.0), qualquer máquina da LAN conecta e é encaminhada ao dispositivo servidor-http ou broker-mqtt. O firmware do laboratório alcança os mesmos servidores direto pela rede virtual."
+   },
+   {
+    "kind": "propagation",
+    "file": "rede/src/servico.rs",
+    "line": 194,
+    "scope": "ServidorTcp::poll",
+    "description": "Os bytes da conexão chegam à aplicação por self.app.dados(c.id, ...) sem limite de requisições por cliente."
+   },
+   {
+    "kind": "propagation",
+    "file": "rede/src/http.rs",
+    "line": 211,
+    "scope": "ServidorHttp::dados",
+    "description": "Cada requisição completa é guardada em self.requisicoes.push(req), sem teto."
+   },
+   {
+    "kind": "sink",
+    "file": "rede/src/mqtt.rs",
+    "line": 169,
+    "scope": "Broker::entregar",
+    "description": "Cada PUBLISH vai a self.publicacoes.push(Publicacao{carga,...}) sem teto, e a retida cria uma chave nova em retidas (mqtt.rs:166). SUBSCRIBE acrescenta a Cliente.filtros (mqtt.rs:314) sem limite."
+   }
+  ],
+  "evidence": [
+   {
+    "file": "rede/src/http.rs",
+    "line": 91,
+    "description": "pub requisicoes: Vec<Requisicao> usado só para teste e painel; nada o esvazia."
+   },
+   {
+    "file": "rede/src/mqtt.rs",
+    "line": 143,
+    "description": "pub publicacoes: Vec<Publicacao>, retidas: BTreeMap<String, Vec<u8>> e filtros: Vec<String> sem limite."
+   },
+   {
+    "file": "execucao/src/rede_lab.rs",
+    "line": 274,
+    "description": "Os servidores servidor-http e broker-mqtt do laboratório são ServidorHttp/Broker reais (rede.adicionar_servidor_http / adicionar_broker_mqtt), então o caminho é de produção e não só de teste."
+   },
+   {
+    "file": "rede/src/http.rs",
+    "line": 11,
+    "description": "MAX_REQUISICAO (256 KiB) limita só a requisição em curso, não a soma das registradas."
+   },
+   {
+    "file": "run-2/agents/pai/artifacts/sa10-antes.txt",
+    "line": 1,
+    "description": "Código antigo: http::registro_de_requisicoes_tem_teto falhou com 356 requisições guardadas e mqtt::broker_tem_teto_de_memoria falhou com 1124 publicações guardadas, sem descarte."
+   },
+   {
+    "file": "run-2/agents/pai/artifacts/sa10-depois.txt",
+    "line": 1,
+    "description": "Depois da correção os testes de http e mqtt passam (32 passed no crate rede)."
+   }
+  ],
+  "conditions": [
+   {
+    "kind": "user_interaction",
+    "description": "Para o vetor LAN, o dono publicou a porta do servidor com alcance lan (opt-in, modo Publicada). Para o vetor firmware, basta abrir um laboratório com firmware hostil."
+   },
+   {
+    "kind": "network_routing",
+    "description": "Para a LAN, a máquina atacante está na mesma rede do PC do dono. A fila de conexões do gateway tem limite (MAX_FLUXOS_TCP 128), mas não o volume total de requisições."
+   }
+  ],
+  "execution": {
+   "attacker_perspective": "Firmware do laboratório aberto, ou máquina da LAN contra a porta publicada, envia milhares de GET/POST pequenos ao servidor-http ou PUBLISH/SUBSCRIBE ao broker-mqtt, com tópicos distintos.",
+   "payloads": [
+    "GET / HTTP/1.1 repetido em conexões sucessivas com corpo de até 256 KiB",
+    "MQTT PUBLISH retido com tópico distinto em cada mensagem, ou muitos SUBSCRIBE com filtros distintos"
+   ],
+   "instructions": [
+    "cargo test -p rede http::testes::registro_de_requisicoes_tem_teto e mqtt::testes::broker_tem_teto_de_memoria (código antigo = sa10-antes.txt, corrigido = sa10-depois.txt)."
+   ],
+   "observed_result": "No código antigo os testes falharam com 356 requisições HTTP e 1124 publicações MQTT guardadas além do teto esperado (sem descarte). Depois da correção, os dois passam com a lista limitada."
+  },
+  "remediation": {
+   "strategy": "Dar teto a requisicoes e publicacoes (contagem e bytes, descartando as mais antigas, como um anel), a retidas (número de tópicos e bytes) e a filtros por cliente. Opcionalmente, limitar a taxa de requisições e SUBSCRIBE por conexão. É o que o worktree faz."
+  },
+  "severity": {
+   "likelihood": {
+    "score": "low",
+    "reason": "O firmware é código do laboratório aberto pelo dono, e o vetor da LAN exige a publicação lan, que é opt-in. O crescimento é limitado pela velocidade da rede emulada."
+   },
+   "impact": {
+    "score": "low",
+    "reason": "Esgotar a memória do emulador (indisponibilidade da ferramenta local). Sem vazamento de dados nem execução."
+   },
+   "overall_severity": "low"
+  },
+  "confidence": {
+   "score": "high",
+   "reason": "O crescimento sem teto é visível na fonte, os servidores são os de produção do laboratório, e os testes de regressão provam o acúmulo no código antigo e o teto depois. O uso de memória real do PC não foi medido."
+  }
+ },
+ {
+  "verdict": "confirmed",
+  "fingerprint": "rede/src/rede.rs:Rede::injetar:fila-de-atrasados-sem-teto-e-falha-de-arquivo-sem-validar",
+  "title": "Fila de quadros atrasados sem teto, com latência/variação de arquivo sem validação (overflow em debug, retenção e crescimento sem fim em release)",
+  "description": "FalhaRede::validar (limite de 0 a 10000 ms) só roda no comando rede_falha. Quando um laboratorio.json ou .zip é aberto, ler_arquivo só faz serde_json::from_str e nada valida d.rede.falha. execucao/src/rede_lab.rs converte latencia_ms e variacao_ms em microssegundos com 'as u64', sem limite. Rede::injetar soma agora_us + f.atraso_us + extra sem saturação e empilha em Rede.atrasados, um Vec sem teto. Em build de depuração valores altos dão panic 'attempt to add with overflow' (sob o lock da rede). Em release a soma dá a volta (um atraso saturado em u64::MAX vira agora-1, e o quadro sai na hora). Com um valor alto sem overflow (por exemplo latencia_ms de 1e9) os quadros nunca chegam ao instante de soltar. Cada quadro que o firmware envia fica retido para sempre, e soltar_atrasados reordena o Vec inteiro a cada passo.",
+  "root_cause": "O limite de 0 a 10000 ms está só no comando rede_falha, não na carga do laboratório nem na camada da rede. Rede.atrasados não tem capacidade máxima, e a soma de instantes é feita sem saturação.",
+  "intended_behavior": "Latência e variação de qualquer origem ficam em 0 a 10 s. A soma de instantes satura. A fila de atrasados tem capacidade máxima. Um arquivo de laboratório com falha de rede fora do intervalo é recusado ao abrir.",
+  "trace": [
+   {
+    "kind": "entrypoint",
+    "file": "servidor/src/lib.rs",
+    "line": 95,
+    "scope": "ler_arquivo (laboratorio_abrir de .json/.zip)",
+    "description": "O JSON do laboratório de outro autor é desserializado com serde_json::from_str sem chamar FalhaRede::validar. Nada em ler_arquivo valida a rede dos dispositivos."
+   },
+   {
+    "kind": "propagation",
+    "file": "execucao/src/rede_lab.rs",
+    "line": 483,
+    "scope": "RedeLaboratorio::atualizar",
+    "description": "latencia_ms * 1000.0 as u64 e variacao_ms * 1000.0 as u64 viram atraso_us e variacao_us sem limite, e são aplicados à porta por definir_falha."
+   },
+   {
+    "kind": "propagation",
+    "file": "rede/src/rede.rs",
+    "line": 379,
+    "scope": "Rede::injetar",
+    "description": "extra = sortear() * (variacao_us + 1) as f64. A soma f.variacao_us + 1 pode estourar, e extra pode ser enorme."
+   },
+   {
+    "kind": "sink",
+    "file": "rede/src/rede.rs",
+    "line": 387,
+    "scope": "Rede::injetar",
+    "description": "self.atrasados.push((agora_us + atraso, ...)) com f.atraso_us + extra e agora_us + atraso sem saturação, num Vec sem teto. Em debug, panic de overflow. Em release, a soma dá a volta, ou o quadro fica retido para sempre e a fila cresce a cada quadro enviado pelo firmware."
+   }
+  ],
+  "evidence": [
+   {
+    "file": "laboratorio/src/modelo.rs",
+    "line": 94,
+    "description": "FalhaRede::validar (0 a 10000 ms, finito) existe mas só é chamado em laboratorio/src/comandos.rs:562/624 (comando rede_falha)."
+   },
+   {
+    "file": "servidor/src/lib.rs",
+    "line": 95,
+    "description": "ler_arquivo não chama validar para o JSON aberto."
+   },
+   {
+    "file": "rede/src/rede.rs",
+    "line": 355,
+    "description": "soltar_atrasados faz sort_by_key da fila inteira a cada avanço e só solta o que tem t <= agora_us."
+   },
+   {
+    "file": "run-2/agents/pai/artifacts/sa09-antes.txt",
+    "line": 1,
+    "description": "O teste rede/testes/rede.rs::fila_de_atrasados_tem_teto falhou no código antigo com panic 'attempt to add with overflow' em rede/src/rede.rs:384 (build de depuração)."
+   },
+   {
+    "file": "run-2/agents/pai/artifacts/sa09-depois.txt",
+    "line": 1,
+    "description": "Depois da correção os testes de rede passam (25 passed). O teste servidor laboratorio_de_arquivo_com_rede_invalida_e_recusado (latencia_ms 1e9 recusada ao abrir) passa (sa09 com 4 passed no servidor)."
+   }
+  ],
+  "conditions": [
+   {
+    "kind": "user_interaction",
+    "description": "O dono abre o laboratório (.json/.zip) de um autor de menor confiança que traz falha.latencia_ms ou variacao_ms fora do intervalo, num dispositivo que transmite."
+   },
+   {
+    "kind": "environmental_dependency",
+    "description": "O efeito é um panic só em build de depuração. Em release (Cargo.toml: lto thin, sem overflow-checks) a soma dá a volta. O efeito em release é retenção e crescimento da fila, ou atraso nulo se o valor saturar."
+   }
+  ],
+  "execution": {
+   "attacker_perspective": "O autor do laboratório escreve em laboratorio.json um dispositivo com rede.falha.latencia_ms muito alto (por exemplo 1e9). O firmware dentro do emulador, ou o simples tráfego do dispositivo, enche a fila de atrasados.",
+   "payloads": [
+    "{\"rede\":{\"falha\":{\"latencia_ms\":1.0e9}}} num dispositivo do laboratorio.json",
+    "atraso_us = u64::MAX/2 e variacao_us = u64::MAX direto em Rede::definir_falha (teste)"
+   ],
+   "instructions": [
+    "cargo test -p rede --test rede fila_de_atrasados_tem_teto (código antigo = sa09-antes.txt, corrigido = sa09-depois.txt).",
+    "cargo test -p servidor --test seguranca_rede laboratorio_de_arquivo_com_rede_invalida_e_recusado (aberto no código corrigido: latencia_ms 1e9 recusada)."
+   ],
+   "observed_result": "No código antigo, em depuração, o teste deu panic 'attempt to add with overflow' em rede/src/rede.rs:384. Depois da correção, 10000 quadros não passam de ATRASADOS_MAX e a fila esvazia em 21 s. O efeito em release (retenção e crescimento da fila para valores altos sem overflow) vem da leitura da fonte, não foi observado: o teste só provou o overflow em depuração."
+  },
+  "remediation": {
+   "strategy": "Validar a rede de todo dispositivo ao abrir um laboratório (.json e .zip), com o mesmo FalhaRede::validar do comando rede_falha, e recusar o arquivo se falhar. Defesa em profundidade na camada da rede: limitar atraso e variação a 10 s por parcela com saturating_add, e dar à fila de atrasados uma capacidade máxima (ATRASADOS_MAX), descartando o quadro além dela. É o que o worktree faz."
+  },
+  "severity": {
+   "likelihood": {
+    "score": "low",
+    "reason": "Exige que o dono abra o arquivo de um terceiro com valores fora do intervalo, e o efeito em release só aparece com valores altos sem overflow."
+   },
+   "impact": {
+    "score": "low",
+    "reason": "Em release, esgota memória e CPU (reordenação da fila a cada passo) do emulador local, e em depuração derruba a thread da rede com o lock tomado. É indisponibilidade de uma ferramenta local, sem vazamento nem escrita fora do emulador."
+   },
+   "overall_severity": "low"
+  },
+  "confidence": {
+   "score": "medium",
+   "reason": "A falta de validação na abertura e a fila sem teto são claras na fonte. O panic em depuração foi observado. O efeito em release (fila crescendo, ou soma dando a volta) foi deduzido, não executado."
+  }
+ },
+ {
+  "verdict": "needs_validation",
+  "fingerprint": "servidor/src/sessao.rs:ler_chave:mcp-remoto-envia-chave-sem-provar-o-servidor",
+  "title": "MCP Remoto envia a chave da sessão e os comandos a quem ocupar a porta local, sem provar que é o app do dono",
+  "description": "Em Executor::Remoto, a cada comando o MCP lê a chave de sessao-<porta>.chave (ler_chave) e a envia como Bearer, junto com o comando, para quem estiver escutando em 127.0.0.1:<porta>, sem desafio nem prova de que o ouvinte é o app do mesmo usuário. A CLI chega nesse modo ao receber AddrInUse no bind, sem verificar quem ocupa a porta. O arquivo da chave só é apagado em saída normal (ArquivoChave::drop). Depois de kill, queda de energia ou crash, o arquivo fica; outro usuário do mesmo computador pode então ligar 127.0.0.1:<porta> (a padrão é 4810) e receber o código, os caminhos, SSID e senha do Wi-Fi e outros dados que o agente manda, além de devolver respostas forjadas ao agente (injeção de instruções no agente). A chave obsoleta em si não dá acesso ao app real, porque cada sessão gera uma nova; o que vaza é o conteúdo dos comandos, e a rede Wi-Fi e a senha são do emulador. Também em `emulador-mcu abrir` o AddrInUse abre o navegador do dono na URL com a chave obsoleta, em direção ao ouvinte forjado (hipótese de página falsa, a confirmar).",
+  "claimed_root_cause": "A autenticação é unilateral: o cliente prova quem é ao servidor (Bearer) mas não exige que o servidor prove que conhece a chave antes de receber o comando. Soma-se uma chave obsoleta que sobrevive a fim anormal, e a escolha de Remoto só porque a porta está ocupada.",
+  "trace": [
+   {
+    "kind": "entrypoint",
+    "file": "app/cli/src/main.rs",
+    "line": 511,
+    "scope": "Cmd::Mcp, ramo AddrInUse",
+    "description": "Se a porta já está ocupada, a CLI assume que o ocupante é o app do dono e cria Executor::Remoto sem verificar quem escuta nem de que usuário."
+   },
+   {
+    "kind": "propagation",
+    "file": "mcp/src/lib.rs",
+    "line": 45,
+    "scope": "Executor::executar (Remoto)",
+    "description": "A cada comando do agente lê a chave do arquivo com ler_chave, que confere só dono, modo e formato do arquivo, e não que ela pertence à sessão viva."
+   },
+   {
+    "kind": "propagation",
+    "file": "servidor/src/sessao.rs",
+    "line": 207,
+    "scope": "ArquivoChave::drop",
+    "description": "O arquivo só é apagado quando o Drop roda (saída normal); kill -9 ou queda deixa a chave antiga em disco, e gravar_chave só a apaga na próxima sessão na mesma porta (linha 127)."
+   },
+   {
+    "kind": "sink",
+    "file": "mcp/src/lib.rs",
+    "line": 54,
+    "scope": "post_comando",
+    "description": "Conecta em 127.0.0.1:<porta> e escreve o POST com o comando e Authorization: Bearer <chave> a qualquer ouvinte, e usa a resposta recebida como resultado do comando do agente (linhas 62 a 87)."
+   }
+  ],
+  "evidence": [
+   {
+    "file": "servidor/src/sessao.rs",
+    "line": 145,
+    "description": "ler_chave valida o arquivo (dono, 0600, 64 hex), mas nada liga a chave a um servidor vivo."
+   },
+   {
+    "file": "mcp/src/lib.rs",
+    "line": 60,
+    "description": "A requisição leva Bearer e corpo do comando sem nenhuma prova prévia do servidor."
+   },
+   {
+    "file": "app/cli/src/main.rs",
+    "line": 467,
+    "description": "No AddrInUse de `abrir`, a chave lida é passada a abrir_interface sem verificar o ocupante."
+   }
+  ],
+  "blockers": [
+   "Sem duas contas de usuário num mesmo computador não dá para observar o decisivo: se, no Linux e no Windows, outro usuário consegue ligar 127.0.0.1:4810 (livre, depois de um fim anormal do app do dono) e receber a conexão do MCP do dono. No Windows isso depende também de SO_REUSEADDR e do isolamento de portas entre usuários.",
+   "A frequência do fim anormal que deixa o arquivo: em Linux com XDG_RUNTIME_DIR em tmpfs o arquivo some no logout; em Windows (%LOCALAPPDATA%) e em sistemas sem XDG_RUNTIME_DIR ele persiste. Isso precisa ser observado no uso real.",
+   "Sem chave ativa, ler_chave retorna erro e nada é enviado; o cenário só existe com arquivo obsoleto e com o MCP do dono iniciado depois que o outro usuário ocupou a porta. Alta complexidade e baixa probabilidade; impacto limitado a confidencialidade e integridade das respostas do agente dentro de uma sessão de emulador.",
+   "O ambiente de auditoria não tem duas contas nem sandbox; nada foi executado."
+  ],
+  "validation_plan": {
+   "local": "Primeiro, a mecânica com um usuário, em teste de integração do crate mcp: criar uma pasta de sessão de teste (EMULADOR_SESSAO_DIR), gravar nela um sessao-<porta>.chave bem formado e 0600, abrir um ouvinte fictício em 127.0.0.1:<porta livre de teste> que só guarda o que recebe, chamar Executor::Remoto{porta, pasta: Some(...)}.executar(json de teste) e conferir que o ouvinte recebe o Bearer e o comando e que a resposta forjada vira o resultado. Depois, em uma VM descartável com dois usuários locais (Linux e, se houver, Windows): como `dono`, abrir o emulador numa porta de teste e matar com SIGKILL (ou encerrar o processo), mantendo o arquivo; como `outro`, ligar o ouvinte fictício na mesma porta; como `dono`, rodar `emulador-mcu mcp --porta <teste>` e uma chamada simples. Anotar se o bind do `outro` é aceito e o que o ouvinte recebe. Usar só dados fictícios, nunca SSID ou senha reais. A correção esperada é um desafio: o MCP envia um nonce e só manda o comando após o servidor responder com HMAC(chave, nonce); com o worktree, o teste deve passar a recusar o ouvinte forjado sem enviar o Bearer.",
+   "deployment": "Pedir ao dono do projeto que, numa máquina de teste com dois usuários locais, observe (1) se o arquivo sessao-<porta>.chave permanece após encerrar o app à força (tecla de energia, kill -9, fechamento da janela do Tauri) em Linux com e sem XDG_RUNTIME_DIR e no Windows; (2) se um segundo usuário consegue fazer bind em 127.0.0.1:<porta> depois disso. Sem enviar tráfego para homologação ou produção."
+  }
+ },
+ {
+  "verdict": "confirmed",
+  "fingerprint": "sessao/src/aula.rs:buscar:busca-de-caminho-exponencial-por-roteiro",
+  "title": "Checagem de ligação do roteiro faz busca exponencial de caminho (negação de serviço local)",
+  "description": "checar_ligacao chama buscar com limite igual ao número de passando_por do roteiro, e a busca em profundidade percorre todos os caminhos simples sem teto. Com um laboratório de k estágios de dois resistores em paralelo, e um roteiro que exige k+1 resistores (nenhum caminho serve), a busca varre 2^k caminhos. A medição local com k = 22 levou 133,9 s no código antigo (build de teste, thread única) e dobra a cada estágio a mais. Isso trava a correção da aula (aula_corrigir, em spawn_blocking), mesmo sem firmware carregado.",
+  "root_cause": "A DFS exaustiva de buscar (sessao/src/aula.rs) não tem orçamento de passos, e o limite de profundidade é controlado pelo roteiro (passando_por), sem teto. O número de caminhos simples cresce exponencialmente com a estrutura do laboratório.",
+  "intended_behavior": "A busca de caminho tem orçamento fixo de passos. Ao estourar, a checagem falha com mensagem clara (ou é recusada) em vez de travar a correção.",
+  "trace": [
+   {
+    "kind": "entrypoint",
+    "file": "servidor/src/aula.rs",
+    "line": 175,
+    "scope": "aula_abrir",
+    "description": "Abre um roteiro vindo de outra pessoa (arquivo ou JSON). Roteiro::de_json não limita o tamanho de passando_por nem o número de checagens."
+   },
+   {
+    "kind": "propagation",
+    "file": "servidor/src/aula.rs",
+    "line": 306,
+    "scope": "corrigir_aula (spawn_blocking)",
+    "description": "aula_corrigir roda corrigir (sem firmware) ou corrigir_executando numa thread bloqueante, que não é cancelada. A checagem de ligação roda nos dois casos."
+   },
+   {
+    "kind": "propagation",
+    "file": "sessao/src/aula.rs",
+    "line": 360,
+    "scope": "checar (Regra::Ligacao)",
+    "description": "Despacha para checar_ligacao com passando_por vindo do roteiro."
+   },
+   {
+    "kind": "propagation",
+    "file": "sessao/src/aula.rs",
+    "line": 595,
+    "scope": "checar_ligacao",
+    "description": "Monta as arestas com as peças de dois pinos do laboratório e chama buscar(..., Some(&pedido), ...) e até 3 buscas por checagem."
+   },
+   {
+    "kind": "sink",
+    "file": "sessao/src/aula.rs",
+    "line": 621,
+    "scope": "buscar (passo recursivo)",
+    "description": "DFS exaustiva: limite = len(exigir); itera todas as arestas em cada nó, sem orçamento. Em k estágios em paralelo o custo é 2^k."
+   }
+  ],
+  "evidence": [
+   {
+    "file": "sessao/src/aula.rs",
+    "line": 84,
+    "description": "passando_por: Vec<String> vem do roteiro, sem teto de tamanho."
+   },
+   {
+    "file": "sessao/src/aula.rs",
+    "line": 591,
+    "description": "pedido = passando_por.to_vec() é o argumento exigir de buscar, e o limite de profundidade da DFS é exigir.len()."
+   },
+   {
+    "file": "sessao/src/aula.rs",
+    "line": 605,
+    "description": "Mesmo quando a primeira busca falha, há outras buscas (sem polaridade e sem exigir), cada uma exaustiva."
+   }
+  ],
+  "conditions": [
+   {
+    "kind": "user_interaction",
+    "description": "O dono abre um roteiro de terceiro (aula_abrir) e pede aula_corrigir."
+   },
+   {
+    "kind": "data_state",
+    "description": "O laboratório aberto tem muitos estágios de peças de dois pinos em paralelo (~20+ no mesmo dispositivo alvo) e o roteiro tem uma checagem ligacao com passando_por longo. O laboratório vem do dono ou de um .zip do mesmo remetente (um kit de aula com roteiro e projeto inicial)."
+   }
+  ],
+  "execution": {
+   "attacker_perspective": "Quem manda ao dono um roteiro de aula e, para o efeito completo, um projeto .zip com o laboratório de resistores em paralelo (por exemplo, um kit de aula). O roteiro sozinho só trava se o laboratório do dono já tiver essa estrutura.",
+   "payloads": [
+    "laboratório com 22 estágios de 2 resistores em paralelo ligados em cadeia (44 peças) e roteiro com checagem ligacao com passando_por de 23 resistores"
+   ],
+   "instructions": [
+    "Teste de regressão do pai, reproduzível com: cargo test -p sessao aula::testes_limites::busca_de_ligacao_tem_teto (monta as arestas diretamente e chama buscar com k = 22 e exigir de 23 resistores).",
+    "Saída no código antigo: run-2/agents/pai/artifacts/sa07-08-antes.txt (medição de tempo). Depois da correção (orçamento de 100 000 passos): run-2/agents/pai/artifacts/sa07-08-depois.txt.",
+    "Conferido na leitura do código: o teste chama o mesmo buscar que checar_ligacao usa, e a construção das arestas a partir de peças de dois pinos (aula.rs:565) é direta, sem limite de peças."
+   ],
+   "observed_result": "No código antigo o teste falhou: 'busca levou 133.9073989s' (aula.rs:745), com test result: FAILED, 3 failed, finished in 133.91s. Depois da correção: 3 passed em 1,40 s (sa07-08-depois.txt). A medição é do buscar isolado (build de teste); o caminho completo com laboratório e roteiro forjados não foi montado, mas a ligação entre eles é direta no código."
+  },
+  "remediation": {
+   "strategy": "Dar à DFS um orçamento fixo de passos (ORCAMENTO = 100 000), decrementado a cada visita. Ao estourar, a busca devolve falha e a checagem reporta que passou do limite. O mesmo código já está no worktree (aula.rs:638-722), e a invariante fica no único ponto da recursão. Opcionalmente, limitar também o tamanho de passando_por em Roteiro::de_json.",
+   "code_changes": [
+    {
+     "file_name": "sessao/src/aula.rs",
+     "fixed_code": "const ORCAMENTO: usize = 100_000;\n// em passo(): if *orcamento == 0 { return false; } *orcamento -= 1;\n// em buscar(): let mut orcamento = ORCAMENTO; passo(..., &mut orcamento)"
+    }
+   ]
+  },
+  "severity": {
+   "likelihood": {
+    "score": "low",
+    "reason": "Exige o dono abrir o roteiro e corrigir, além de um laboratório com dezenas de peças em paralelo (do próprio remetente ou do dono). Dois artefatos forjados para o efeito completo."
+   },
+   "impact": {
+    "score": "low",
+    "reason": "Disponibilidade local: uma thread de CPU presa por minutos a horas, conforme k (133,9 s com k = 22 e dobra a cada estágio), com a chamada pendurada. Sem perda de dados nem de confidencialidade."
+   },
+   "overall_severity": "low"
+  },
+  "confidence": {
+   "score": "medium",
+   "reason": "A medição de 133,9 s com antes e depois e o orçamento aplicado dão a evidência local. O teste usa buscar diretamente, não o fluxo completo com um .zip e um roteiro forjados, e o tempo está em build de teste (debug)."
+  }
+ },
+ {
+  "verdict": "confirmed",
+  "fingerprint": "sessao/src/ensaio.rs:avancar_ate:tempo-emulado-do-arquivo-sem-teto",
+  "title": "Gravação ou roteiro de terceiros com tempo emulado sem teto trava o app em laço (negação de serviço local)",
+  "description": "Gravacao::de_json aceitava fim_ns, passo_ns e t_ns sem teto, e Roteiro::de_json aceitava duracao_s sem teto (inclusive valores gigantes). Ensaio::avancar_ate anda passo a passo até o alvo, sem teto nem cancelamento. Reproduzir uma gravação com fim_ns de 4e18 e passo de 1 ns, ou corrigir com duracao_s de 1e12, mantém uma thread do pool de spawn_blocking girando por prazo que na prática não termina. A chamada da ferramenta fica pendurada e um núcleo de CPU fica ocupado até o app ser encerrado.",
+  "root_cause": "Os valores de tempo vindos do arquivo (fim_ns, passo_ns, t_ns, duracao_s) não eram validados na leitura, e avancar_ate itera de forma linear em alvo/passo, sem teto de passos.",
+  "intended_behavior": "Gravação e roteiro de outra pessoa são validados na leitura: passo e tempo emulado com teto (1 h, passos máximos) e duracao_s finito e dentro do teto. Reproduzir ou corrigir nunca fica sem fim.",
+  "trace": [
+   {
+    "kind": "entrypoint",
+    "file": "servidor/src/aula.rs",
+    "line": 261,
+    "scope": "sessao_reproduzir (comando)",
+    "description": "Lê *.sessao.json da pasta de sessões (arquivo que pode ter vindo de outra pessoa) com ler_limitado e Gravacao::de_json. O limite de 8 MiB é de tamanho, não de tempo emulado."
+   },
+   {
+    "kind": "propagation",
+    "file": "sessao/src/gravacao.rs",
+    "line": 148,
+    "scope": "Gravacao::de_json",
+    "description": "Desserializa o JSON e confere só formato e versão. passo_ns, fim_ns e entradas[].t_ns passam como vierem (u64). A validação de roteiro equivalente está em Roteiro::de_json (sessao/src/aula.rs:117) para duracao_s."
+   },
+   {
+    "kind": "propagation",
+    "file": "servidor/src/aula.rs",
+    "line": 266,
+    "scope": "spawn_blocking(reproduzir)",
+    "description": "Executa reproduzir numa thread bloqueante, que não pode ser cancelada. aula_corrigir faz o mesmo em corrigir_aula (linha 306)."
+   },
+   {
+    "kind": "propagation",
+    "file": "sessao/src/reproducao.rs",
+    "line": 40,
+    "scope": "reproduzir",
+    "description": "Chama e.avancar_ate(Instante(original.fim_ns)) com o valor do arquivo (as entradas passam por comando_em, que também chama avancar_ate)."
+   },
+   {
+    "kind": "sink",
+    "file": "sessao/src/ensaio.rs",
+    "line": 242,
+    "scope": "Ensaio::avancar_ate",
+    "description": "while self.agora < alvo.ns(): avança uma grade de passo_ns por volta, avançando cada bancada e observando. Sem teto de passos nem verificação de cancelamento."
+   }
+  ],
+  "evidence": [
+   {
+    "file": "sessao/src/gravacao.rs",
+    "line": 95,
+    "description": "passo_ns é pub u64 e vem do JSON. Em Gravacao::nova só é protegido por .max(1), na construção, não na leitura."
+   },
+   {
+    "file": "sessao/src/gravacao.rs",
+    "line": 105,
+    "description": "fim_ns é pub u64 do JSON, sem teto."
+   },
+   {
+    "file": "sessao/src/aula.rs",
+    "line": 49,
+    "description": "duracao_s: f64 do JSON; corrigir_executando chama e.avancar(roteiro.duracao_s) (aula.rs:320), que converte para ns (saturando) e anda passo a passo. 1e12 s equivalem a ~1e15 passos de 1 ms."
+   },
+   {
+    "file": "sessao/src/ensaio.rs",
+    "line": 236,
+    "description": "Ensaio::avancar converte segundos em alvo e chama avancar_ate sem validação."
+   },
+   {
+    "file": "sessao/src/gravacao.rs",
+    "line": 18,
+    "description": "PASSO_PADRAO_NS = 1 ms: fim_ns de 4e18 dá ~4e12 passos; com passo_ns = 1 seriam 4e18."
+   }
+  ],
+  "conditions": [
+   {
+    "kind": "user_interaction",
+    "description": "O dono (ou o agente dele) reproduz a gravação com sessao_reproduzir, ou abre o roteiro com aula_abrir e corrige."
+   },
+   {
+    "kind": "data_state",
+    "description": "Para aula_corrigir o laço só roda com firmware carregado e dispositivo alvo no laboratório (corrigir_executando). Sem firmware só a montagem é conferida."
+   }
+  ],
+  "execution": {
+   "attacker_perspective": "Quem manda ao dono uma gravação de ensaio (.sessao.json) ou um roteiro de aula. Não precisa de conta nem de acesso ao app.",
+   "payloads": [
+    "gravação JSON com \"fim_ns\": 4000000000000000000",
+    "roteiro JSON com \"duracao_s\": 1e12"
+   ],
+   "instructions": [
+    "Testes de regressão do pai, reproduzíveis com: cargo test -p sessao testes_limites (gravacao::testes_limites::gravacao_com_tempo_fora_do_teto_e_recusada e aula::testes_limites::roteiro_com_duracao_fora_do_teto_e_recusado).",
+    "Saída no código antigo: run-2/agents/pai/artifacts/sa07-08-antes.txt. Depois da correção: run-2/agents/pai/artifacts/sa07-08-depois.txt.",
+    "O teste prova que a leitura aceitava os valores; que o laço não termina vem da fonte (ensaio.rs:242, linear em alvo/passo, sem teto), então não precisa de execução de horas."
+   ],
+   "observed_result": "No código antigo os dois testes falharam: 'assertion failed: com(\"fim_ns\", 4_000_000_000_000_000_000u64.into()).is_err()' (gravacao.rs:247) e 'duracao_s 1e12 aceita' (aula.rs:720). Depois da correção o resultado foi ok (3 passed em sessao, sa07-08-depois.txt). O laço em si não foi executado até o fim: o custo é derivado do código, com cerca de 4e12 voltas a 1 ms."
+  },
+  "remediation": {
+   "strategy": "Validar na leitura (de_json), que é o ponto único de entrada dos arquivos: passo_ns de PASSO_MINIMO_NS a PASSO_MAXIMO_NS, tempo emulado (fim_ns e maior t_ns) de no máximo 1 h e no máximo PASSOS_MAXIMOS passos; duracao_s finito e de 0 a DURACAO_MAXIMA_S. Esse é o caminho já aplicado no worktree (gravacao.rs e aula.rs), e vale para todo consumidor de Gravacao e Roteiro, não só o servidor.",
+   "code_changes": [
+    {
+     "file_name": "sessao/src/gravacao.rs",
+     "fixed_code": "if !(PASSO_MINIMO_NS..=PASSO_MAXIMO_NS).contains(&g.passo_ns) { return Err(...); }\nlet fim = g.entradas.iter().map(|e| e.t_ns).max().unwrap_or(0).max(g.fim_ns);\nif fim > TEMPO_MAXIMO_NS || fim / g.passo_ns > PASSOS_MAXIMOS { return Err(\"gravação longa demais (até 1 h de tempo emulado)\".into()); }"
+    },
+    {
+     "file_name": "sessao/src/aula.rs",
+     "fixed_code": "if !(r.duracao_s.is_finite() && (0.0..=DURACAO_MAXIMA_S).contains(&r.duracao_s)) { return Err(format!(\"duracao_s vai de 0 a {DURACAO_MAXIMA_S} segundos\")); }"
+    }
+   ]
+  },
+  "severity": {
+   "likelihood": {
+    "score": "low",
+    "reason": "Exige que o dono reproduza ou corrija com um arquivo de terceiro; para o roteiro, ainda com firmware carregado. O arquivo é trivial de forjar."
+   },
+   "impact": {
+    "score": "low",
+    "reason": "Disponibilidade local: uma thread de CPU presa e a chamada pendurada até reiniciar o app. Sem perda de dados nem de confidencialidade. Vários arquivos poderiam prender mais threads, mas cada um exige uma ação do dono."
+   },
+   "overall_severity": "low"
+  },
+  "confidence": {
+   "score": "medium",
+   "reason": "A aceitação dos valores foi demonstrada pelos testes antes e depois, e o laço sem teto está na fonte (ensaio.rs:242). O laço não foi executado até o fim, só derivado do código."
+  }
+ }
+]

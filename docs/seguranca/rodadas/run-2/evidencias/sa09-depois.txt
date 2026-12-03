@@ -1,0 +1,17 @@
+test result: ok. 30 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+     Running testes\rede.rs (target\debug\deps\rede-f6e12ade9f3048bd.exe)
+--
+test result: ok. 25 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 0.38s
+
+   Doc-tests rede
+--
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.52s
+
+test trocar_de_laboratorio_nao_reabre_publicacao ... ok
+test sem_bloqueio_o_firmware_alcanca_a_api_pelo_nat ... ok
+test laboratorio_de_arquivo_com_rede_invalida_e_recusado ... ok
+test porta_do_app_bloqueada_no_nat ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.96s
+

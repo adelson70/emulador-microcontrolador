@@ -1,0 +1,6 @@
+test trocar_de_laboratorio_nao_reabre_publicacao ... ok
+test sem_bloqueio_o_firmware_alcanca_a_api_pelo_nat ... ok
+test porta_do_app_bloqueada_no_nat ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.97s
+

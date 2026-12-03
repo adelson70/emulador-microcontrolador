@@ -1,0 +1,49 @@
+{
+ "run_id": "emulador-microcontrolador-run-2",
+ "repo": "emulador-microcontrolador (github adelson70)",
+ "target": "~/security-audit-skill/emulador-microcontrolador/fonte-daa9dfe",
+ "source_ref": {
+  "commit": "daa9dfe",
+  "branch": "main",
+  "dirty": false,
+  "note": "cópia por git archive do commit daa9dfe (main), somente leitura"
+ },
+ "profile": "quick",
+ "scope_paths": [
+  "importar/src",
+  "servidor/src",
+  "sessao/src",
+  "laboratorio/src",
+  "rede/src",
+  "radio/src",
+  "execucao/src/rede_lab.rs",
+  "execucao/src/sessao.rs",
+  "execucao/src/bancada.rs",
+  "app/desktop",
+  "app/ui",
+  "mcp/src",
+  "app/cli/src/main.rs",
+  ".github/workflows"
+ ],
+ "scope_note": "rodada quick focada no que mudou desde a run-1 (6b037e3..daa9dfe) e na revalidação das correções EMU-SA-01..04; núcleos de CPU, peças e solver elétrico ficam fora (out_of_scope, como na run-1)",
+ "budget": 9,
+ "budget_note": "pedido do dono: poucos agentes. Reconhecimento feito pelo pai (run-1 + leitura do diff), sem os 4 agentes de reconhecimento; 3 caçadores, 1 crítico final, até 5 verificadores",
+ "execution_policy": "sandboxed-source-and-local-only",
+ "execution_note": "Sem sandbox de SO no WSL: caçadores e crítico só leem a fonte. Confirmação local (se houver) só com cargo test no worktree do próprio projeto, em loopback, como na run-1 e no CI.",
+ "selected_companions": [
+  "DESKTOP-MOBILE-AND-LOCAL-IPC.md",
+  "CLIENT-SIDE.md",
+  "RESOURCE-EXHAUSTION-AND-AVAILABILITY.md",
+  "SUPPLY-CHAIN-AND-RELEASE.md",
+  "PROTOCOLS-RPC-AND-MESSAGING.md",
+  "WEB-PROTOCOL-AND-AUTH.md"
+ ],
+ "prior_runs": [
+  "~/security-audit-skill/emulador-microcontrolador/run-1"
+ ],
+ "shared_file_owners": {
+  "*": "parent"
+ },
+ "run_status": "complete",
+ "run_status_note": "perfil quick: cobertura parcial; 5 unidades adiadas pelo crítico final"
+}

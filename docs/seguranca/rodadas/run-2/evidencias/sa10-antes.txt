@@ -1,0 +1,12 @@
+test http::testes::registro_de_requisicoes_tem_teto ... FAILED
+test mqtt::testes::broker_tem_teto_de_memoria ... FAILED
+
+failures:
+--
+thread 'http::testes::registro_de_requisicoes_tem_teto' (23780) panicked at rede\src\http.rs:265:9:
+356
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+--
+thread 'mqtt::testes::broker_tem_teto_de_memoria' (20384) panicked at rede\src\mqtt.rs:545:9:
+1124
+

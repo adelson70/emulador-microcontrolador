@@ -1,0 +1,10 @@
+test result: ok. 32 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.18s
+
+     Running testes\rede.rs (target\debug\deps\rede-f6e12ade9f3048bd.exe)
+--
+test result: ok. 25 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 0.38s
+
+   Doc-tests rede
+--
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.49s
+

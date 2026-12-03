@@ -1,0 +1,4 @@
+test prova_e_hmac_sha256_da_chave ... ok
+test remoto_fala_com_o_app_que_prova_a_chave ... ok
+test remoto_nao_manda_a_chave_a_quem_ocupou_a_porta ... ok
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.02s

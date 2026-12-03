@@ -1,0 +1,49 @@
+{
+ "run_id": "emulador-microcontrolador-run-1",
+ "repo": "emulador-microcontrolador (github adelson70)",
+ "target": "~/security-audit-skill/emulador-microcontrolador/fonte",
+ "source_ref": {
+  "commit": "6b037e3",
+  "branch": "main",
+  "dirty": false,
+  "note": "cópia por git archive do commit 6b037e3 (main), somente leitura. As correções e os testes foram feitos no worktree emu-wt/auditoria (ramo fase/auditoria), não na cópia."
+ },
+ "profile": "quick",
+ "scope_paths": [
+  "servidor",
+  "rede",
+  "execucao/src/rede_lab.rs",
+  "compilar/src/baixar.rs",
+  "compilar/src/ferramentas.rs",
+  "compilar/src/nucleo.rs",
+  "compilar/src/arduino.rs",
+  "compilar/src/compilacao.rs",
+  "importar/src",
+  "mcp/src",
+  "app/cli/src/main.rs",
+  "app/ui"
+ ],
+ "budget": null,
+ "execution_policy": "sandboxed-source-and-local-only",
+ "execution_note": "Sem sandbox de SO: os testes rodaram com cargo.exe no worktree do próprio projeto (o mesmo caminho do CI do projeto), só em loopback, gravando um arquivo de teste no temp e apagando no fim. Nenhum serviço externo, homolog ou produção foi tocado.",
+ "selected_companions": [
+  "DESKTOP-MOBILE-AND-LOCAL-IPC.md",
+  "WEB-PROTOCOL-AND-AUTH.md",
+  "PROTOCOLS-RPC-AND-MESSAGING.md",
+  "RESOURCE-EXHAUSTION-AND-AVAILABILITY.md",
+  "SUPPLY-CHAIN-AND-RELEASE.md",
+  "MEMORY-SAFETY-AND-BINARY.md",
+  "CLIENT-SIDE.md"
+ ],
+ "prior_runs": [],
+ "shared_file_owners": {
+  "*": "parent"
+ },
+ "deviations": [
+  "Sem subagentes (o orquestrador proibiu): o mesmo agente fez reconhecimento, caça (auditor-h1), crítica final e verificação (auditor-v1). A verificação NÃO é independente.",
+  "Leitura de código guiada pelo grafo do graphify (graphify query) e depois trechos pontuais.",
+  "Validadores rodaram no node de uma VM Linux: o node.exe do Windows não tem O_NOFOLLOW e recusa a entrada.",
+  "Execução local sem sandbox de SO (ver execution_note)."
+ ],
+ "run_status": "complete"
+}

@@ -1,0 +1,12 @@
+test fila_de_atrasados_tem_teto ... FAILED
+
+failures:
+--
+thread 'fila_de_atrasados_tem_teto' (23004) panicked at rede\src\rede.rs:384:35:
+attempt to add with overflow
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+--
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 25 filtered out; finished in 0.00s
+
+error: test failed, to rerun pass `-p rede --test rede`

@@ -1,0 +1,14 @@
+test trocar_de_laboratorio_nao_reabre_publicacao ... FAILED
+
+failures:
+
+--
+thread 'trocar_de_laboratorio_nao_reabre_publicacao' (19776) panicked at servidor\testes\seguranca_rede.rs:138:5:
+publicação do laboratório anterior reaberta: [{"alcance":"local","ativa":true,"dispositivo":"servidor-1","porta":80,"porta_pc":64550,"protocolo":"tcp","url":"http://127.0.0.1:64550/"}]
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+--
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 2 filtered out; finished in 0.01s
+
+error: test failed, to rerun pass `-p servidor --test seguranca_rede`

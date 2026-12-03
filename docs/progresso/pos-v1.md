@@ -16,7 +16,8 @@ começar outra sessão (Claude Code ou outra pessoa) sem reler o histórico.
 - Release `v1.0.0`: `.zip` (Windows) e `.tar.gz` (Linux) da CLI; app desktop `.msi`, `-setup.exe`,
   AppImage, `.deb`, `.rpm`. **Sem assinatura digital** (decisão do dono, R23 no `docs/00`).
 - Segurança: auditorias run-1 e run-2 (`docs/seguranca/`), todos os achados confirmados corrigidos.
-  Rodadas fora do repo em `~/security-audit-skill/emulador-microcontrolador/run-{1,2}` (WSL).
+  Relatórios, registros (`findings.json`, `coverage-ledger.json`) e evidências das rodadas em
+  `docs/seguranca/rodadas/run-{1,2}` — a próxima auditoria lê e soma essas rodadas.
 
 ## O que falta (em ordem de valor)
 
@@ -41,7 +42,7 @@ começar outra sessão (Claude Code ou outra pessoa) sem reler o histórico.
      (links simbólicos, soma sem teto em `importar/src/lib.rs`); FQBN e `sketch.yaml` de terceiros.
    - Endurecimento sugerido: `release.yml` com `contents: write` só no job de upload e Actions
      fixadas por SHA; CSP e `nosniff` nas respostas do axum; ACL explícita da pasta privada no
-     Windows. Lista completa no `coverage-ledger.json` da run-2 (unidade `ci`, `hardening_notas`).
+     Windows. Lista completa em `docs/seguranca/rodadas/run-2/coverage-ledger.json` (unidade de CI, `hardening_notas`).
    - Próxima release pública: nova `security-audit` quick (regra do `AGENTS.md`).
 5. **Assinatura dos instaladores (L9):** precisa de certificado (Authenticode no Windows, GPG no
    Linux). Ver `docs/11` e `docs/06`.
@@ -53,7 +54,13 @@ começar outra sessão (Claude Code ou outra pessoa) sem reler o histórico.
 9. **JIT x86_64:** só o plano (`docs/desempenho/jit-x86_64.md`). O interpretador já cumpre a meta de
    ocioso < 1 % de um núcleo.
 
-## Como trabalhar neste PC (WSL + cargo do Windows)
+## Como trabalhar (PC original: WSL + cargo do Windows)
+
+Em 03/12/2026 as cópias locais do PC original (repo, worktrees, `target/`, dados em
+`%LOCALAPPDATA%\emulador-mcu`) foram apagadas: tudo vive no GitHub. Num PC novo: `git clone`, Rust
+estável e `cargo build -p emulador-mcu`; a pasta de dados (ROMs, arduino-cli) se recria na primeira
+execução.
+
 
 - Compilar com o `cargo.exe` do Windows, `-j 2` e `CARGO_INCREMENTAL=0` (pouca RAM; o `target/`
   passa de 20 GB sem isso). Builds pesados (release com LTO, Tauri) **só no CI** ou com ok de quem

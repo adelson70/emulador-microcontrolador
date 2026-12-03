@@ -1,0 +1,24 @@
+test aula::testes_limites::roteiro_com_duracao_fora_do_teto_e_recusado ... FAILED
+test gravacao::testes_limites::gravacao_com_tempo_fora_do_teto_e_recusada ... FAILED
+test aula::testes_limites::busca_de_ligacao_tem_teto has been running for over 60 seconds
+test aula::testes_limites::busca_de_ligacao_tem_teto ... FAILED
+
+failures:
+
+--
+thread 'aula::testes_limites::roteiro_com_duracao_fora_do_teto_e_recusado' (16196) panicked at sessao\src\aula.rs:720:13:
+duracao_s 1e12 aceita
+
+---- gravacao::testes_limites::gravacao_com_tempo_fora_do_teto_e_recusada stdout ----
+--
+thread 'gravacao::testes_limites::gravacao_com_tempo_fora_do_teto_e_recusada' (13296) panicked at sessao\src\gravacao.rs:247:9:
+assertion failed: com("fim_ns", 4_000_000_000_000_000_000u64.into()).is_err()
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+--
+thread 'aula::testes_limites::busca_de_ligacao_tem_teto' (22788) panicked at sessao\src\aula.rs:745:9:
+busca levou 133.9073989s
+
+
+--
+test result: FAILED. 0 passed; 3 failed; 0 ignored; 0 measured; 0 filtered out; finished in 133.91s

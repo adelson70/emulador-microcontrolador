@@ -1,0 +1,12 @@
+test zip::testes::zip_de_terceiros_respeita_os_limites ... FAILED
+
+failures:
+
+--
+thread 'zip::testes::zip_de_terceiros_respeita_os_limites' (24108) panicked at importar\src\zip.rs:288:9:
+guardada passou do limite
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+--
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 36 filtered out; finished in 0.00s
+

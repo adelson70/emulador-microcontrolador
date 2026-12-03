@@ -1,0 +1,448 @@
+[
+ {
+  "verdict": "rejected",
+  "fingerprint": "compilar/src/baixar.rs:baixar_verificado:download-sem-integridade",
+  "title": "Ferramenta baixada (arduino-cli, mklittlefs) roda sem conferência de integridade",
+  "description": "Hipótese: download trocado no caminho viraria execução de código.",
+  "claimed_root_cause": "Download com curl e extração com tar.",
+  "trace": [
+   {
+    "kind": "entrypoint",
+    "file": "compilar/src/ferramentas.rs",
+    "line": 138,
+    "scope": "garantir",
+    "description": "Download do pacote fixado."
+   },
+   {
+    "kind": "sink",
+    "file": "compilar/src/baixar.rs",
+    "line": 74,
+    "scope": "conferir_e_gravar",
+    "description": "Comparação do SHA-256."
+   }
+  ],
+  "evidence": [
+   {
+    "file": "compilar/src/baixar.rs",
+    "line": 48,
+    "description": "curl só com --proto =https."
+   },
+   {
+    "file": "compilar/src/baixar.rs",
+    "line": 74,
+    "description": "Hash diferente do fixado: erro e arquivo parcial apagado antes de extrair."
+   }
+  ],
+  "reason": "SHA-256 fixado no código e conferido antes de extrair e rodar. Núcleos vêm do arduino-cli com URLs de índice fixas por pacote."
+ },
+ {
+  "verdict": "rejected",
+  "fingerprint": "importar/src/zip.rs:extrair:zip-slip-e-bomba",
+  "title": "Zip malicioso (.fzz) grava fora da pasta ou estoura memória",
+  "description": "Hipótese: zip slip ou bomba de descompressão no importador do Fritzing.",
+  "claimed_root_cause": "Leitor de zip próprio.",
+  "trace": [
+   {
+    "kind": "entrypoint",
+    "file": "importar/src/lib.rs",
+    "line": 464,
+    "scope": "ler, formato fzz",
+    "description": "Arquivo .fzz escolhido pelo usuário."
+   },
+   {
+    "kind": "sink",
+    "file": "importar/src/zip.rs",
+    "line": 62,
+    "scope": "ler_entrada",
+    "description": "Descompressão da entrada."
+   }
+  ],
+  "evidence": [
+   {
+    "file": "importar/src/zip.rs",
+    "line": 1,
+    "description": "Leitor só em memória: não grava nada em disco, então não há zip slip."
+   },
+   {
+    "file": "importar/src/zip.rs",
+    "line": 63,
+    "description": "Tamanho declarado acima do limite é recusado e o inflate usa decompress_to_vec_with_limit."
+   }
+  ],
+  "reason": "Sem gravação em disco e com limite de bytes por entrada e de entradas; XML vai pelo roxmltree, sem entidades externas."
+ },
+ {
+  "verdict": "confirmed",
+  "fingerprint": "rede/src/gateway.rs:destino_real:nat-leva-firmware-a-api-do-emulador",
+  "title": "Firmware emulado comanda o próprio emulador pelo NAT (10.0.N.2:<porta do app>) e grava arquivos no PC",
+  "description": "O roteador virtual leva o IP 10.0.N.2 ao 127.0.0.1 do PC, em qualquer porta. A API do app escuta em 127.0.0.1:<porta> e só confere Host/Origin, que um cliente HTTP cru (o firmware) escolhe. Assim, um firmware com Wi-Fi no laboratório (rede NAT, o padrão) manda POST /api/comando e usa laboratorio_salvar ou laboratorio_exportar para gravar arquivos em qualquer caminho do PC, com o usuário dono do app. Também 127.x vindo do dispositivo passava direto pelo NAT, ignorando pc_acessivel.",
+  "root_cause": "destino_real (rede/src/gateway.rs:213-225) não distingue a porta da API do emulador das outras portas do PC e não descarta destinos 127.x vindos do dispositivo. A API (servidor/src/lib.rs:369-380) não tem segredo; confia que só o navegador local chega nela.",
+  "intended_behavior": "O firmware pode falar com serviços do PC pelo 10.0.N.2 (como no QEMU), mas nunca com a API de controle do emulador, que lê e grava arquivos do PC. O loopback do PC só é alcançado pelo IP do roteador e com pc_acessivel.",
+  "trace": [
+   {
+    "kind": "entrypoint",
+    "file": "rede/src/gateway.rs",
+    "line": 304,
+    "scope": "Gateway::preparar_syn",
+    "description": "SYN do dispositivo para 10.0.2.2:<porta do app>; destino_real só olha o IP."
+   },
+   {
+    "kind": "propagation",
+    "file": "rede/src/gateway.rs",
+    "line": 215,
+    "scope": "Gateway::destino_real",
+    "description": "10.0.N.2 vira 127.0.0.1 com pc_acessivel=true (padrão, rede/src/rede.rs:69); 127.x cai no else e vira Some(ip) (linha 223)."
+   },
+   {
+    "kind": "propagation",
+    "file": "rede/src/gateway.rs",
+    "line": 696,
+    "scope": "Gateway::poll_tcp",
+    "description": "Fluxo NAT vira Relay::conectando(127.0.0.1:<porta do app>)."
+   },
+   {
+    "kind": "propagation",
+    "file": "servidor/src/lib.rs",
+    "line": 369,
+    "scope": "origem_local",
+    "description": "Host 127.0.0.1:<porta> e sem Origin: aceito."
+   },
+   {
+    "kind": "sink",
+    "file": "servidor/src/lib.rs",
+    "line": 218,
+    "scope": "App::executar, Comando::LaboratorioSalvar",
+    "description": "tokio::fs::write no caminho pedido (laboratorio_exportar faz o mesmo em lib.rs:281, com conteúdo exportado e sem extensão forçada)."
+   }
+  ],
+  "evidence": [
+   {
+    "file": "execucao/src/rede_lab.rs",
+    "line": 255,
+    "description": "A rede do laboratório usa ConfigRede::padrao(Modo::Nat): NAT e pc_acessivel ligados sempre que há roteador no Mapa."
+   },
+   {
+    "file": "servidor/src/lib.rs",
+    "line": 452,
+    "description": "api_comando só chama origem_local antes de executar o comando."
+   },
+   {
+    "file": "rede/src/gateway.rs",
+    "line": 223,
+    "description": "Qualquer IP fora da sub-rede, inclusive 127.0.0.1, é destino real do NAT."
+   }
+  ],
+  "conditions": [
+   {
+    "kind": "data_state",
+    "description": "Laboratório com roteador Wi-Fi em modo NAT (padrão) ou Publicada e um ESP32 rodando firmware que conecta ao Wi-Fi."
+   },
+   {
+    "kind": "user_interaction",
+    "description": "O usuário roda um firmware hostil ou comprometido (código de terceiros, exemplo baixado, firmware explorado pela rede no modo Publicada)."
+   }
+  ],
+  "execution": {
+   "attacker_perspective": "Autor do firmware que roda dentro do emulador, sem acesso ao PC.",
+   "payloads": [
+    "POST /api/comando HTTP/1.1\\r\\nHost: 127.0.0.1:<porta do app>\\r\\nContent-Type: application/json\\r\\n\\r\\n{\"ator\":\"agente\",\"comando\":{\"acao\":\"laboratorio_salvar\",\"caminho\":\"<arquivo no PC>\"}}"
+   ],
+   "instructions": [
+    "Rodar cargo test -p servidor --test seguranca_rede no commit auditado (com só o campo de config acrescentado).",
+    "O teste cria o app em 127.0.0.1:0 e uma estação na rede virtual NAT padrão.",
+    "A estação abre 10.0.2.2:<porta do app> e manda o pedido acima.",
+    "Conferir que o arquivo apareceu no temp do PC (o teste apaga no fim)."
+   ],
+   "observed_result": "sem_bloqueio_o_firmware_alcanca_a_api_pelo_nat passou e o caso com bloqueio falhou antes da correção: o arquivo foi gravado no PC pela estação da rede virtual."
+  },
+  "remediation": {
+   "strategy": "Bloquear no roteador virtual a porta da API do próprio app (App::novo registra a porta em RedeLaboratorio, que passa a ConfigRede/ConfigGateway) e descartar destinos 127.x vindos do dispositivo. Solução completa para a API: segredo por sessão (EMU-SA-02).",
+   "code_changes": [
+    {
+     "file_name": "rede/src/gateway.rs",
+     "fixed_code": "fn destino_real(&self, ip: Ipv4Addr, porta: u16) -> Option<Ipv4Addr> {\n    if ip == self.ip {\n        (self.pc_acessivel && !self.portas_pc_bloqueadas.contains(&porta)).then_some(Ipv4Addr::LOCALHOST)\n    } else if self.na_sub_rede(ip) || ip.is_loopback() || ip.is_broadcast() || ip.is_multicast() || ip.is_unspecified() {\n        None\n    } else { Some(ip) }\n}"
+    },
+    {
+     "file_name": "servidor/src/lib.rs",
+     "fixed_code": "let sessoes = Arc::new(exec::Sessoes::default());\nsessoes.rede.bloquear_porta_do_pc(porta);"
+    }
+   ]
+  },
+  "severity": {
+   "likelihood": {
+    "score": "medium",
+    "reason": "Precisa de firmware hostil com Wi-Fi, mas NAT é o padrão e rodar firmware de terceiros é uso comum de um emulador."
+   },
+   "impact": {
+    "score": "high",
+    "reason": "Gravação de arquivo em caminho livre no PC, com o usuário do app (laboratorio_exportar grava conteúdo escolhido): fuga do emulador para o sistema."
+   },
+   "overall_severity": "high"
+  },
+  "confidence": {
+   "score": "high",
+   "reason": "Reproduzido localmente pelo teste de integração; a mesma rede e o mesmo gateway que o app monta."
+  }
+ },
+ {
+  "verdict": "confirmed",
+  "fingerprint": "rede/src/gateway.rs:poll_udp:publicacao-udp-por_remetente-sem-teto",
+  "title": "Porta UDP publicada guarda um mapeamento por remetente sem teto (modo Publicada, LAN)",
+  "description": "Cada remetente UDP novo de uma porta publicada ganha entrada em por_remetente e por_porta, sem limite nem expiração. No modo Publicada qualquer um da LAN manda UDP com origens variadas e faz a memória do emulador crescer.",
+  "root_cause": "poll_udp (rede/src/gateway.rs:600-611) insere remetente novo sempre.",
+  "intended_behavior": "Estado por remetente com teto; remetente novo além dele é ignorado.",
+  "trace": [
+   {
+    "kind": "entrypoint",
+    "file": "rede/src/gateway.rs",
+    "line": 600,
+    "scope": "Gateway::poll_udp, publicações UDP",
+    "description": "recv_from na porta publicada (0.0.0.0 no modo Publicada)."
+   },
+   {
+    "kind": "sink",
+    "file": "rede/src/gateway.rs",
+    "line": 611,
+    "scope": "Gateway::poll_udp",
+    "description": "por_remetente.insert e por_porta.insert para todo remetente novo."
+   }
+  ],
+  "evidence": [
+   {
+    "file": "rede/src/gateway.rs",
+    "line": 55,
+    "description": "por_remetente e por_porta são BTreeMap sem limite."
+   }
+  ],
+  "conditions": [
+   {
+    "kind": "system_configuration",
+    "description": "Modo Publicada com porta UDP publicada para a LAN."
+   },
+   {
+    "kind": "network_routing",
+    "description": "Atacante na mesma LAN."
+   }
+  ],
+  "execution": {
+   "attacker_perspective": "Máquina da LAN no modo Publicada.",
+   "payloads": [
+    "datagramas UDP de muitas portas/endereços de origem para <IP do PC>:<porta publicada>"
+   ],
+   "instructions": [
+    "cargo test -p rede --test rede udp_publicado_limita_remetentes_distintos com o teto desligado: 257 remetentes viram 257 entradas e 257 entregas."
+   ],
+   "observed_result": "Sem teto: left 257, right 256 (o teste espera o teto). Cada remetente novo cria estado."
+  },
+  "remediation": {
+   "strategy": "Teto MAX_REMETENTES_UDP = 256 por porta publicada; remetente novo acima disso é ignorado (quem já está segue).",
+   "code_changes": [
+    {
+     "file_name": "rede/src/gateway.rs",
+     "fixed_code": "if !p.por_remetente.contains_key(&de) && p.por_remetente.len() >= MAX_REMETENTES_UDP { continue; }"
+    }
+   ]
+  },
+  "severity": {
+   "likelihood": {
+    "score": "low",
+    "reason": "Só no modo Publicada, ligado à mão, e com atacante na LAN."
+   },
+   "impact": {
+    "score": "low",
+    "reason": "Crescimento de memória do app de desktop do usuário (algumas dezenas de bytes por remetente)."
+   },
+   "overall_severity": "low"
+  },
+  "confidence": {
+   "score": "high",
+   "reason": "Teste local mostra uma entrega e um estado por remetente novo sem o teto."
+  }
+ },
+ {
+  "verdict": "rejected",
+  "fingerprint": "rede/src/ponte.rs:carregar:wpcap-dll-por-nome-relativo",
+  "title": "wpcap.dll carregada por nome relativo (DLL plantada na pasta do exe)",
+  "description": "Hipótese: carregar tenta 'wpcap.dll' sem caminho; o Windows procura primeiro na pasta do executável.",
+  "claimed_root_cause": "Segundo caminho relativo em carregar().",
+  "trace": [
+   {
+    "kind": "entrypoint",
+    "file": "rede/src/ponte.rs",
+    "line": 77,
+    "scope": "real::npcap::carregar",
+    "description": "Lista de caminhos da DLL."
+   },
+   {
+    "kind": "sink",
+    "file": "rede/src/ponte.rs",
+    "line": 82,
+    "scope": "Library::new",
+    "description": "Carrega a DLL e roda a inicialização dela."
+   }
+  ],
+  "evidence": [
+   {
+    "file": "rede/Cargo.toml",
+    "line": 12,
+    "description": "Feature ponte é opcional e nenhum crate do app (cli, servidor, execucao) liga essa feature."
+   }
+  ],
+  "reason": "Código fora do binário entregue hoje (ponte só compila, docs/12). Endurecido mesmo assim no ramo: só caminhos absolutos de %SystemRoot%\\System32. Reavaliar quando a ponte for ligada."
+ },
+ {
+  "verdict": "needs_validation",
+  "fingerprint": "servidor/src/exec.rs:gravar_esboco:pasta-temporaria-compartilhada-no-linux",
+  "title": "Sketch do editor gravado em pasta temporária comum a todos os usuários no Linux",
+  "description": "gravar_esboco grava em <temp>/emulador-mcu/esbocos/esboco_<disp>/esboco_<disp>.ino. No Linux o temp é /tmp, comum a todos. Outro usuário pode criar a pasta antes, pôr um link simbólico no lugar do .ino (o dono sobrescreve um arquivo dele) ou trocar o .ino entre a gravação e a compilação.",
+  "claimed_root_cause": "std::env::temp_dir() sem subpasta por usuário nem conferência de dono/permissão; create_dir_all aceita pasta alheia e fs::write segue link.",
+  "trace": [
+   {
+    "kind": "entrypoint",
+    "file": "servidor/src/exec.rs",
+    "line": 119,
+    "scope": "gravar_esboco",
+    "description": "Código do editor vindo do comando compilar."
+   },
+   {
+    "kind": "sink",
+    "file": "servidor/src/exec.rs",
+    "line": 136,
+    "scope": "gravar_esboco",
+    "description": "std::fs::write(&arquivo, codigo) dentro de pasta que pode ser de outro usuário."
+   }
+  ],
+  "evidence": [
+   {
+    "file": "servidor/src/exec.rs",
+    "line": 129,
+    "description": "A pasta base é std::env::temp_dir(): /tmp no Linux; no Windows o temp já é por usuário."
+   }
+  ],
+  "blockers": [
+   "Não executado em Linux com dois usuários nesta rodada (os testes rodam no Windows, onde o temp é por usuário).",
+   "fs.protected_symlinks não vale aqui (o link fica em pasta do atacante, não no /tmp com sticky bit), mas isso não foi reproduzido."
+  ],
+  "validation_plan": {
+   "local": "Num contêiner Linux com dois usuários: o usuário B cria /tmp/emulador-mcu/esbocos/esboco_esp/ (0777) e um link esboco_esp.ino -> /home/A/alvo; o usuário A compila pela interface; conferir se /home/A/alvo foi sobrescrito."
+  }
+ },
+ {
+  "verdict": "confirmed",
+  "fingerprint": "servidor/src/lib.rs:origem_local:api-local-sem-segredo-para-outros-usuarios",
+  "title": "API local sem segredo: outro usuário do mesmo computador comanda o emulador e grava arquivos como o dono",
+  "description": "O app escuta em 127.0.0.1 e aceita qualquer cliente que mande Host 127.0.0.1:<porta> sem Origin. O loopback é comum a todos os usuários do sistema (Linux multiusuário, Windows com troca rápida de usuário ou servidor de terminal). Outro usuário local pode então chamar laboratorio_salvar/exportar/abrir e ler ou gravar arquivos com as permissões do dono do app. O MCP no modo Remoto também conecta sem segredo e confia em quem ocupar a porta.",
+  "root_cause": "origem_local (servidor/src/lib.rs:369-380) protege só contra navegador (Host/Origin); não há segredo por sessão para separar o dono de outros processos locais.",
+  "intended_behavior": "Só a interface aberta pelo dono e o MCP dele comandam o app.",
+  "trace": [
+   {
+    "kind": "entrypoint",
+    "file": "app/cli/src/main.rs",
+    "line": 391,
+    "scope": "Cmd::Abrir",
+    "description": "TcpListener em 127.0.0.1:<porta>, alcançável por todo processo da máquina."
+   },
+   {
+    "kind": "propagation",
+    "file": "servidor/src/lib.rs",
+    "line": 369,
+    "scope": "origem_local",
+    "description": "Aceita Host local sem Origin; nenhum segredo."
+   },
+   {
+    "kind": "sink",
+    "file": "servidor/src/lib.rs",
+    "line": 281,
+    "scope": "App::executar, Comando::LaboratorioExportar",
+    "description": "Grava conteúdo exportado no caminho pedido, com o usuário do app."
+   }
+  ],
+  "evidence": [
+   {
+    "file": "mcp/src/lib.rs",
+    "line": 47,
+    "description": "post_comando conecta em 127.0.0.1:<porta> sem autenticar o servidor nem mandar segredo."
+   },
+   {
+    "file": "servidor/src/lib.rs",
+    "line": 76,
+    "description": "caminho_json só troca a extensão; laboratorio_abrir lê qualquer .json que o usuário do app alcança."
+   }
+  ],
+  "conditions": [
+   {
+    "kind": "system_configuration",
+    "description": "Computador com mais de um usuário do SO ativo ao mesmo tempo (laboratório de escola, servidor Linux compartilhado, Windows com sessões simultâneas)."
+   },
+   {
+    "kind": "timing_dependency",
+    "description": "O emulador do dono precisa estar aberto."
+   }
+  ],
+  "execution": {
+   "attacker_perspective": "Outro usuário sem privilégio no mesmo computador.",
+   "payloads": [
+    "POST /api/comando com Host 127.0.0.1:<porta> e {\"ator\":\"agente\",\"comando\":{\"acao\":\"laboratorio_salvar\",\"caminho\":\"<arquivo do dono>\"}}"
+   ],
+   "instructions": [
+    "Mesmo teste do EMU-SA-01: o pedido chega ao app vindo de 127.0.0.1, por um cliente que não é navegador, e grava o arquivo.",
+    "Não foi executado com dois usuários do SO nesta rodada; o servidor não distingue usuários, só endereço e cabeçalhos."
+   ],
+   "observed_result": "Pedido de cliente cru em 127.0.0.1 com Host forjado gravou o arquivo (agents/auditor-h1/artifacts/poc-emu-sa-01-antes.txt)."
+  },
+  "remediation": {
+   "strategy": "Segredo aleatório por sessão: o CLI abre o navegador em http://127.0.0.1:<porta>/?chave=<segredo>; o servidor troca por cookie HttpOnly SameSite=Strict e exige o cookie (ou cabeçalho) em /api/* e /ws; o MCP Remoto lê o segredo de um arquivo só do usuário (0600, pasta de dados do usuário). Muda interface, CLI, MCP e os testes com Obscura: fica para decisão do dono (pendente)."
+  },
+  "severity": {
+   "likelihood": {
+    "score": "low",
+    "reason": "Exige máquina com vários usuários ao mesmo tempo e o app aberto."
+   },
+   "impact": {
+    "score": "high",
+    "reason": "Leitura e gravação de arquivos com a conta do dono (pode virar execução de código dele)."
+   },
+   "overall_severity": "medium"
+  },
+  "confidence": {
+   "score": "medium",
+   "reason": "Caminho reproduzido com cliente local cru; o cenário com dois usuários do SO foi verificado só no código."
+  }
+ },
+ {
+  "verdict": "rejected",
+  "fingerprint": "servidor/src/lib.rs:origem_local:csrf-e-dns-rebinding-pelo-navegador",
+  "title": "Site aberto no navegador comanda o app (CSRF ou DNS rebinding)",
+  "description": "Hipótese: uma página da internet faria POST em 127.0.0.1:<porta>/api/comando ou abriria o /ws.",
+  "claimed_root_cause": "API local sem segredo.",
+  "trace": [
+   {
+    "kind": "entrypoint",
+    "file": "servidor/src/lib.rs",
+    "line": 452,
+    "scope": "api_comando",
+    "description": "Pedido vindo do navegador da vítima."
+   },
+   {
+    "kind": "sink",
+    "file": "servidor/src/lib.rs",
+    "line": 369,
+    "scope": "origem_local",
+    "description": "Host e Origin conferidos."
+   }
+  ],
+  "evidence": [
+   {
+    "file": "servidor/src/lib.rs",
+    "line": 371,
+    "description": "Host precisa ser 127.0.0.1:<porta> ou localhost:<porta>: DNS rebinding manda o nome do atacante e é recusado."
+   },
+   {
+    "file": "servidor/src/lib.rs",
+    "line": 375,
+    "description": "Origin, quando presente, precisa ser o do app; navegador manda Origin em POST entre origens e no WebSocket."
+   }
+  ],
+  "reason": "Bloqueado pelo controle existente. Além disso, /api/comando exige corpo JSON (Content-Type application/json pede pré-voo CORS, que o app não libera). Teste so_aceita_origem_local cobre."
+ }
+]

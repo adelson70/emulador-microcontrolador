@@ -1,0 +1,3 @@
+test remoto_nao_manda_a_chave_a_quem_ocupou_a_porta ... FAILED
+thread 'remoto_nao_manda_a_chave_a_quem_ocupou_a_porta' (22552) panicked at mcp\testes\remoto.rs:74:5:
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 2 filtered out; finished in 2.03s
