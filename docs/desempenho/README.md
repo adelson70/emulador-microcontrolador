@@ -50,10 +50,16 @@ O CI compara cada cenário com o perfil dele e **falha se algum piorar mais de 1
 ### Adotar a linha de base do CI
 
 Os runners do GitHub têm outro hardware que o PC do dono; só dá para fixar o perfil `ci-*` depois
-da primeira execução do workflow:
+da primeira execução do workflow.
+
+Situação em 03/12/2026: **ainda não há artefato**. Nos dois runs do CI da v0.2.0 (47158497725 e
+47161383639) o clippy falhou e o job `desempenho` dependia do `teste`, então não chegou a medir.
+Desde a fase `f1-ci-real` ele não depende mais do `teste`. Os perfis gerados terão os nomes
+`ci-windows-x86_64`, `ci-linux-x86_64` e `ci-linux-aarch64` (o Rust chama o arm64 de `aarch64`).
 
 1. Baixe os artefatos `desempenho-windows-x86_64`, `desempenho-linux-x86_64`,
-   `desempenho-linux-arm64` (cada um tem `resultado-desempenho.json`).
+   `desempenho-linux-arm64` (cada um tem `resultado-desempenho.json`), por exemplo
+   `gh run download <id> -R adelson70/emulador-microcontrolador -p 'desempenho-*' -D artefatos`.
 2. `desempenho adotar resultado-desempenho.json docs/desempenho/linha-de-base.json` para cada um
    (o perfil vem do próprio resultado).
 3. Faça commit. A partir daí o CI passa a falhar com piora > 10%.

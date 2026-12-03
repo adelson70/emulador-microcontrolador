@@ -96,9 +96,31 @@ Workflow `.github/workflows/ci.yml` (em todo pull request e em todo push na `mai
 hash, extrai só `esp32_rev300_rom.elf` e `esp32s3_rev0_rom.elf` em `.cache-roms` e guarda essa
 pasta no cache do Actions (chave: versão + hash). `EMULADOR_ROM_DIR` aponta para ela e
 `EMULADOR_EXIGIR_ROM=1` faz o teste **falhar** se a ROM faltar, em vez de passar sem rodar.
-Cache de `cargo`: `Swatinem/rust-cache`, uma chave por runner. O workflow não foi executado no
-GitHub ainda (só validado por sintaxe); o perfil `ci-*` da linha de base nasce da primeira
-execução (ver [desempenho/README.md](desempenho/README.md)).
+Cache de `cargo`: `Swatinem/rust-cache`, uma chave por runner. O perfil `ci-*` da linha de base
+nasce da primeira execução do job `desempenho` (ver [desempenho/README.md](desempenho/README.md)).
+O job `desempenho` não espera o `teste`: lint quebrado não impede a medição. `cargo test` roda
+com `--no-fail-fast` (uma falha não esconde as dos binários seguintes).
+
+**Versão do Rust fixa no CI** (`RUST_VERSAO` em `ci.yml`, hoje 1.96.0, a mesma dos PCs de
+desenvolvimento). Com `stable`, cada versão nova traz lints novos do clippy e o CI quebra sem
+mudança no código: no push da v0.2.0 (03/12/2026, run 47158497725) a 1.100 acusou
+`chunks_exact_to_as_chunks` em `pecas` nos três runners; corrigido esse (b2dbdf7), o run
+seguinte (47161383639) parou em `mcu-rp2040`. O `release.yml` segue em `stable` (só testa e
+compila; lint novo não o derruba).
+
+**Subir a versão do Rust:** instalar a nova (`rustup toolchain install 1.N.0 --profile minimal
+-c clippy -c rustfmt`), rodar `cargo +1.N.0 clippy --workspace --all-targets --keep-going --
+-D warnings`, corrigir os lints num commit, trocar `RUST_VERSAO` no mesmo commit e atualizar o
+toolchain local. Lints da 1.100 ainda abertos (03/12): `chunks_exact_to_as_chunks` em
+`mcus/rp2040/src/uf2.rs:71`, `rede/src/quadro.rs:163` e `:223`;
+`needless_range_loop` em `mcus/rp2040/src/nvic.rs:444`; `question_mark` em
+`compilar/src/dicas.rs:403`. A lista não está completa: os crates que dependem destes não
+chegaram a ser analisados.
+
+**Diferenças achadas pelo CI.** Linux reaproveita na hora a porta efêmera de um socket UDP
+fechado (Windows não): teste que cria "remetentes distintos" em sequência precisa manter os
+sockets abertos (`rede/testes/rede.rs`, `udp_publicado_limita_remetentes_distintos`; falhou no
+`release.yml` da v0.2.0 com 257 em vez de 256; corrigido em b2dbdf7 e conferido no Linux do WSL).
 
 ## Como desenvolvemos no dia a dia
 

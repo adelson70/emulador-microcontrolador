@@ -17,6 +17,11 @@ concurrency:
   cancel-in-progress: true
 
 env:
+  # Toolchain fixo, igual ao dos PCs de desenvolvimento (rustc 1.96.0). Com `stable`, cada versão
+  # nova do Rust traz lints novos do clippy e o CI quebra sem mudança no código (aconteceu no push
+  # da v0.2.0: a 1.100 acusou `chunks_exact_to_as_chunks`). Subir de versão é uma mudança própria:
+  # ver docs/11, "CI", "Subir a versão do Rust".
+  RUST_VERSAO: "1.96.0"
   CARGO_TERM_COLOR: always
   CARGO_INCREMENTAL: "0"
   # ROMs da Espressif (D10): pasta própria no workspace, guardada no cache entre execuções.
@@ -39,8 +44,9 @@ jobs:
           - { os: ubuntu-24.04-arm, nome: linux-arm64 }
     steps:
       - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: dtolnay/rust-toolchain@master
         with:
+          toolchain: ${{ env.RUST_VERSAO }}
           components: rustfmt, clippy
       - uses: Swatinem/rust-cache@v2
         with:
@@ -70,14 +76,17 @@ jobs:
         run: cargo fmt --all -- --check
       - name: clippy
         run: cargo clippy --workspace --all-targets --locked -- -D warnings
+      # --no-fail-fast: um binário de teste que falha não esconde as falhas dos seguintes (no
+      # release da v0.2.0 o Linux parou no teste de `rede` e o resto da suíte ficou sem rodar).
       - name: "testes (EMULADOR_EXIGIR_ROM=1: sem ROM os testes de ouro falham)"
         env:
           EMULADOR_EXIGIR_ROM: "1"
-        run: cargo test --workspace --locked
+        run: cargo test --workspace --locked --no-fail-fast
 
+  # Sem `needs: teste`: a medição não depende de lint. No push da v0.2.0 o clippy falhou e o job
+  # de desempenho nem começou, então nenhum perfil `ci-*` pôde ser adotado.
   desempenho:
     name: desempenho (${{ matrix.nome }})
-    needs: teste
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
@@ -88,7 +97,9 @@ jobs:
           - { os: ubuntu-24.04-arm, nome: linux-arm64 }
     steps:
       - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: ${{ env.RUST_VERSAO }}
       - uses: Swatinem/rust-cache@v2
         with:
           key: desempenho-${{ matrix.nome }}
