@@ -127,10 +127,11 @@ rp2040js (port para Rust)
 -------------------------
 
 Uso: o crate mcus/rp2040 (núcleo Cortex-M0+, NVIC/SysTick, SIO, GPIO, UART, TIMER, relógios,
-RESETS, watchdog, interpoladores) é um port para Rust do rp2040js, commit
-a4068f7b65aafd313a9bf41c1256252f7a0df0c6 de https://github.com/wokwi/rp2040js. Cada arquivo
-portado diz no cabeçalho de qual arquivo TypeScript veio. O leitor de UF2 (mcus/rp2040/src/uf2.rs)
-e os testes foram escritos do zero a partir da especificação do formato.
+RESETS, watchdog, interpoladores, PWM, ADC, PIO, DMA, SPI, I2C, RTC) é um port para Rust do
+rp2040js, commit a4068f7b65aafd313a9bf41c1256252f7a0df0c6 de https://github.com/wokwi/rp2040js.
+Cada arquivo portado diz no cabeçalho de qual arquivo TypeScript veio. O leitor de UF2
+(mcus/rp2040/src/uf2.rs), o leitor de ELF (elf.rs), a bootrom sob demanda (bootrom.rs), o
+segundo núcleo e o FIFO entre núcleos, o calendário do RTC e os testes foram escritos do zero.
 
 The MIT License (MIT)
 
@@ -158,9 +159,43 @@ THE SOFTWARE.
 Bootrom do RP2040 (BSD-3-Clause, não incluída)
 ----------------------------------------------
 
-A bootrom oficial da Raspberry Pi (https://github.com/raspberrypi/pico-bootrom, BSD-3-Clause) não
-está no repositório nem no executável. O emulador inicia sem ela (pula o boot2). Se um dia for
-usada, entra só baixada sob demanda, com o SHA-256 conferido (Rp2040::carregar_bootrom).
+A bootrom oficial da Raspberry Pi (https://github.com/raspberrypi/pico-bootrom-rp2040,
+BSD-3-Clause) não está no repositório nem no executável. Sem ela, o emulador pula o boot2. Com
+ela, é baixada sob demanda (release b2, b2.elf) para a pasta de dados do usuário, com o SHA-256
+do arquivo e da imagem conferidos (mcus/rp2040/src/bootrom.rs).
+
+
+Firmwares de teste do RP2040 (mcus/rp2040/dados/firmware/*.elf)
+---------------------------------------------------------------
+
+Binários compilados a partir de mcus/rp2040/firmware/ (código nosso, MIT OR Apache-2.0) com
+crates do crates.io: rp2040-hal 0.12, rp2040-pac, cortex-m, cortex-m-rt, embedded-hal, fugit,
+pio, panic-halt (todos MIT OR Apache-2.0) e rp2040-boot2 0.3. O rp2040-boot2 traz o boot2
+genérico (03h) do pico-sdk, que é BSD-3-Clause:
+
+Copyright (c) 2020 Raspberry Pi (Trading) Ltd.
+
+Redistribution and use in source and binary forms, with or without modification, are permitted
+provided that the following conditions are met:
+
+1. Redistributions of source code must retain the above copyright notice, this list of
+   conditions and the following disclaimer.
+2. Redistributions in binary form must reproduce the above copyright notice, this list of
+   conditions and the following disclaimer in the documentation and/or other materials provided
+   with the distribution.
+3. Neither the name of the copyright holder nor the names of its contributors may be used to
+   endorse or promote products derived from this software without specific prior written
+   permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND ANY EXPRESS OR
+IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND
+FITNESS FOR A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR
+CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR
+CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR
+SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY
+THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR
+OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
+POSSIBILITY OF SUCH DAMAGE.
 
 
 smoltcp (0BSD, dependência do crate rede)

@@ -360,7 +360,12 @@ impl Cpu {
 
     /// Algo acorda o `WFI`/`WFE`?
     pub fn deve_acordar(&self, bus: &Barramento) -> bool {
-        bus.nvic.acorda(bus.nvic.prioridade_excecao(self.ipsr))
+        self.deve_acordar_com(&bus.nvic)
+    }
+
+    /// O mesmo, com o NVIC deste núcleo dado (o núcleo que não está executando).
+    pub fn deve_acordar_com(&self, nvic: &crate::nvic::Nvic) -> bool {
+        nvic.acorda(nvic.prioridade_excecao(self.ipsr))
     }
 
     fn escrever_pc_bx(&mut self, bus: &mut Barramento, endereco: u32) {
@@ -936,8 +941,12 @@ impl Cpu {
                     }
                 }
                 0x30 => self.espera = true, // WFI
-                0x40 => self.evento = true, // SEV
-                _ => {}                     // NOP, YIELD e dicas reservadas
+                0x40 => {
+                    // SEV: liga o evento dos dois núcleos
+                    self.evento = true;
+                    bus.sev = true;
+                }
+                _ => {} // NOP, YIELD e dicas reservadas
             },
             _ => return Err(Falha::Indefinida(op)),
         }
