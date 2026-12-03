@@ -119,8 +119,14 @@ fn melhor_de(
 // ESP32
 // ---------------------------------------------------------------------------------------------
 
+/// `EMULADOR_SEM_SALTO_OCIOSO=1` desliga o salto longo do tempo ocioso do nosso lado
+/// (`Esp32::usar_salto_ocioso`): serve para medir o esp32sim sozinho, com ou sem o patch de
+/// `docs/desempenho/patches/`.
 fn chip_com(rom: &[u8], bootloader: &[u8]) -> Result<Esp32, String> {
     let mut mcu = Esp32::novo(Chip::Esp32);
+    if std::env::var_os("EMULADOR_SEM_SALTO_OCIOSO").is_some() {
+        mcu.usar_salto_ocioso(false);
+    }
     mcu.carregar_rom(rom)?;
     mcu.carregar_partes(bootloader, PARTICOES, APP)?;
     Ok(mcu)
@@ -193,8 +199,10 @@ fn esp32_boot(rom: &[u8]) -> Result<Resultado, String> {
 fn esp32_ocioso(rom: &[u8]) -> Result<Resultado, String> {
     let mut mcu = chip_hello(rom)?;
     rodando(mcu.rodar_por(BOOT_ATE_APP))?;
+    let saltos = mcu.saltos_ociosos();
     let (p, e, i) = medir_janela(&mut mcu, JANELA_OCIOSO)?;
-    Ok(metricas_de_tempo("esp32_ocioso", p, e, i))
+    Ok(metricas_de_tempo("esp32_ocioso", p, e, i)
+        .com("saltos_ociosos", (mcu.saltos_ociosos() - saltos) as f64))
 }
 
 /// ESP32 IoT: o hello em laço (boot, mensagens, contagem de 10 s, reinício) por 25 s emulados,

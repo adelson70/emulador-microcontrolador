@@ -193,6 +193,7 @@ macro_rules! com_maquina {
     };
 }
 
+mod ocioso;
 mod rede;
 
 /// Um ESP32 emulado: ROM, flash, CPU, UART e GPIO.
@@ -208,6 +209,10 @@ pub struct Esp32 {
     uart0: Vec<u8>,
     reinicios: u64,
     arquivo_flash: Option<flash::ArquivoFlash>,
+    /// Salto longo do tempo ocioso no clássico ([`ocioso`]); ligado por padrão.
+    salto_ocioso: bool,
+    /// Quantos saltos longos foram dados (diagnóstico e testes).
+    saltos: u64,
 }
 
 impl Esp32 {
@@ -296,6 +301,8 @@ impl Esp32 {
             uart0: Vec::new(),
             reinicios: 0,
             arquivo_flash: None,
+            salto_ocioso: true,
+            saltos: 0,
         }
     }
 
@@ -546,9 +553,56 @@ impl Esp32 {
         }
         let pela_rom = self.boot == Some(Boot::Rom);
         let fatia = self.chip.frequencia_hz() / FATIAS_POR_SEGUNDO;
-        let resultado = com_maquina!(&mut self.maquina, m => {
-            rodar(m, ciclos, fatia, pela_rom, &mut self.uart0, &mut self.reinicios)
-        });
+        let (uart0, reinicios, saltos) = (&mut self.uart0, &mut self.reinicios, &mut self.saltos);
+        let resultado = match &mut self.maquina {
+            Maquina::Classico(m) if self.salto_ocioso => {
+                let salto = Salto {
+                    passos: ocioso::PASSOS_CLASSICO,
+                    saltar: ocioso::saltar_classico,
+                };
+                rodar(m, ciclos, fatia, pela_rom, uart0, saltos, reinicios, salto)
+            }
+            Maquina::Classico(m) => rodar(
+                m,
+                ciclos,
+                fatia,
+                pela_rom,
+                uart0,
+                saltos,
+                reinicios,
+                Salto::NENHUM,
+            ),
+            Maquina::S3(m) => rodar(
+                m,
+                ciclos,
+                fatia,
+                pela_rom,
+                uart0,
+                saltos,
+                reinicios,
+                Salto::NENHUM,
+            ),
+            Maquina::C3(m) => rodar(
+                m,
+                ciclos,
+                fatia,
+                pela_rom,
+                uart0,
+                saltos,
+                reinicios,
+                Salto::NENHUM,
+            ),
+            Maquina::C6(m) => rodar(
+                m,
+                ciclos,
+                fatia,
+                pela_rom,
+                uart0,
+                saltos,
+                reinicios,
+                Salto::NENHUM,
+            ),
+        };
         match resultado {
             Ok(()) => Estado::Rodando,
             Err(motivo) => {
@@ -583,6 +637,18 @@ impl Esp32 {
     /// Quantas vezes o chip reiniciou (software ou watchdog).
     pub fn reinicios(&self) -> u64 {
         self.reinicios
+    }
+
+    /// Liga ou desliga o salto longo do tempo ocioso no ESP32 clássico (ligado por padrão; nos
+    /// outros chips não há salto próprio). Desligado, o esp32sim pula o ocioso no passo dele, de
+    /// 512 ciclos: a saída é a mesma, só mais lenta. Serve para testes e diagnóstico.
+    pub fn usar_salto_ocioso(&mut self, ligado: bool) {
+        self.salto_ocioso = ligado;
+    }
+
+    /// Quantos saltos longos do tempo ocioso o chip deu desde que foi criado.
+    pub fn saltos_ociosos(&self) -> u64 {
+        self.saltos
     }
 
     /// Bytes que o firmware escreveu na UART0 desde a última chamada.
@@ -810,23 +876,49 @@ fn boot_ram<S: Soc>(m: &mut Machine<S>, app: &elf::ElfApp) -> Result<(), String>
     Ok(())
 }
 
+/// Como o laço de `rodar` trata o tempo ocioso de um chip.
+struct Salto<S: Soc> {
+    /// Passos de agendamento por chamada a `Machine::run` (`u64::MAX` = só a fatia limita).
+    passos: u64,
+    /// Anda o tempo ocioso até o alvo, antes de cada chamada a `Machine::run` ([`ocioso`]).
+    /// Soma em `saltos` cada salto longo que der.
+    saltar: fn(&mut Machine<S>, u64, &mut u64) -> Option<Stop>,
+}
+
+impl<S: Soc> Salto<S> {
+    /// Sem salto próprio: o esp32sim pula o ocioso sozinho, no passo dele (`IDLE_CHUNK`).
+    const NENHUM: Self = Salto {
+        passos: u64::MAX,
+        saltar: |_, _, _| None,
+    };
+}
+
 /// Anda até `ciclos` à frente, em fatias de `fatia` ciclos, recolhendo a UART0 a cada fatia.
+/// Antes de cada fatia, `salto` pode avançar de uma vez o tempo em que os núcleos dormem.
+#[allow(clippy::too_many_arguments)]
 fn rodar<S: Soc>(
     m: &mut Machine<S>,
     ciclos: u64,
     fatia: u64,
     pela_rom: bool,
     uart0: &mut Vec<u8>,
+    saltos: &mut u64,
     reinicios: &mut u64,
+    salto: Salto<S>,
 ) -> Result<(), String> {
     let alvo = m.bus.cycles().saturating_add(ciclos);
     loop {
-        let agora = m.bus.cycles();
-        if agora >= alvo {
-            return Ok(());
-        }
-        m.max_cycles = alvo.min(agora.saturating_add(fatia));
-        let parada = m.run(u64::MAX);
+        let parada = match (salto.saltar)(m, alvo, saltos) {
+            Some(parada) => parada,
+            None => {
+                let agora = m.bus.cycles();
+                if agora >= alvo {
+                    return Ok(());
+                }
+                m.max_cycles = alvo.min(agora.saturating_add(fatia));
+                m.run(salto.passos)
+            }
+        };
         uart0.append(&mut m.console.uart0);
         // `console.all` guarda tudo de novo; não precisamos dele.
         m.console.all.clear();
