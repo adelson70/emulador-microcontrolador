@@ -81,10 +81,11 @@ O processo do `mcp` tem de rodar com o mesmo usuário do app.
 | Laboratório | `laboratorio_novo`, `laboratorio_renomear`, `laboratorio_salvar`, `laboratorio_abrir`, `desfazer` | arquivo `.json`; depois de salvo, toda mudança é gravada sozinha |
 | Importar | `laboratorio_importar` | projeto do Wokwi, Fritzing, SimulIDE, Arduino IDE ou PlatformIO vira um ESP32 **novo** (ver abaixo) |
 | Exportar | `laboratorio_exportar` | a bancada de um ESP32 como `diagram.json` do Wokwi ou netlist `.net` do KiCad; não altera o laboratório |
-| Mapa | `dispositivo_adicionar`, `dispositivo_editar`, `dispositivo_remover`, `dispositivo_clonar` | ESP32, Arduino Uno, Raspberry Pi Pico, roteador, switch, broker MQTT, servidor HTTP, PC, celular, nuvens; clonar N com MAC/IP próprios |
+| Mapa | `dispositivo_adicionar`, `dispositivo_editar`, `dispositivo_remover`, `dispositivo_clonar` | ESP32 (DevKit V1, S3, C3, C6), Arduino Uno e Mega, Raspberry Pi Pico, roteador, switch, broker MQTT, servidor HTTP, PC, celular, nuvens; clonar N com MAC/IP próprios |
 | Rede | `rede_conectar`, `rede_desconectar`, `rede_configurar` | Wi-Fi/cabo; DHCP por roteador (10.0.2.x, 10.0.3.x…); switch transparente; IP fixo; modo isolada/nat/publicada/ponte |
 | Rede viva | `rede_estado`, `rede_wifi`, `rede_publicar`, `eventos`, `simulacao` | rede ligada à execução: membros e IPs, SSID/senha do roteador, porta do PC para um dispositivo, eventos de pacote, modo Simulação (ver "Rede e Simulação") |
-| Bancada | `peca_adicionar`, `peca_editar`, `peca_remover` | 18 peças; **encaixe** nos furos da protoboard (`{"A":"e12","K":"e13"}`) ou solta |
+| Aula e sessão | `aula_abrir`, `aula_corrigir`, `aula_fechar`, `sessao_gravar`, `sessao_parar`, `sessao_reproduzir` | roteiro de aula com nota 0–100; gravar e reproduzir sessão no relógio emulado (ver "Aula e sessão") |
+| Bancada | `peca_adicionar`, `peca_editar`, `peca_remover` | 31 peças (motores, passo, A4988, encoder, teclado 4x4, 7 segmentos, BME280, DS18B20, GPS, UART…); **encaixe** nos furos da protoboard (`{"A":"e12","K":"e13"}`) ou solta |
 | | `fio_ligar`, `fio_remover` | `placa:<pino>` (aceita `D2`, `GPIO2`, `VP`, `TX0`…), `protoboard:<furo>` (`a12`, `t-5`, `b+30`), `<peça>:<pino>` |
 | Tela | `vista_mostrar`, `dizer` | levar o usuário a uma vista; narrar |
 | Firmware | `firmware_carregar`, `compilar` | gravar um firmware no microcontrolador; compilar um sketch (e gravar) — ver "Executar" |
@@ -251,6 +252,28 @@ Limites:
 - ESP-NOW de firmware real ainda não sai do esp32sim (falta o quadro de ação); o ESP-NOW da
   rede funciona entre estações virtuais.
 - Na Simulação, `executar` continua permitido e solta o relógio do dispositivo.
+
+## Aula e sessão (fase 5, `servidor/src/aula.rs` sobre o crate `sessao`)
+
+| Ferramenta | Argumentos | Devolve |
+|---|---|---|
+| `aula_abrir` | `caminho` (roteiro.json) **ou** `roteiro` (objeto ou texto) | `titulo`, `enunciado`, `placa`, `duracao_s`, `checagens` (`id`, `descricao`, `peso`) |
+| `aula_corrigir` | `firmware` (opcional, como no `firmware_carregar`) | `Relatorio`: `aprovado`, `nota` (0–100), `itens` (`ok` + `detalhe`), `avisos`, `texto` |
+| `aula_fechar` | — | — |
+| `sessao_gravar` | — | `{gravando: true}` |
+| `sessao_parar` | `nome` (padrão: nome do laboratório) | `caminho`, `comandos`, `eventos`, `fim_s` |
+| `sessao_reproduzir` | `caminho` (arquivo ou nome salvo) | `igual`, `divergencia`, `eventos`, `serial` |
+
+- `aula_corrigir` sem `firmware` usa o último `firmware_carregar` do dispositivo da aula. Sem
+  nenhum, só a montagem é conferida e o relatório avisa. Com firmware, roda `duracao_s` num
+  relógio emulado próprio (não mexe na execução da tela): a nota é a mesma em qualquer PC.
+- A gravação anota cada comando que muda algo com o tempo emulado da execução. Leituras
+  (`serial_ler`, `pino_ler`, `estado`…) e ações de rede ficam de fora (o `Ensaio` não tem rede).
+- `sessao_parar` refaz a sessão no relógio emulado antes de salvar: a reprodução dá igual por
+  construção. Arquivo em `<pasta privada do usuário>/sessoes/<nome>.sessao.json` (nome só com
+  letras, números, `-` e `_`). Roteiro e sessão aceitos até 8 MiB.
+- Na interface: aba lateral **Aula** (Abrir aula…, Corrigir, Fechar; enunciado e lista de
+  checagens com ✓/✗ e o motivo) e botões **Gravar**/**Reproduzir…** na barra de execução.
 
 ## Importar (`laboratorio_importar`, D19)
 

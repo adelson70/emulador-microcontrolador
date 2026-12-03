@@ -312,3 +312,78 @@ fn ssd1306_recebe_pixels_pelo_i2c_da_bancada() {
     let png = b.tela(Some(&id), "png").unwrap();
     assert!(png["png_base64"].as_str().unwrap().starts_with("iVBOR"));
 }
+
+/// Toda peça do catálogo do laboratório que tem comportamento no crate `pecas` tem os mesmos
+/// pinos nos dois lugares (senão o fio do laboratório não acha o pino da peça).
+#[test]
+fn catalogo_do_laboratorio_bate_com_o_crate_pecas() {
+    for t in laboratorio::catalogo::PECAS {
+        if let Some(info) = pecas::info(t.id) {
+            assert_eq!(t.pinos, info.pinos, "pinos de {}", t.id);
+        }
+    }
+    // As peças da fase 4 trazem todas as propriedades ajustáveis no catálogo (as antigas têm
+    // algumas só de execução, como `pressionado` do botão).
+    for t in laboratorio::catalogo::PECAS.iter().skip(18) {
+        if let Some(info) = pecas::info(t.id) {
+            let padrao = t.propriedades_padrao();
+            for p in info.propriedades {
+                assert!(
+                    padrao.get(p.nome).is_some(),
+                    "{}: propriedade {} sem valor padrão no catálogo",
+                    t.id,
+                    p.nome
+                );
+            }
+        }
+    }
+    for id in [
+        "l298n",
+        "motor-dc",
+        "motor-passo-28byj48",
+        "a4988",
+        "touch-esp32",
+        "encoder-ky040",
+        "teclado-4x4",
+        "display-7seg",
+        "display-7seg-4",
+        "bme280",
+        "ds18b20",
+        "gps-neo6m",
+        "uart",
+    ] {
+        assert!(
+            laboratorio::catalogo::tipo_peca(id).is_some(),
+            "{id} no catálogo"
+        );
+        assert!(pecas::info(id).is_some(), "{id} no crate pecas");
+    }
+}
+
+/// O display de 7 segmentos (cátodo comum) mostra o "1" quando o chip liga B e C.
+#[test]
+fn display_7seg_acende_os_segmentos_pela_bancada() {
+    let (lab, disp, id) = lab_com(
+        "display-7seg",
+        &[
+            ("@:A", "placa:GPIO13"),
+            ("@:B", "placa:GPIO12"),
+            ("@:C", "placa:GPIO14"),
+            ("@:COM", "placa:GND"),
+        ],
+    );
+    let roteiro = vec![
+        ev(0, 13, ModoMcu::Saida(false)),
+        ev(0, 12, ModoMcu::Saida(true)),
+        ev(0, 14, ModoMcu::Saida(true)),
+    ];
+    let mut b = bancada(Falso::novo(roteiro).0, &lab, &disp);
+    // o display mostra a média de uma janela de 20 ms (persistência da visão)
+    b.avancar_ate(Instante::de_ms(30));
+    let e = b.estado();
+    let v = &e["pecas"][id.as_str()];
+    let bits =
+        execucao::base64::decodificar(v["bits_base64"].as_str().expect("bits do display")).unwrap();
+    // uma linha por dígito: a b c d e f g dp, MSB primeiro
+    assert_eq!(bits, vec![0b0110_0000], "estado: {v}");
+}

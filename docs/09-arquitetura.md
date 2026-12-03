@@ -21,8 +21,10 @@ emulador-microcontrolador/
 │                         esboço do editor gravado em <pasta privada>/esbocos/;
 │                         rede_lab.rs: ações rede_estado/rede_wifi/rede_publicar/eventos/
 │                         simulacao, mensagem WS `rede` (100 ms), tarefa que anda a rede;
+│                         aula.rs: aula_abrir/aula_corrigir/aula_fechar e sessao_gravar/
+│                         sessao_parar/sessao_reproduzir sobre o crate `sessao`;
 │                         App::novo bloqueia a própria porta na rede do lab (EMU-SA-01);
-│                         testes/seguranca_rede.rs
+│                         testes/seguranca_rede.rs, testes/aula_sessao.rs
 ├── execucao/             firmware rodando no laboratório: mcu.rs (trait McuLigado sobre
 │                         Microcontrolador), adaptadores esp32.rs, avr.rs, rp2040.rs; bancada.rs
 │                         (chip ↔ netlist ↔ eletrica + pecas, fila de eventos, sondas, captura

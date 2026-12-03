@@ -3421,6 +3421,7 @@ dependencies = [
  "rede",
  "serde",
  "serde_json",
+ "sessao",
  "tokio",
 ]
 

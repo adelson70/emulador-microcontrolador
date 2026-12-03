@@ -223,7 +223,8 @@ pub fn criar_mcu_com_mac(
     criar_chip(placa.chip, None, mac)
 }
 
-/// Cria o chip pelo nome (`esp32`, `esp32s3`, `atmega328p`, `rp2040`). `placa_esp32` escolhe a
+/// Cria o chip pelo nome (`esp32`, `esp32s3`, `esp32c3`, `esp32c6`, `atmega328p`, `atmega2560`,
+/// `rp2040`). `placa_esp32` escolhe a
 /// placa do ESP32 (`devkit-v1`…).
 pub fn criar_por_chip(chip: &str, placa_esp32: Option<&str>) -> Result<Box<dyn McuLigado>, String> {
     criar_chip(chip, placa_esp32, None)
@@ -235,7 +236,7 @@ fn criar_chip(
     mac: Option<[u8; 6]>,
 ) -> Result<Box<dyn McuLigado>, String> {
     match chip.to_ascii_lowercase().replace(['-', '_'], "").as_str() {
-        "esp32" | "esp32s3" | "s3" => {
+        "esp32" | "esp32s3" | "s3" | "esp32c3" | "c3" | "esp32c6" | "c6" => {
             let c: mcu_esp32::Chip = chip.parse()?;
             let placa = match placa_esp32 {
                 Some(id) => Placa::buscar(id)
@@ -248,7 +249,7 @@ fn criar_chip(
         "atmega2560" | "arduinomega" => Ok(Box::new(Avr::mega())),
         "rp2040" | "pico" => Ok(Box::new(Pico::novo())),
         outro => Err(format!(
-            "chip desconhecido: {outro} (use esp32, esp32s3, atmega328p, atmega2560 ou rp2040)"
+            "chip desconhecido: {outro} (use esp32, esp32s3, esp32c3, esp32c6, atmega328p, atmega2560 ou rp2040)"
         )),
     }
 }

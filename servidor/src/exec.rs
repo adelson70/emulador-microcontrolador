@@ -85,10 +85,16 @@ fn ler_nivel(v: &Value) -> Result<Option<bool>, String> {
     }
 }
 
-fn fqbn_padrao(familia: &str) -> Option<&'static str> {
-    match familia {
-        "avr" => Some("arduino:avr:uno"),
+/// Placa do arduino-cli para o chip da placa do laboratório (sem `fqbn` no pedido).
+fn fqbn_padrao(chip: &str) -> Option<&'static str> {
+    match chip {
+        "atmega328p" => Some("arduino:avr:uno"),
+        "atmega2560" => Some("arduino:avr:mega:cpu=atmega2560"),
         "rp2040" => Some("rp2040:rp2040:rpipico"),
+        "esp32" => Some("esp32:esp32:esp32"),
+        "esp32s3" => Some("esp32:esp32:esp32s3"),
+        "esp32c3" => Some("esp32:esp32:esp32c3"),
+        "esp32c6" => Some("esp32:esp32:esp32c6"),
         _ => None,
     }
 }
@@ -436,7 +442,7 @@ impl App {
                 };
                 let fqbn = fqbn.or_else(|| {
                     alvo.as_ref()
-                        .and_then(|(_, p)| fqbn_padrao(p.familia))
+                        .and_then(|(_, p)| fqbn_padrao(p.chip))
                         .map(str::to_string)
                 });
                 let r = bloqueante(move || {

@@ -37,6 +37,9 @@
     <button id="btn-executar" class="acao-exec" title="Executar">&#9654; Executar</button>
     <button id="btn-pausar" class="acao-exec" title="Pausar">&#10074;&#10074; Pausar</button>
     <button id="btn-reiniciar" class="acao-exec" title="Reiniciar (fica pausado)">&#10227; Reiniciar</button>
+    <span class="separador"></span>
+    <button id="btn-gravar" title="Gravar a sessão (comandos com o tempo emulado) para reproduzir depois">&#9679; Gravar</button>
+    <button id="btn-reproduzir" title="Reproduzir uma sessão gravada e conferir se dá igual">Reproduzir…</button>
     <label class="opcao">Velocidade
       <select id="vel-exec" title="Velocidade do relógio emulado">
         <option value="1" selected>1× tempo real</option>
@@ -125,6 +128,7 @@
         <button class="aba-lat" data-aba="codigo">Código</button>
         <button class="aba-lat" data-aba="peca">Peça</button>
         <button class="aba-lat ativa" data-aba="atividade">Atividade</button>
+        <button class="aba-lat" data-aba="aula">Aula</button>
       </nav>
       <div class="painel-lat oculto" id="lat-codigo">
         <div class="linha-codigo">
@@ -137,6 +141,14 @@
       </div>
       <div class="painel-lat oculto" id="lat-peca">
         <div id="peca-props"><p class="dica">Selecione uma peça na bancada.</p></div>
+      </div>
+      <div class="painel-lat oculto" id="lat-aula">
+        <div class="linha-codigo">
+          <button id="aula-abrir" title="Abrir o roteiro de uma aula (roteiro.json)">Abrir aula…</button>
+          <button id="aula-corrigir" class="primario" title="Conferir a montagem e o firmware carregado" disabled>Corrigir</button>
+          <button id="aula-fechar" title="Fechar a aula" disabled>Fechar</button>
+        </div>
+        <div id="aula-conteudo"><p class="dica">Abra um roteiro de aula (veja exemplos/aulas). A correção confere a montagem e, com firmware carregado, roda o tempo da aula no relógio emulado.</p></div>
       </div>
       <div class="painel-lat" id="lat-atividade">
         <h3>Avisos <span id="n-avisos" class="contador">0</span></h3>

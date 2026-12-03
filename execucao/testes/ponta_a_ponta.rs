@@ -133,6 +133,40 @@ fn avr_pisca_pb5_e_o_led_da_bancada_muda() {
     assert_eq!(pino["modo"], "saida");
 }
 
+/// No Mega o LED da placa (D13) é o PB7 e a RAM termina em 0x21FF.
+fn pisca_pb7_mega() -> Vec<u16> {
+    let mut p = pisca_pb5();
+    p[0] = 0xE201; // ldi r16,0x21 (SPH)
+    p[4] = 0x9A27; // sbi DDRB,7
+    p[5] = 0x9A2F; // sbi PORTB,7
+    p[7] = 0x982F; // cbi PORTB,7
+    p
+}
+
+#[test]
+fn mega_pisca_d13_e_o_led_da_bancada_muda() {
+    let (lab, disp) = lab_com_led("arduino-mega", "D13");
+    let led = lab.pecas[1].id.clone();
+    let placa = placa_de("arduino-mega").unwrap();
+    let s = Sessao::criar(placa, firmware_hex(&pisca_pb7_mega()), &lab, &disp).unwrap();
+    let (mut acesos, mut apagados) = (0, 0);
+    for _ in 0..40 {
+        s.executar(Some(0.0), Some(0.0003)).unwrap();
+        s.esperar_fim(Duration::from_secs(10)).unwrap();
+        if aceso(&s, &led) {
+            acesos += 1;
+        } else {
+            apagados += 1;
+        }
+    }
+    assert!(
+        acesos >= 5 && apagados >= 5,
+        "acesos={acesos} apagados={apagados}"
+    );
+    assert_eq!(s.pino_ler("D13").unwrap()["modo"], "saida");
+    assert_eq!(s.pino_ler("A15").unwrap()["modo"], "entrada");
+}
+
 #[test]
 fn avr_botao_e_lido_pelo_firmware() {
     // lê PD2 (com pull-up) e copia para PB5: LED acende quando o botão fecha
@@ -275,4 +309,49 @@ fn pico_pisca_gp25_e_o_led_da_bancada_muda() {
         "acesos={acesos} apagados={apagados}"
     );
     assert_eq!(s.pino_ler("GP25").unwrap()["modo"], "saida");
+}
+
+/// ROM de um chip RISC-V (C3/C6): sem ela o teste avisa e passa, a não ser com
+/// `EMULADOR_EXIGIR_ROM`.
+fn rom_do_chip(chip: mcu_esp32::Chip) -> bool {
+    let achada = mcu_esp32::rom::localizar(chip).is_some();
+    if !achada {
+        assert!(
+            std::env::var_os("EMULADOR_EXIGIR_ROM").is_none(),
+            "EMULADOR_EXIGIR_ROM está ligado e a ROM {} não foi achada",
+            chip.arquivo_rom()
+        );
+        eprintln!("PULADO: ROM {} não encontrada", chip.arquivo_rom());
+    }
+    achada
+}
+
+/// O hello_world do ESP-IDF roda no laboratório, na DevKit do chip, e chega na serial.
+fn hello_riscv_no_laboratorio(chip: mcu_esp32::Chip, tipo: &str, pasta: &str) {
+    if !rom_do_chip(chip) {
+        return;
+    }
+    let (lab, disp) = lab_com_led(tipo, "GPIO4");
+    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../mcus/esp32/testes")
+        .join(pasta);
+    let fw = ler_firmware("esp32", dir.to_str(), None, None, None, None).expect("firmware");
+    let placa = placa_de(tipo).unwrap();
+    let s = Sessao::criar(placa, fw, &lab, &disp).unwrap();
+    s.executar(Some(0.0), None).unwrap();
+    let lido = s
+        .serial_esperar("Hello world!", Duration::from_secs(300))
+        .expect("o firmware imprime 'Hello world!'");
+    assert!(lido.contains("Hello world!"));
+    s.pausar().unwrap();
+}
+
+#[test]
+fn esp32c3_hello_world_roda_no_laboratorio() {
+    hello_riscv_no_laboratorio(mcu_esp32::Chip::Esp32C3, "esp32-c3-devkitm-1", "hello-c3");
+}
+
+#[test]
+fn esp32c6_hello_world_roda_no_laboratorio() {
+    hello_riscv_no_laboratorio(mcu_esp32::Chip::Esp32C6, "esp32-c6-devkitc-1", "hello-c6");
 }

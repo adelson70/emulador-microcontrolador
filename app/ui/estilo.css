@@ -196,3 +196,13 @@ main { grid-template-columns: 200px 1fr 380px; }
 #cursor-html .etiqueta { fill: var(--agente); }
 #cursor-html .etiqueta-texto { fill: #fff; font-size: 12px; font-weight: 700; text-anchor: middle; font-family: Inter, "Segoe UI", sans-serif; }
 .onda-html { position: fixed; z-index: 29; pointer-events: none; border: 3px solid var(--agente); border-radius: 50%; transform: translate(-50%, -50%); }
+
+/* Aula e gravação de sessão */
+#lat-aula .enunciado { white-space: pre-wrap; line-height: 1.45; margin: 6px 0 10px; }
+#lat-aula .nota { font-weight: 600; margin: 8px 0; }
+#lat-aula .nota.ok, #lat-aula li.ok { color: var(--ok); }
+#lat-aula .nota.falhou, #lat-aula li.falhou { color: var(--erro); }
+#lat-aula ul.checagens { list-style: none; padding: 0; margin: 0; }
+#lat-aula ul.checagens li { padding: 4px 0; border-bottom: 1px solid var(--borda); }
+#lat-aula ul.checagens li .dica { color: inherit; opacity: .75; margin: 2px 0 0 14px; }
+#btn-gravar.gravando { color: var(--erro); border-color: var(--erro); }

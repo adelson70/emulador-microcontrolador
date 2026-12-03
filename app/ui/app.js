@@ -36,6 +36,8 @@ const DESENHO_PLACA = {
   'esp32-devkit-v1': { x: 60, y: 110, w: 170, h: 470, topo: 48, passo: 27, cor: '#1C1C1C', led: 'GPIO2', corLed: '#2B5BB8' },
   'arduino-uno': { x: 45, y: 80, w: 200, h: 540, topo: 150, passo: 23, cor: '#00878F', led: 'D13', corLed: '#E8B417' },
   'raspberry-pi-pico': { x: 60, y: 92, w: 200, h: 540, topo: 60, passo: 24, cor: '#1E7A3C', led: 'GP25', corLed: '#3CC46F' },
+  // Mega 2560: 80 pinos em duas colunas (o conector duplo D22–D53 dividido em pares e ímpares).
+  'arduino-mega': { x: 45, y: 40, w: 210, h: 612, topo: 42, passo: 13.4, cor: '#00878F', led: 'D13', corLed: '#E8B417' },
 };
 // DevKits novas da Espressif (S3, C3, C6): desenho genérico montado a partir do catálogo, com o
 // nome do módulo e da placa na serigrafia. O LED delas é RGB (WS2812) e ainda não acende.
@@ -86,7 +88,7 @@ function serigrafia(n, tipo = 'esp32-devkit-v1') {
     return n.startsWith('GPIO') ? 'D' + n.slice(4) : n;
   }
   const g = desenhoPlaca(tipo), det = g.generico && g.det;
-  if (!det) return /^GND\d$/.test(n) ? 'GND' : n;
+  if (!det) return /^GND\d$/.test(n) ? 'GND' : n.replace(/_\d+$/, '');
   if (det.uart0[0] === n) return 'TX';
   if (det.uart0[1] === n) return 'RX';
   const sem = n.replace(/_\d+$/, '').replace(/^(GND|NC)\d+$/, '$1');
@@ -126,8 +128,41 @@ const PINOS_LOCAIS = {
 };
 const OFFSET_ENCAIXE = { led: [0, -28], resistor: [0, 0], botao: [0, 0], 'led-rgb': [0, -30], ldr: [0, -26], ntc: [0, -24], buzzer: [0, -28], ssd1306: [0, 46], servo: [50, 0], rele: [44, 0], neopixel: [0, -26], mpu6050: [0, -26], sdcard: [0, -36], 'lcd1602-i2c': [92, 0], 'lcd2004-i2c': [112, 0] };
 
+// Peças sem desenho próprio (as da fase 4 e as declarativas): caixa com o nome curto e os pinos
+// do catálogo em fila embaixo, 10 px entre eles.
+const CAIXA_GENERICA = {
+  l298n: { w: 130, h: 60, nome: 'L298N', cor: '#C0392B' },
+  'motor-dc': { w: 52, h: 52, nome: 'Motor', cor: '#8E9AA6', redondo: true },
+  'motor-passo-28byj48': { w: 70, h: 70, nome: '28BYJ-48', cor: '#D4A72C', redondo: true },
+  a4988: { w: 120, h: 44, nome: 'A4988', cor: '#2E7D32' },
+  'touch-esp32': { w: 40, h: 40, nome: 'Toque', cor: '#B8BCC2' },
+  'encoder-ky040': { w: 56, h: 56, nome: 'KY-040', cor: '#1F4E8C', redondo: true },
+  'teclado-4x4': { w: 96, h: 104, nome: '', cor: '#2B2B2B' },
+  'display-7seg': { w: 52, h: 74, nome: '', cor: '#1C1C1C' },
+  'display-7seg-4': { w: 132, h: 62, nome: '', cor: '#1C1C1C' },
+  bme280: { w: 60, h: 40, nome: 'BME280', cor: '#6A1B9A' },
+  ds18b20: { w: 34, h: 40, nome: 'DS18B20', cor: '#1C1C1C' },
+  'gps-neo6m': { w: 70, h: 54, nome: 'GPS', cor: '#1565C0' },
+  uart: { w: 60, h: 40, nome: 'UART', cor: '#455A64' },
+};
+function caixaGenerica(tipo) {
+  const c = CAIXA_GENERICA[tipo];
+  if (c) return c;
+  const tp = catalogo && catalogo.pecas.find((t) => t.id === tipo);
+  const n = tp ? tp.pinos.length : 2;
+  return { w: Math.max(44, n * 10 + 10), h: 36, nome: (tp ? tp.nome : tipo).split(' ')[0], cor: '#607D8B' };
+}
+function pinosLocais(tipo) {
+  if (PINOS_LOCAIS[tipo]) return PINOS_LOCAIS[tipo];
+  const tp = catalogo && catalogo.pecas.find((t) => t.id === tipo);
+  if (!tp) return {};
+  const c = caixaGenerica(tipo), n = tp.pinos.length, r = {};
+  tp.pinos.forEach((nome, k) => { r[nome] = [(k - (n - 1) / 2) * 10, c.h / 2 + 10]; });
+  return r;
+}
+
 function geometriaPeca(p) {
-  const locais = PINOS_LOCAIS[p.tipo] || {};
+  const locais = pinosLocais(p.tipo);
   const nomes = Object.keys(locais);
   const enc = p.encaixe || {};
   const fixos = {};
@@ -306,6 +341,17 @@ function desenharPlaca(tipo) {
     el('rect', { x: x + 70, y: y + 470, width: 60, height: 22, rx: 3, fill: '#D9D9D4' }, grupo);
     txt(x + 100, y + 485, 'RESET', { tam: 8, fill: '#333' });
     txt(x + w - 52, y + 62, 'L', { tam: 9 });
+  } else if (tipo === 'arduino-mega') {
+    el('rect', { x: x + 22, y: y - 12, width: 54, height: 40, rx: 2, fill: '#B8BCC2' }, grupo);
+    el('rect', { x: x + 134, y: y - 8, width: 50, height: 32, rx: 3, fill: '#1C1C1C' }, grupo);
+    txt(x + w / 2, y + 150, 'MEGA', { tam: 26, negrito: true });
+    txt(x + w / 2, y + 168, '2560', { tam: 12 });
+    txt(x + w / 2, y + 186, 'ARDUINO', { tam: 10 });
+    el('rect', { x: x + w / 2 - 30, y: y + 260, width: 60, height: 60, rx: 3, fill: '#1C1C1C' }, grupo);
+    txt(x + w / 2, y + 294, 'ATmega2560', { tam: 7 });
+    el('rect', { x: x + w / 2 - 30, y: y + 520, width: 60, height: 20, rx: 3, fill: '#D9D9D4' }, grupo);
+    txt(x + w / 2, y + 534, 'RESET', { tam: 8, fill: '#333' });
+    txt(x + w / 2 + 22, y + 64, 'L', { tam: 9 });
   } else if (tipo === 'raspberry-pi-pico') {
     el('rect', { x: x + w / 2 - 20, y: y - 10, width: 40, height: 22, rx: 3, fill: '#B8BCC2' }, grupo);
     el('rect', { x: x + w / 2 - 28, y: y + 220, width: 56, height: 56, rx: 3, fill: '#1C1C1C' }, grupo);
@@ -346,8 +392,8 @@ function desenharPlaca(tipo) {
   for (const [lista, esq] of [[l.esq, true], [l.dir, false]]) {
     for (const n of lista) {
       const p = posPinoPlaca(n, tipo);
-      el('text', { x: esq ? p.x + 12 : p.x - 12, y: p.y + 3.5, class: 'placa-texto', 'text-anchor': esq ? 'start' : 'end' }, grupo, serigrafia(n, tipo));
-      el('circle', { cx: p.x, cy: p.y, r: g.passo < 27 ? 4.5 : 5, class: 'pino' + (fioPendente === 'placa:' + n ? ' marcado' : ''), 'data-ponto': 'placa:' + n, 'data-pino': n }, grupo).appendChild(titulo(n));
+      el('text', { x: esq ? p.x + 12 : p.x - 12, y: p.y + 3.5, class: 'placa-texto', 'text-anchor': esq ? 'start' : 'end', style: g.passo < 16 ? 'font-size:8px;' : null }, grupo, serigrafia(n, tipo));
+      el('circle', { cx: p.x, cy: p.y, r: g.passo < 16 ? 4 : g.passo < 27 ? 4.5 : 5, class: 'pino' + (fioPendente === 'placa:' + n ? ' marcado' : ''), 'data-ponto': 'placa:' + n, 'data-pino': n }, grupo).appendChild(titulo(n));
     }
   }
 }
@@ -355,6 +401,7 @@ function posLedPlaca(tipo) {
   const g = desenhoPlaca(tipo);
   if (tipo === 'arduino-uno') return { x: g.x + g.w - 52, y: g.y + 72 };
   if (tipo === 'raspberry-pi-pico') return { x: g.x + g.w / 2, y: g.y + 42 };
+  if (tipo === 'arduino-mega') return { x: g.x + g.w / 2 + 22, y: g.y + 74 };
   if (g.generico) return { x: g.x + g.w / 2 - 13, y: g.y + 155 };
   return { x: g.x + 85, y: g.y + 398 };
 }
@@ -465,8 +512,25 @@ function desenharPeca(p) {
       corpo('circle', { r: 9, fill: '#E8B417', stroke: '#A07C10' });
       el('path', { d: 'M-6 -2 L-3 2 L0 -2 L3 2 L6 -2', stroke: '#7B3F00', fill: 'none', 'stroke-width': 1.5 }, c);
       break;
-    default:
-      corpo('rect', { x: -20, y: -20, width: 40, height: 40, fill: '#999' });
+    default: {
+      const k = caixaGenerica(p.tipo);
+      if (k.redondo) corpo('circle', { r: k.w / 2, fill: k.cor });
+      else corpo('rect', { x: -k.w / 2, y: -k.h / 2, width: k.w, height: k.h, rx: 4, fill: k.cor });
+      if (p.tipo === 'teclado-4x4') {
+        const teclas = '123A456B789C*0#D';
+        for (let i = 0; i < 16; i++) {
+          const tx = -36 + (i % 4) * 24, ty = -40 + Math.floor(i / 4) * 24;
+          el('rect', { x: tx - 9, y: ty - 9, width: 18, height: 18, rx: 3, fill: /[A-D]/.test(teclas[i]) ? '#C0392B' : '#3F6FB5' }, c);
+          el('text', { x: tx, y: ty + 4, class: 'valor-vivo', 'text-anchor': 'middle', fill: '#fff' }, c, teclas[i]);
+        }
+      } else if (p.tipo === 'display-7seg' || p.tipo === 'display-7seg-4') {
+        // segmentos apagados; os acesos vêm do estado da execução (execucao.js)
+        const nd = p.tipo === 'display-7seg' ? 1 : 4;
+        for (let d = 0; d < nd; d++) desenharDigito7(c, (d - (nd - 1) / 2) * 30, 0, 0, '#3A1414');
+      } else if (k.nome) {
+        el('text', { x: 0, y: k.redondo ? 4 : -k.h / 2 + 13, class: 'valor-vivo', 'text-anchor': 'middle', fill: '#fff' }, c, k.nome);
+      }
+    }
   }
   // parte que muda com a execução (brilho do LED, tela, ângulo do servo…): execucao.js
   const vivo = el('g', { 'data-vivo': p.id }, c);
@@ -475,8 +539,19 @@ function desenharPeca(p) {
     const ponto = `${p.id}:${n}`;
     el('circle', { cx: q.x, cy: q.y, r: 3.5, class: 'pino' + (fioPendente === ponto ? ' marcado' : ''), 'data-ponto': ponto }, g).appendChild(titulo(ponto));
   }
-  const acima = { ssd1306: 44, 'lcd1602-i2c': 38, 'lcd2004-i2c': 54, sdcard: 38 }[p.tipo] || 30;
+  const acima = { ssd1306: 44, 'lcd1602-i2c': 38, 'lcd2004-i2c': 54, sdcard: 38 }[p.tipo] || (PINOS_LOCAIS[p.tipo] ? 30 : caixaGenerica(p.tipo).h / 2 + 8);
   el('text', { x: geo.cx, y: geo.cy - acima, class: 'rotulo-peca', 'text-anchor': 'middle' }, g, p.id);
+}
+
+// Um dígito de 7 segmentos centrado em (x, y). `mascara`: bit 7 = a … bit 1 = g, bit 0 = dp.
+const SEGMENTOS_7 = [[-8, -20, 16, 4], [8, -18, 4, 16], [8, 2, 4, 16], [-8, 18, 16, 4], [-12, 2, 4, 16], [-12, -18, 4, 16], [-8, -1, 16, 4]];
+function desenharDigito7(g, x, y, mascara, cor) {
+  SEGMENTOS_7.forEach(([sx, sy, w, h], i) => {
+    const aceso = (mascara >> (7 - i)) & 1;
+    el('rect', { x: x + sx, y: y + sy, width: w, height: h, rx: 1.5, fill: aceso ? '#FF3B30' : cor, class: aceso ? 'segmento aceso' : 'segmento' }, g);
+  });
+  const dp = mascara & 1;
+  el('circle', { cx: x + 15, cy: y + 21, r: 2, fill: dp ? '#FF3B30' : cor }, g);
 }
 
 function sel(tipo, id) {

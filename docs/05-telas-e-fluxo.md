@@ -155,9 +155,9 @@ firmware_carregar ─► (pausado) ─► executar ─► rodando ─► pausar 
 ┌───────────────────────────────────────────────────────────────────────────────────┐
 │ emulador-mcu  Lab  [Mapa] [Bancada: ESP32 #1 ▾] [Importar] [Exportar]  … Agente ● │
 ├───────────────────────────────────────────────────────────────────────────────────┤
-│ Firmware… Compilar │ ▶ Executar  ❚❚ Pausar  ⟳ Reiniciar │ Velocidade 1× ▾ │ rodando · 0:04,20 │
+│ Firmware… Compilar │ ▶ Executar ❚❚ Pausar ⟳ Reiniciar │ ● Gravar Reproduzir… │ 1× ▾ │ rodando │
 ├──────────┬─────────────────────────────────────────────┬──────────────────────────┤
-│ Peças    │ placa (ESP32 / Uno / Pico) + protoboard     │ [Código] [Peça] [Ativid.]│
+│ Peças    │ placa (ESP32 / Uno / Mega / Pico) + proto.  │ [Código][Peça][Ativ.][Aula]│
 │          │ LED com brilho, OLED, LCD, servo, NeoPixel… │ editor com realce        │
 │          ├─────────────────────────────────────────────┤ Compilar (Ctrl+Enter)    │
 │          │ [Serial] [Plotter] [Lógica] [Compilação]    │                          │
@@ -170,7 +170,9 @@ firmware_carregar ─► (pausado) ─► executar ─► rodando ─► pausar 
   velocidade 1×, 0,5×, 0,1× ou máxima (muda na hora se estiver rodando). Selo com estado
   (`pausado`, `rodando`, `parado` com o motivo no título) e tempo emulado; nome do firmware e chip.
 - **Placas**: ESP32 DevKit V1 (preta), Arduino Uno (azul-petróleo, pinos de energia/analógicos à
-  esquerda e digitais à direita) e Raspberry Pi Pico (verde, 20 + 18 pinos). Os pinos vêm do
+  esquerda e digitais à direita), Arduino Mega 2560 (azul-petróleo, alta: A0–A15 e os pares
+  D22–D52 à esquerda, D0–D21 e D23–D53 à direita, LED em D13), Raspberry Pi Pico (verde, 20 + 18
+  pinos) e as DevKits ESP32-S3, C3 e C6 (desenhadas pelo catálogo). Os pinos vêm do
   catálogo (`placas`). O LED da placa (GPIO2, D13, GP25) acende pelo nível do pino.
 - **Peças vivas**: LED com brilho proporcional (`brilho`), LED RGB, botão (segurar com o mouse
   aperta quando há firmware), SSD1306 com o framebuffer (bits linha a linha), LCD 16x2/20x4 com o
@@ -178,6 +180,13 @@ firmware_carregar ─► (pausado) ─► executar ─► rodando ─► pausar 
   com as cores, DHT22 e HC-SR04 com o valor. Passar o mouse num pino mostra nível, tensão e modo.
 - **Peças novas desenhadas**: NTC, LCD 16x2 e 20x4 (I2C), NeoPixel, MPU6050, microSD e relé com
   6 pinos (VCC, GND, IN | NC, COM, NO).
+- **Peças da fase 4** (L298N, motor DC, motor de passo 28BYJ-48, A4988, touch, encoder KY-040,
+  teclado 4x4, display de 7 segmentos de 1 e 4 dígitos, BME280, DS18B20, GPS NEO-6M, UART):
+  desenho genérico (caixa com os pinos do catálogo); ao vivo, os segmentos acendem pelo
+  `bits_base64`, motores e encoder giram um ponteiro pelo `angulo`, L298N/teclado mostram texto,
+  touch destaca quando tocado e os sensores mostram as propriedades.
+- **Aula** (aba lateral): abrir o roteiro, Corrigir, lista de checagens com ✓/✗ e o motivo, nota
+  0–100. **Gravar**/**Reproduzir…** na barra de execução (ver [14](14-mcp-e-agente.md)).
 - **Serial**: saída da UART0, envio de texto (fim de linha LF, CR+LF ou nenhum), rolar, limpar. A
   interface lê com `serial_ler` + `desde` (posição absoluta): não rouba a leitura do agente.
 - **Plotter**: números de cada linha da serial (`1 2 3`, `a:1,b:2`), até 300 pontos por série.

@@ -315,15 +315,16 @@ Pronto:
 
 Falta:
 
-- **C3 e C6 no laboratório**: `execucao/src/firmware.rs` (`criar_chip`) só cria `esp32`/`esp32s3`
-  ("chip desconhecido: esp32c3"). ADC por placa em `execucao/src/bancada.rs` (`adc_do_pino` só
-  conhece o clássico; S3 ADC1 = GPIO1–10, C3 = GPIO0–4, C6 = GPIO0–6).
+- ~~**C3 e C6 no laboratório**~~ — feito na integração 3 (rumo à v1.0): `criar_chip` aceita
+  `esp32c3`/`esp32c6`, ADC por chip em `adc_do_pino`, FQBN por chip no `compilar` (antes S3/C3/C6
+  compilavam com o FQBN do clássico); testes `esp32c3/c6_hello_world_roda_no_laboratorio`.
 - RISC-V sem ELF e sem boot direto no app (esp32sim marca C3/C6 como *draft*); em debug rodam a
   ~0,1× do tempo real.
 - LED RGB (WS2812) das DevKits é desenhado mas não acende. Strapping do S3 sem o GPIO3 (JTAG).
 - PR no esp32sim (boot_core + STORE4) e depois tirar o remendo. Licença dos hellos S3/C3/C6
   suposta igual à do clássico (o esp32sim não publica NOTICE deles).
-- JIT x86_64, laboratório no servidor, gravar/reproduzir sessão, modo aula, hotspot.
+- ~~gravar/reproduzir sessão, modo aula~~ — no servidor, no MCP e na interface (integração 3).
+- JIT x86_64, laboratório no servidor, hotspot.
 
 **Marco v1.0:** fases 1–5 completas, auditoria de segurança feita, instaladores assinados (L9),
 Windows e Linux com os mesmos testes passando.
@@ -420,6 +421,18 @@ ignorados de propósito).
 Fica de fora: **app desktop Tauri e instaladores** (`fase/f2-desktop`, build pesado, só com ok do
 dono) e **JIT x86_64** (só o plano).
 
+## Integração 3 — rumo à v1.0 *03/12/2026*
+
+Pedido do dono: "preciso que implemente tudo até chegar na v1". Um agente só, sem paralelo.
+
+- App desktop Tauri (`fase/f2-desktop`) integrado ao workspace (`app/desktop`, clippy limpo).
+- Família ESP32 completa no laboratório (C3/C6), Mega no laboratório, ADC e FQBN por chip.
+- 13 peças da fase 4 no catálogo do laboratório e na interface (L298N, motor DC, 28BYJ-48,
+  A4988, touch, KY-040, teclado 4x4, 7 segmentos 1 e 4 dígitos, BME280, DS18B20, GPS, UART);
+  teste que o catálogo do laboratório e o crate `pecas` têm os mesmos pinos.
+- Modo aula e gravar/reproduzir sessão no servidor, MCP (6 ferramentas) e interface (aba Aula,
+  Gravar/Reproduzir).
+
 ## Fase 6 — ESP8266
 
 `mcus/esp8266` (NodeMCU, Wemos D1 mini, ESP-01 com firmware AT) [B3] — depois da pesquisa L16.
@@ -445,8 +458,9 @@ frequências e **ATmega2560 (Mega)** com PC de 22 bits, portas A–L, USART0–3
 ([f7-avr-mais](progresso/f7-avr-mais.md)).
 
 Os testes novos (25 de periféricos + 17 com HEX real do arduino-cli, inclusive Mega e 8/20 MHz)
-rodam desde a integração 2. Falta: placa Mega no catálogo do laboratório; HEX real não comparado
-com o avr8js nem com hardware.
+rodam desde a integração 2. Integração 3: **Arduino Mega 2560 no laboratório** (`arduino-mega`,
+70 pinos, apelidos SPI/I2C/RX1–3, A0–A15 = 54–69, desenho e exemplo no editor, FQBN
+`arduino:avr:mega:cpu=atmega2560`). Falta: HEX real não comparado com o avr8js nem com hardware.
 
 ## Fase 8 — RP2040 (Pico / Pico W)
 

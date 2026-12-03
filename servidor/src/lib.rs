@@ -20,6 +20,7 @@ use std::sync::Arc;
 use std::time::Duration;
 use tokio::sync::{broadcast, mpsc, oneshot, Mutex};
 
+mod aula;
 mod exec;
 mod rede_lab;
 pub mod sessao;
@@ -54,6 +55,8 @@ struct Interno {
     lab: Laboratorio,
     historico: Vec<Laboratorio>,
     arquivo: Option<PathBuf>,
+    /// Aula aberta, gravação em andamento e último firmware de cada dispositivo.
+    aula: aula::EstadoAula,
 }
 
 pub struct App {
@@ -109,6 +112,7 @@ impl App {
                 lab,
                 historico: vec![],
                 arquivo,
+                aula: Default::default(),
             }),
             tx,
             sessoes,
@@ -163,12 +167,16 @@ impl App {
     /// Executa um comando (JSON com `acao`). Devolve `{mensagem, dados}`.
     pub async fn executar(&self, ator: Ator, valor: Value) -> Result<Value, String> {
         self.garantir_rede().await;
+        let acao_txt = valor.get("acao").and_then(Value::as_str).unwrap_or("");
+        let eh_rede = rede_lab::ACOES.contains(&acao_txt);
+        // Aula e gravação de sessão: tratadas aqui (crate `sessao`).
+        if aula::ACOES.contains(&acao_txt) {
+            let (mensagem, dados) = self.executar_aula(valor).await?;
+            return Ok(json!({ "mensagem": mensagem, "dados": dados }));
+        }
+        self.anotar_comando(&valor, eh_rede).await;
         // Rede e modo Simulação: tratados aqui, sem passar pelo comando do laboratório.
-        if valor
-            .get("acao")
-            .and_then(Value::as_str)
-            .is_some_and(|a| rede_lab::ACOES.contains(&a))
-        {
+        if eh_rede {
             let (mensagem, dados) = self.executar_rede(valor).await?;
             return Ok(json!({ "mensagem": mensagem, "dados": dados }));
         }

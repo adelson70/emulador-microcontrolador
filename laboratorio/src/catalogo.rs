@@ -75,6 +75,15 @@ pub const DISPOSITIVOS: &[TipoDispositivo] = &[
         descricao: "ATmega328P a 16 MHz, 5 V, sem rede. Pinos D0–D13 e A0–A5; D13 tem o LED da placa.",
     },
     TipoDispositivo {
+        id: "arduino-mega",
+        nome: "Arduino Mega 2560 (ATmega2560)",
+        categoria: Categoria::Microcontrolador,
+        prefixo: "mega",
+        bancada: true,
+        recebe_ip: false,
+        descricao: "ATmega2560 a 16 MHz, 5 V, sem rede. Pinos D0–D53 e A0–A15; 4 seriais (D0/D1, D18/D19, D16/D17, D14/D15); I2C em D20/D21, SPI em D50–D53; D13 tem o LED da placa.",
+    },
+    TipoDispositivo {
         id: "raspberry-pi-pico",
         nome: "Raspberry Pi Pico (RP2040)",
         categoria: Categoria::Microcontrolador,
@@ -214,7 +223,32 @@ pub const PECAS: &[TipoPeca] = &[
     TipoPeca { id: "mpu6050", nome: "Acelerômetro/giroscópio MPU6050 (I2C)", pinos: &["VCC", "GND", "SCL", "SDA", "XDA", "XCL", "AD0", "INT"], propriedades_json: r#"{"ax":0,"ay":0,"az":1,"gx":0,"gy":0,"gz":0,"temperatura":25}"#,
         descricao: "Endereço 0x68 (AD0 em nível alto = 0x69). ax/ay/az em g, gx/gy/gz em °/s." },
     TipoPeca { id: "sdcard", nome: "Cartão microSD (SPI)", pinos: &["CS", "SCK", "DI", "DO", "VCC", "GND"], propriedades_json: r#"{"blocos":2048}"#,
-        descricao: "Modo SPI; cartão em branco de 1 MiB por padrão (propriedade blocos de 512 B)." },
+        descricao: "Modo SPI; cartão em branco de 1 MiB por padrão (propriedade blocos de 512 B)." },    TipoPeca { id: "l298n", nome: "Ponte H dupla L298N (módulo)", pinos: &["ENA", "IN1", "IN2", "IN3", "IN4", "ENB", "OUT1", "OUT2", "OUT3", "OUT4", "VCC", "GND"], propriedades_json: r#"{"jumper_ena":1,"jumper_enb":1}"#,
+        descricao: "IN1/IN2 e IN3/IN4 escolhem o sentido de cada motor; ENA/ENB com PWM controlam a velocidade (com o jumper, ficam sempre ligados). OUT1/OUT2 e OUT3/OUT4 vão aos motores." },
+    TipoPeca { id: "motor-dc", nome: "Motor DC", pinos: &["M1", "M2"], propriedades_json: r#"{"rpm_max":200,"constante_ms":50}"#,
+        descricao: "Gira conforme a tensão média entre M1 e M2 (use uma ponte H, nunca direto no pino)." },
+    TipoPeca { id: "motor-passo-28byj48", nome: "Motor de passo 28BYJ-48 com driver ULN2003", pinos: &["IN1", "IN2", "IN3", "IN4", "VCC", "GND"], propriedades_json: r#"{"meios_passos_volta":4096,"freq_max_hz":900}"#,
+        descricao: "IN1–IN4 na sequência de meio passo ou passo completo (biblioteca Stepper). 4096 meios passos por volta." },
+    TipoPeca { id: "a4988", nome: "Driver de passo A4988 com motor bipolar", pinos: &["EN", "MS1", "MS2", "MS3", "RST", "SLP", "STEP", "DIR", "VMOT", "VDD", "GND"], propriedades_json: r#"{"passos_volta":200}"#,
+        descricao: "Um pulso em STEP = um passo no sentido de DIR. MS1–MS3 escolhem o micropasso; EN em nível baixo liga; RST e SLP em nível alto." },
+    TipoPeca { id: "touch-esp32", nome: "Eletrodo de toque (touch do ESP32)", pinos: &["T"], propriedades_json: r#"{"tocado":0,"capacitancia_pf":20,"dedo_pf":80}"#,
+        descricao: "Ligue T num pino de touch do ESP32 (touchRead). Propriedade tocado = 1 simula o dedo." },
+    TipoPeca { id: "encoder-ky040", nome: "Encoder rotativo KY-040", pinos: &["CLK", "DT", "SW", "VCC", "GND"], propriedades_json: r#"{"posicao":0,"pressionado":0,"passo_ms":2}"#,
+        descricao: "CLK e DT em quadratura (20 posições por volta); SW fecha para GND ao apertar o eixo." },
+    TipoPeca { id: "teclado-4x4", nome: "Teclado matricial 4x4 (membrana)", pinos: &["R1", "R2", "R3", "R4", "C1", "C2", "C3", "C4"], propriedades_json: r#"{"tecla":0}"#,
+        descricao: "Linhas R1–R4 e colunas C1–C4 (biblioteca Keypad). Propriedade tecla: 0 = nenhuma, 1–16 = 1 2 3 A / 4 5 6 B / 7 8 9 C / * 0 # D." },
+    TipoPeca { id: "display-7seg", nome: "Display de 7 segmentos (1 dígito)", pinos: &["A", "B", "C", "D", "E", "F", "G", "DP", "COM"], propriedades_json: r#"{"anodo_comum":0}"#,
+        descricao: "Cátodo comum: COM no GND e um resistor por segmento. anodo_comum = 1 para o tipo ânodo comum (COM no VCC)." },
+    TipoPeca { id: "display-7seg-4", nome: "Display de 7 segmentos (4 dígitos multiplexados)", pinos: &["A", "B", "C", "D", "E", "F", "G", "DP", "DIG1", "DIG2", "DIG3", "DIG4"], propriedades_json: r#"{"anodo_comum":0}"#,
+        descricao: "Segmentos compartilhados; DIG1–DIG4 escolhem o dígito (multiplexação, biblioteca SevSeg)." },
+    TipoPeca { id: "bme280", nome: "Sensor BME280 (temperatura, pressão e umidade, I2C)", pinos: &["VCC", "GND", "SCL", "SDA", "CSB", "SDO"], propriedades_json: r#"{"temperatura":25.0,"pressao":1013.25,"umidade":50.0}"#,
+        descricao: "I2C no endereço 0x76 (SDO em GND) ou 0x77 (SDO em VCC); CSB em VCC. Pressão em hPa." },
+    TipoPeca { id: "ds18b20", nome: "Termômetro DS18B20 (1-Wire)", pinos: &["GND", "DQ", "VCC"], propriedades_json: r#"{"temperatura":22.0,"serie":1}"#,
+        descricao: "DQ precisa de um resistor de 4,7 kΩ para VCC (biblioteca DallasTemperature). serie muda o número de série (vários no mesmo fio)." },
+    TipoPeca { id: "gps-neo6m", nome: "Módulo GPS (NEO-6M, NMEA por UART)", pinos: &["VCC", "GND", "TX", "RX"], propriedades_json: r#"{"latitude":-28.6775,"longitude":-49.3697,"altitude":46.0,"velocidade_kmh":0,"curso":0,"satelites":8,"fixo":1,"baud":9600}"#,
+        descricao: "Envia frases NMEA (GGA, RMC) uma vez por segundo pelo TX; ligue no RX de uma serial da placa (TinyGPS++)." },
+    TipoPeca { id: "uart", nome: "Terminal serial (UART genérica)", pinos: &["TX", "RX", "GND"], propriedades_json: r#"{"baud":115200,"enviar_byte":0}"#,
+        descricao: "Recebe no RX o que a placa transmite e envia pelo TX (propriedade enviar_byte). Para falar com uma segunda serial da placa." },
 ];
 
 pub fn tipo_peca(id: &str) -> Option<&'static TipoPeca> {
@@ -296,6 +330,18 @@ pub const PINOS_UNO_ESQUERDA: &[&str] = &[
 pub const PINOS_UNO_DIREITA: &[&str] = &[
     "D13", "D12", "D11", "D10", "D9", "D8", "D7", "D6", "D5", "D4", "D3", "D2", "D1", "D0", "GND3",
     "AREF",
+];
+/// Mega 2560: à esquerda alimentação, A0–A15 e os pares do conector duplo (D22, D24… D52); à
+/// direita AREF, D13–D0, D14–D21 e os ímpares do conector duplo (D23… D53).
+pub const PINOS_MEGA_ESQUERDA: &[&str] = &[
+    "RESET", "3V3", "5V", "GND", "GND2", "VIN", "A0", "A1", "A2", "A3", "A4", "A5", "A6", "A7",
+    "A8", "A9", "A10", "A11", "A12", "A13", "A14", "A15", "D22", "D24", "D26", "D28", "D30", "D32",
+    "D34", "D36", "D38", "D40", "D42", "D44", "D46", "D48", "D50", "D52", "GND3",
+];
+pub const PINOS_MEGA_DIREITA: &[&str] = &[
+    "AREF", "GND4", "D13", "D12", "D11", "D10", "D9", "D8", "D7", "D6", "D5", "D4", "D3", "D2",
+    "D1", "D0", "D14", "D15", "D16", "D17", "D18", "D19", "D20", "D21", "D23", "D25", "D27", "D29",
+    "D31", "D33", "D35", "D37", "D39", "D41", "D43", "D45", "D47", "D49", "D51", "D53", "5V_2",
 ];
 pub const PINOS_PICO_ESQUERDA: &[&str] = &[
     "GP0", "GP1", "GND", "GP2", "GP3", "GP4", "GP5", "GND2", "GP6", "GP7", "GP8", "GP9", "GND3",
@@ -389,6 +435,16 @@ pub const PLACAS: &[TipoPlaca] = &[
         apelidos: "13 = D13 = PB5 = LED = SCK; 14..19 = A0..A5 (A4 = SDA, A5 = SCL); D0 = RX, D1 = TX; D11 = MOSI, D12 = MISO, D10 = SS",
     },
     TipoPlaca {
+        dispositivo: "arduino-mega",
+        familia: "avr",
+        chip: "atmega2560",
+        vdd: 5.0,
+        pinos_esquerda: PINOS_MEGA_ESQUERDA,
+        pinos_direita: PINOS_MEGA_DIREITA,
+        alimentacao: &[("3V3", 3.3), ("5V", 5.0), ("5V_2", 5.0), ("VIN", 7.0)],
+        apelidos: "13 = D13 = PB7 = LED; 54..69 = A0..A15; D0/D1 = RX0/TX0, D19/D18 = RX1/TX1, D17/D16 = RX2/TX2, D15/D14 = RX3/TX3; D20 = SDA, D21 = SCL; D50 = MISO, D51 = MOSI, D52 = SCK, D53 = SS",
+    },
+    TipoPlaca {
         dispositivo: "raspberry-pi-pico",
         familia: "rp2040",
         chip: "rp2040",
@@ -420,6 +476,7 @@ impl TipoPlaca {
         match self.familia {
             "esp32" if self.dispositivo == "esp32-devkit-v1" => normalizar_pino_placa(nome),
             "esp32" => self.normalizar_esp32(nome),
+            "avr" if self.dispositivo == "arduino-mega" => self.normalizar_mega(nome),
             "avr" => self.normalizar_uno(nome),
             _ => self.normalizar_pico(nome),
         }
@@ -487,6 +544,43 @@ impl TipoPlaca {
         self.achar(&alvo)
     }
 
+    fn normalizar_mega(&self, nome: &str) -> Option<&'static str> {
+        let n = nome.trim().to_uppercase().replace(['.', ' '], "");
+        let digitos = |t: &str| t.parse::<u32>().ok();
+        let alvo = match n.as_str() {
+            "LED" | "LED_BUILTIN" | "PB7" => "D13".to_string(),
+            "MISO" => "D50".to_string(),
+            "MOSI" => "D51".to_string(),
+            "SCK" => "D52".to_string(),
+            "SS" => "D53".to_string(),
+            "SDA" => "D20".to_string(),
+            "SCL" => "D21".to_string(),
+            "RX" | "RX0" | "RXD" => "D0".to_string(),
+            "TX" | "TX0" | "TXD" => "D1".to_string(),
+            "RX1" => "D19".to_string(),
+            "TX1" => "D18".to_string(),
+            "RX2" => "D17".to_string(),
+            "TX2" => "D16".to_string(),
+            "RX3" => "D15".to_string(),
+            "TX3" => "D14".to_string(),
+            "3.3V" | "3V" | "33V" => "3V3".to_string(),
+            "VCC" | "+5V" => "5V".to_string(),
+            "GND1" => "GND".to_string(),
+            "RST" => "RESET".to_string(),
+            s if s.starts_with("GPIO") => format!("D{}", digitos(&s[4..])?),
+            s if !s.is_empty() && s.chars().all(|c| c.is_ascii_digit()) => {
+                let v = digitos(s)?;
+                if v <= 53 {
+                    format!("D{v}")
+                } else {
+                    format!("A{}", v.checked_sub(54)?)
+                }
+            }
+            s => s.to_string(),
+        };
+        self.achar(&alvo)
+    }
+
     fn normalizar_pico(&self, nome: &str) -> Option<&'static str> {
         let n = nome.trim().to_uppercase().replace(['.', ' '], "");
         let alvo = match n.as_str() {
@@ -512,10 +606,19 @@ impl TipoPlaca {
         self.numero_do_pino(pino).is_some()
     }
 
-    /// Número do pino no chip (`PinoId`): GPIO2 → 2; D13 → 13, A0 → 14; GP25 → 25.
+    /// Número do pino no chip (`PinoId`): GPIO2 → 2; D13 → 13, A0 → 14 (Uno) ou 54 (Mega);
+    /// GP25 → 25.
     pub fn numero_do_pino(&self, pino: &str) -> Option<u16> {
         match self.familia {
             "esp32" => pino.strip_prefix("GPIO")?.parse().ok(),
+            "avr" if self.dispositivo == "arduino-mega" => {
+                if let Some(n) = pino.strip_prefix('D') {
+                    n.parse().ok().filter(|v| *v <= 53)
+                } else {
+                    let n: u16 = pino.strip_prefix('A')?.parse().ok()?;
+                    (n <= 15).then_some(54 + n)
+                }
+            }
             "avr" => {
                 if let Some(n) = pino.strip_prefix('D') {
                     n.parse().ok().filter(|v| *v <= 13)
@@ -532,6 +635,10 @@ impl TipoPlaca {
     pub fn nome_do_pino(&self, numero: u16) -> String {
         match self.familia {
             "esp32" => format!("GPIO{numero}"),
+            "avr" if self.dispositivo == "arduino-mega" && numero >= 54 => {
+                format!("A{}", numero - 54)
+            }
+            "avr" if self.dispositivo == "arduino-mega" => format!("D{numero}"),
             "avr" if numero >= 14 => format!("A{}", numero - 14),
             "avr" => format!("D{numero}"),
             _ => format!("GP{numero}"),

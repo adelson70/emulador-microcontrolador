@@ -284,6 +284,12 @@ mod testes {
             "rede_estado",
             "rede_wifi",
             "rede_publicar",
+            "aula_abrir",
+            "aula_corrigir",
+            "aula_fechar",
+            "sessao_gravar",
+            "sessao_parar",
+            "sessao_reproduzir",
         ] {
             assert!(nomes.iter().any(|x| x == n), "falta {n}");
         }

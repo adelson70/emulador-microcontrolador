@@ -222,10 +222,17 @@ fn modo_solver(m: ModoMcu) -> ModoPino {
     }
 }
 
-fn adc_do_pino(familia: &str, n: u16) -> bool {
-    match familia {
+/// O pino tem entrada analógica (ADC) neste chip? ESP32 clássico: ADC1 (GPIO32–39) e ADC2;
+/// S3: ADC1 GPIO1–10 e ADC2 GPIO11–20; C3: ADC1 GPIO0–4 e ADC2 GPIO5; C6: ADC1 GPIO0–6;
+/// Uno: A0–A5 (14–19); Mega: A0–A15 (54–69); Pico: GP26–GP28.
+fn adc_do_pino(chip: &str, n: u16) -> bool {
+    match chip {
         "esp32" => matches!(n, 0 | 2 | 4 | 12..=15 | 25..=27 | 32..=39),
-        "avr" => (14..=19).contains(&n),
+        "esp32s3" => (1..=20).contains(&n),
+        "esp32c3" => n <= 5,
+        "esp32c6" => n <= 6,
+        "atmega328p" => (14..=19).contains(&n),
+        "atmega2560" => (54..=69).contains(&n),
         _ => (26..=28).contains(&n),
     }
 }
@@ -364,7 +371,7 @@ impl Bancada {
                 no,
                 modo,
                 aplicado: None,
-                adc: adc_do_pino(placa.familia, n),
+                adc: adc_do_pino(placa.chip, n),
                 adc_mv: None,
                 perto_de_reativa: false,
             });

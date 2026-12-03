@@ -401,6 +401,50 @@ function desenharVivo(p, g) {
       el('text', { x: 0, y: 36, class: 'valor-vivo', 'text-anchor': 'middle' }, g, `${Number(v.temperatura).toFixed(1).replace('.', ',')} °C ${Math.round(v.umidade)} %`);
       return;
     }
+    case 'display-7seg':
+    case 'display-7seg-4': {
+      if (!st || !st.bits_base64) return;
+      const bits = deBase64(st.bits_base64);
+      const nd = p.tipo === 'display-7seg' ? 1 : 4;
+      for (let d = 0; d < nd; d++) if (bits[d]) desenharDigito7(g, (d - (nd - 1) / 2) * 30, 0, bits[d], 'none');
+      return;
+    }
+    case 'motor-dc':
+    case 'motor-passo-28byj48':
+    case 'a4988':
+    case 'encoder-ky040': {
+      const ang = st && typeof st.angulo === 'number' ? st.angulo : 0;
+      const raio = p.tipo === 'a4988' ? 14 : p.tipo === 'motor-passo-28byj48' ? 26 : 18;
+      const cx = p.tipo === 'a4988' ? 40 : 0;
+      el('circle', { cx, cy: 0, r: raio * 0.45, fill: '#EEEEEE', stroke: '#999' }, g);
+      const h = el('g', { transform: `translate(${cx} 0) rotate(${ang.toFixed(1)})` }, g);
+      el('rect', { x: -2, y: -raio, width: 4, height: raio, rx: 2, fill: '#E86A17' }, h);
+      if (st) el('text', { x: cx, y: raio + 14, class: 'valor-vivo', 'text-anchor': 'middle' }, g, `${Math.round(ang)}°`);
+      return;
+    }
+    case 'l298n':
+    case 'teclado-4x4': {
+      const linhas = st && (Array.isArray(st.texto) ? st.texto : st.texto ? [st.texto] : []);
+      if (!linhas || !linhas.length) return;
+      const topo = p.tipo === 'l298n' ? -6 : 62;
+      linhas.forEach((t, k) => el('text', { x: 0, y: topo + k * 12, class: 'valor-vivo', 'text-anchor': 'middle', fill: p.tipo === 'l298n' ? '#fff' : null }, g, p.tipo === 'teclado-4x4' ? `tecla ${t}` : t));
+      return;
+    }
+    case 'touch-esp32':
+      if (st && st.ligado) el('circle', { r: 12, fill: '#E86A17', opacity: 0.6 }, g);
+      return;
+    case 'bme280':
+    case 'ds18b20':
+    case 'gps-neo6m': {
+      const v = (st && st.propriedades) || pr;
+      const fmt = (x, c = 1) => Number(x).toFixed(c).replace('.', ',');
+      const t = p.tipo === 'bme280' ? `${fmt(v.temperatura)} °C ${fmt(v.pressao, 0)} hPa ${Math.round(v.umidade)} %`
+        : p.tipo === 'ds18b20' ? `${fmt(v.temperatura)} °C`
+          : `${fmt(v.latitude, 4)}, ${fmt(v.longitude, 4)}`;
+      if (v.temperatura === undefined && v.latitude === undefined) return;
+      el('text', { x: 0, y: (p.tipo === 'gps-neo6m' ? 27 : 20) + 14, class: 'valor-vivo', 'text-anchor': 'middle' }, g, t);
+      return;
+    }
     case 'hc-sr04': {
       const v = (st && st.propriedades) || pr;
       if (v.distancia_cm === undefined) return;
@@ -583,6 +627,66 @@ async function compilar() {
 
 // ---------------------------------------------------------------- editor de código
 const MODELOS = {
+  'esp32-s3-devkitc-1': `// Pisca um LED externo no GPIO4 (ligue LED + resistor de 220 ohms até o GND) e conta na
+// serial. O LED da placa é RGB (WS2812) e ainda não acende no emulador.
+const int LED = 4;
+int n = 0;
+
+void setup() {
+  Serial.begin(115200);
+  pinMode(LED, OUTPUT);
+  Serial.println("Ola do ESP32-S3!");
+}
+
+void loop() {
+  digitalWrite(LED, HIGH);
+  delay(500);
+  digitalWrite(LED, LOW);
+  delay(500);
+  Serial.print("contador:");
+  Serial.println(n++);
+}
+`,
+  'esp32-c3-devkitm-1': `// Pisca um LED externo no GPIO4 (ligue LED + resistor de 220 ohms até o GND) e conta na
+// serial. O LED da placa é RGB (WS2812) e ainda não acende no emulador.
+const int LED = 4;
+int n = 0;
+
+void setup() {
+  Serial.begin(115200);
+  pinMode(LED, OUTPUT);
+  Serial.println("Ola do ESP32-C3!");
+}
+
+void loop() {
+  digitalWrite(LED, HIGH);
+  delay(500);
+  digitalWrite(LED, LOW);
+  delay(500);
+  Serial.print("contador:");
+  Serial.println(n++);
+}
+`,
+  'esp32-c6-devkitc-1': `// Pisca um LED externo no GPIO4 (ligue LED + resistor de 220 ohms até o GND) e conta na
+// serial. O LED da placa é RGB (WS2812) e ainda não acende no emulador.
+const int LED = 4;
+int n = 0;
+
+void setup() {
+  Serial.begin(115200);
+  pinMode(LED, OUTPUT);
+  Serial.println("Ola do ESP32-C6!");
+}
+
+void loop() {
+  digitalWrite(LED, HIGH);
+  delay(500);
+  digitalWrite(LED, LOW);
+  delay(500);
+  Serial.print("contador:");
+  Serial.println(n++);
+}
+`,
   'esp32-devkit-v1': `// Pisca o LED ligado ao GPIO2 e conta na serial.
 const int LED = 2;
 int n = 0;
@@ -621,6 +725,27 @@ void loop() {
   Serial.print(sin(n * 0.3) * 100);
   Serial.print(" contador:");
   Serial.println(n++);
+}
+`,
+  'arduino-mega': `// Pisca o LED do D13 (PB7) e escreve nas seriais 0 e 1 (D18 = TX1).
+const int LED = 13;
+int n = 0;
+
+void setup() {
+  Serial.begin(9600);
+  Serial1.begin(9600);
+  pinMode(LED, OUTPUT);
+  Serial.println("Ola do Mega!");
+}
+
+void loop() {
+  digitalWrite(LED, HIGH);
+  delay(250);
+  digitalWrite(LED, LOW);
+  delay(250);
+  Serial.print("contador:");
+  Serial.println(n++);
+  Serial1.println(analogRead(A15));
 }
 `,
   'raspberry-pi-pico': `// Pisca o LED da placa (GP25). No núcleo arduino-pico, Serial1 é a UART0 (GP0/GP1).
@@ -666,6 +791,10 @@ function sincronizarEditor() {
   $('#codigo-dica').textContent = {
     'esp32-devkit-v1': 'Compilar para ESP32 baixa o núcleo esp32 (mais de 300 MB) na primeira vez.',
     'arduino-uno': 'Compila com arduino:avr:uno. Ctrl+Enter compila e carrega; Ctrl+S guarda neste navegador.',
+    'arduino-mega': 'Compila com arduino:avr:mega (ATmega2560). Ctrl+Enter compila e carrega.',
+    'esp32-s3-devkitc-1': 'Compila com esp32:esp32:esp32s3 (núcleo esp32 baixado na primeira vez).',
+    'esp32-c3-devkitm-1': 'Compila com esp32:esp32:esp32c3 (núcleo esp32 baixado na primeira vez).',
+    'esp32-c6-devkitc-1': 'Compila com esp32:esp32:esp32c6 (núcleo esp32 baixado na primeira vez).',
     'raspberry-pi-pico': 'Compila com rp2040:rp2040:rpipico (núcleo baixado na primeira vez).',
   }[tipo] || '';
 }
@@ -843,6 +972,113 @@ async function exportar(formato, disp) {
 }
 window.exportarBancada = exportar;
 
+// ---------------------------------------------------------------- aula e gravação
+let gravando = false;
+function itemAula(texto, classe) {
+  const li = document.createElement('li');
+  if (classe) li.className = classe;
+  li.textContent = texto;
+  return li;
+}
+function mostrarAula(a, rel) {
+  const c = $('#aula-conteudo');
+  c.textContent = '';
+  $('#aula-corrigir').disabled = !a;
+  $('#aula-fechar').disabled = !a;
+  if (!a) {
+    const p = document.createElement('p');
+    p.className = 'dica';
+    p.textContent = 'Nenhuma aula aberta.';
+    c.appendChild(p);
+    return;
+  }
+  const h = document.createElement('h3');
+  h.textContent = a.titulo;
+  c.appendChild(h);
+  const en = document.createElement('p');
+  en.className = 'enunciado';
+  en.textContent = a.enunciado;
+  c.appendChild(en);
+  if (rel) {
+    const nota = document.createElement('p');
+    nota.className = rel.aprovado ? 'nota ok' : 'nota falhou';
+    nota.textContent = `Nota ${rel.nota} de 100 — ${rel.aprovado ? 'aprovado' : 'não aprovado'}`;
+    c.appendChild(nota);
+  }
+  const ul = document.createElement('ul');
+  ul.className = 'checagens';
+  const porId = {};
+  if (rel) for (const i of rel.itens) porId[i.id] = i;
+  for (const ch of a.checagens) {
+    const r = porId[ch.id];
+    const li = itemAula(`${r ? (r.ok ? '✓' : '✗') : '•'} ${ch.descricao}`, r ? (r.ok ? 'ok' : 'falhou') : '');
+    if (r && r.detalhe) {
+      const d = document.createElement('div');
+      d.className = 'dica';
+      d.textContent = r.detalhe;
+      li.appendChild(d);
+    }
+    ul.appendChild(li);
+  }
+  c.appendChild(ul);
+  if (rel) for (const av of rel.avisos || []) c.appendChild(itemAula(`aviso: ${av}`, 'dica'));
+}
+let aulaAberta = null;
+function dialogoAula() {
+  abrirDialogo('Abrir aula', (corpo) => {
+    campo(corpo, 'Roteiro (roteiro.json)', criar('input', { type: 'file', id: 'aula-arquivo', accept: '.json' }));
+    campo(corpo, 'ou caminho no disco', criar('input', { type: 'text', id: 'aula-caminho', class: 'mono' }));
+  }, async (corpo) => {
+    const arq = corpo.querySelector('#aula-arquivo').files[0];
+    const caminho = corpo.querySelector('#aula-caminho').value.trim();
+    const c = { acao: 'aula_abrir' };
+    if (arq) c.roteiro = await lerArquivo(arq, true);
+    else if (caminho) c.caminho = caminho;
+    else { erro('escolha o roteiro ou informe o caminho'); return false; }
+    aulaAberta = await pedir(c);
+    mostrarAula(aulaAberta, null);
+    mostrarAbaLateral('aula');
+  });
+}
+async function corrigirAula() {
+  const b = $('#aula-corrigir');
+  b.disabled = true;
+  b.textContent = 'Corrigindo…';
+  try {
+    const rel = await pedir({ acao: 'aula_corrigir' });
+    mostrarAula(aulaAberta, rel);
+  } catch (e) { erro(e); } finally {
+    b.textContent = 'Corrigir';
+    b.disabled = !aulaAberta;
+  }
+}
+async function alternarGravacao() {
+  try {
+    if (!gravando) {
+      await pedir({ acao: 'sessao_gravar' });
+      gravando = true;
+      aviso('Gravando a sessão');
+    } else {
+      const d = await pedir({ acao: 'sessao_parar' });
+      gravando = false;
+      aviso(`Sessão salva: ${d.caminho} (${d.comandos} comandos)`);
+    }
+  } catch (e) { erro(e); }
+  $('#btn-gravar').classList.toggle('gravando', gravando);
+  $('#btn-gravar').innerHTML = gravando ? '&#9632; Parar' : '&#9679; Gravar';
+}
+function dialogoReproduzir() {
+  abrirDialogo('Reproduzir sessão', (corpo) => {
+    campo(corpo, 'Arquivo .sessao.json ou nome salvo', criar('input', { type: 'text', id: 'rep-caminho', class: 'mono' }));
+  }, async (corpo) => {
+    const caminho = corpo.querySelector('#rep-caminho').value.trim();
+    if (!caminho) { erro('informe o caminho ou o nome'); return false; }
+    const d = await pedir({ acao: 'sessao_reproduzir', caminho });
+    if (d.igual) aviso(`Reprodução igual à gravação (${d.eventos} eventos)`);
+    else erro(`Reprodução diferente: ${d.divergencia || ''}`);
+  });
+}
+
 // ---------------------------------------------------------------- abas
 function mostrarAbaInferior(nome) {
   abaInferior = nome;
@@ -855,7 +1091,7 @@ function mostrarAbaInferior(nome) {
 function mostrarAbaLateral(nome) {
   abaLateral = nome;
   document.querySelectorAll('.aba-lat').forEach((b) => b.classList.toggle('ativa', b.dataset.aba === nome));
-  for (const n of ['codigo', 'peca', 'atividade']) $(`#lat-${n}`).classList.toggle('oculto', n !== nome);
+  for (const n of ['codigo', 'peca', 'atividade', 'aula']) $(`#lat-${n}`).classList.toggle('oculto', n !== nome);
   if (nome === 'peca') atualizarPainelPeca(false);
 }
 
@@ -890,6 +1126,11 @@ $('#logica-limpar').onclick = () => { const d = dispAtual(); if (d) traco[d] = [
 $('#logica-vcd').onclick = exportarVcd;
 $('#logica-janela').onchange = desenharLogica;
 $('#btn-importar').onclick = dialogoImportar;
+$('#aula-abrir').onclick = dialogoAula;
+$('#aula-corrigir').onclick = corrigirAula;
+$('#aula-fechar').onclick = async () => { try { await pedir({ acao: 'aula_fechar' }); aulaAberta = null; mostrarAula(null); } catch (e) { erro(e); } };
+$('#btn-gravar').onclick = alternarGravacao;
+$('#btn-reproduzir').onclick = dialogoReproduzir;
 $('#btn-exportar').onclick = dialogoExportar;
 document.querySelectorAll('.aba-inf').forEach((b) => { b.onclick = () => mostrarAbaInferior(b.dataset.aba); });
 document.querySelectorAll('.aba-lat').forEach((b) => { b.onclick = () => mostrarAbaLateral(b.dataset.aba); });
