@@ -1,0 +1,18 @@
+[package]
+name = "mcu-esp8266"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Família ESP8266: máquina em volta do núcleo Xtensa LX106 (call0) do esp32sim"
+
+# Núcleo: perfil `Lx106` do crate `xtensa-lx7` do esp32sim (MIT, https://github.com/mikroverk/esp32sim),
+# no mesmo commit fixado do mcus/esp32 (D2). A máquina (barramento, periféricos, boot) é nossa:
+# o esp32sim ainda não tem a máquina do ESP8266 (issue #214). Sem `cli`, `wasm`, `wasm-jit` (D18).
+[dependencies]
+xtensa-lx7 = { git = "https://github.com/mikroverk/esp32sim", rev = "8d018ca9831631fbd5aa3f0065084d013f851769", default-features = false }
+emu-core = { git = "https://github.com/mikroverk/esp32sim", rev = "8d018ca9831631fbd5aa3f0065084d013f851769", default-features = false }
+
+# Testes de ouro ficam em testes/ (padrão do projeto), não em tests/.
+[[test]]
+name = "ouro"
+path = "testes/ouro.rs"
