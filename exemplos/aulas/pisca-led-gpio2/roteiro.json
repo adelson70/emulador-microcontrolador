@@ -1,0 +1,47 @@
+{
+  "formato": "emulador-microcontrolador/aula",
+  "versao": 1,
+  "titulo": "Pisca LED no GPIO2",
+  "enunciado": "Monte, na bancada do ESP32 DevKit V1, um LED ligado ao GPIO2 com um resistor de 220 Ω em série até o GND (anodo, pino A, do lado do GPIO2). Grave um firmware que escreva \"Olá, aula!\" na serial e faça o LED piscar a 1 Hz: meio segundo aceso, meio segundo apagado.",
+  "placa": "esp32-devkit-v1",
+  "duracao_s": 3,
+  "checagens": [
+    {
+      "id": "placa",
+      "descricao": "ESP32 DevKit V1 no laboratório",
+      "regra": "dispositivo",
+      "tipo": "esp32-devkit-v1"
+    },
+    {
+      "id": "led-resistor",
+      "descricao": "LED no GPIO2 com resistor",
+      "peso": 3,
+      "regra": "ligacao",
+      "de": "GPIO2",
+      "ate": "GND",
+      "passando_por": ["resistor", "led"]
+    },
+    {
+      "id": "sem-alertas",
+      "descricao": "Circuito sem alerta elétrico",
+      "regra": "sem_avisos",
+      "nivel": "alerta"
+    },
+    {
+      "id": "serial",
+      "descricao": "Serial imprime \"Olá, aula!\"",
+      "peso": 2,
+      "regra": "serial_contem",
+      "texto": "Olá, aula!"
+    },
+    {
+      "id": "pisca",
+      "descricao": "LED pisca 1 Hz",
+      "peso": 3,
+      "regra": "pisca",
+      "peca": "led",
+      "frequencia_hz": 1,
+      "tolerancia": 0.1
+    }
+  ]
+}

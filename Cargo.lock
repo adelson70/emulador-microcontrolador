@@ -938,6 +938,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "sessao"
+version = "0.2.0"
+dependencies = [
+ "execucao",
+ "laboratorio",
+ "nucleo",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "sha1"
 version = "0.10.7"
 source = "registry+https://github.com/rust-lang/crates.io-index"

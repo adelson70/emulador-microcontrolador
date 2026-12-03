@@ -1,0 +1,17 @@
+{
+  "formato": "emulador-microcontrolador/laboratorio",
+  "versao": 1,
+  "nome": "Pisca LED no GPIO2 — montagem errada (LED sem resistor)",
+  "dispositivos": [
+    { "id": "esp32-1", "tipo": "esp32-devkit-v1", "nome": "esp32-1", "x": 180.0, "y": 140.0 }
+  ],
+  "pecas": [
+    { "id": "led-1", "dispositivo": "esp32-1", "tipo": "led", "x": 475.0, "y": 110.0, "propriedades": { "cor": "vermelho" } }
+  ],
+  "fios": [
+    { "id": "fio-1", "dispositivo": "esp32-1", "de": "placa:GPIO2", "para": "led-1:A", "cor": "amarelo" },
+    { "id": "fio-2", "dispositivo": "esp32-1", "de": "led-1:K", "para": "placa:GND", "cor": "preto" }
+  ],
+  "links": [],
+  "contadores": { "esp32": 2, "led": 2, "fio": 3 }
+}
