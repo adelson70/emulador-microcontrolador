@@ -243,6 +243,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "eletrica"
+version = "0.1.0"
+
+[[package]]
 name = "emu-core"
 version = "0.4.0"
 source = "git+https://github.com/mikroverk/esp32sim?rev=8d018ca9831631fbd5aa3f0065084d013f851769#8d018ca9831631fbd5aa3f0065084d013f851769"
