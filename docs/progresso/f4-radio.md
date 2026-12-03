@@ -61,8 +61,12 @@ Testes de `pecas/testes/radio.rs` (o "MCU" fala SPI como as bibliotecas RF24 e L
   da fase é 6 GB) no meio da compilação dos testes, com outros agentes usando a mesma pasta
   `target`. Parei a compilação como mandam as regras. Corrigi o único erro que o compilador
   mostrou (empréstimo duplo em `iniciar`). Ver "Pendente" abaixo.
-- `cargo fmt`, `clippy -D warnings` e `cargo test --workspace`: não rodados pelo mesmo motivo
-  (veja o relatório final da fase; se o espaço voltar, esta seção é atualizada).
+- `cargo fmt --all` rodou (não usa a pasta `target`). `clippy -D warnings` e
+  `cargo test --workspace` não rodaram: esperei ~25 min e o disco seguiu entre 0 e 300 MB.
+- Sem compilar, revisei os testes à mão e achei três erros, já corrigidos: o SX1276 recusava
+  entrar em LoRa com a escrita 0x80 feita a partir do standby FSK (a biblioteca LoRa faz isso),
+  o helper de teste datava o TX antes do SPI, e o pacote padrão da biblioteca não tem CRC
+  (36,096 ms, não 41,216). Pode haver outros que só o compilador e os testes mostram.
 
 ## Para o integrador (Onda B)
 
