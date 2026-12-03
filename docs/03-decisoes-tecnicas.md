@@ -119,6 +119,28 @@ de um jeito que impede o boot.
 
 **Por quê.** Cobre 95% do que se monta com microcontrolador sem o custo de um SPICE.
 
+**Estado (fase 2, crate `eletrica`, 03/12/2026).** Implementado e testado; ainda não ligado ao
+`laboratorio` (a integração é do passo seguinte). O que há:
+
+- **Análise nodal** com eliminação de Gauss (pivô parcial), sem dependências. Fios unem nós
+  (union-find); fontes fixam a tensão do nó; cada nó ganha uma condutância mínima de 1 pS ao
+  terra para não ficar singular.
+- **Peças não lineares por iteração de estados** (LED, NPN, MOSFET-N): resolve, confere o
+  estado de cada peça, refaz até estabilizar (máx. 60 passadas; senão aviso `NaoConvergiu`).
+- **Modelos:** pino de saída 25 Ω (push-pull e dreno aberto), pull-up/down 45 kΩ, limiares de
+  entrada 25%/75% de Vdd; LED por cor (Vf 2,0 a 3,0 V + 5 Ω); botão 0,1 Ω com rebote
+  configurável e determinístico; potenciômetro em dois resistores; LDR (GL5528) e NTC 10k (β 3950)
+  como resistor variável; NPN β 100, Vbe 0,7 V, Vce(sat) 0,2 V (corte, ativo, saturado); MOSFET-N
+  com Vth e Rds(on) (sem diodo do corpo).
+- **Avisos:** curto entre fontes de tensões diferentes, pino > 40 mA, LED > 30 mA, fonte > 1 A,
+  entrada fora de 0..Vdd, entrada flutuante, não convergiu. Os limites são configuráveis.
+- **Rápido:** `resolver()` só recalcula se algo mudou; setters só sujam se o valor mudou;
+  `resolver_com` avisa os pinos cujo nível lido mudou, sem alocar. Medido: ~5 µs por recálculo
+  real num circuito de ~30 nós (ver `docs/progresso/f2-eletrica.md`).
+- **Limites conhecidos:** matriz densa (O(n³); serve para bancadas de dezenas de nós, não para
+  centenas); sem PNP/MOSFET-P, capacitor, indutor ou transitório; ADC ideal (sem a
+  não linearidade do ESP32); regime estático (o tempo só entra no rebote do botão).
+
 ---
 
 ## D7 — Componentes ("peças") são plugins

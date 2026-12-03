@@ -1,0 +1,17 @@
+[package]
+name = "eletrica"
+description = "Solver elétrico do circuito (D6): netlist digital + resistivo, LED, botão com rebote, transistor como chave"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+# Sem dependências de propósito: a análise nodal é pequena e roda a cada evento de pino.
+[dependencies]
+
+[[test]]
+name = "circuitos"
+path = "testes/circuitos.rs"
+
+[[example]]
+name = "desempenho"
+path = "examples/desempenho.rs"
