@@ -102,8 +102,8 @@ saem do CI (ver [desempenho/README.md](desempenho/README.md)).
 
 | Medida | Meta | Medido | Situação |
 |---|---|---|---|
-| ESP32 ocioso | < 1% de um núcleo | 3,35% de um núcleo (29,9× o tempo real) | **não atingida**; falta pular mais tempo ocioso (item 1 de "Emulação") |
-| ESP32 "IoT" (hello em laço; sem Wi-Fi/MQTT ainda) | ≥ 1,0× com < 10% de um núcleo | 22,2× com 4,5% de um núcleo | atingida (com a ressalva do cenário) |
+| ESP32 ocioso | < 1% de um núcleo | 3,35% de um núcleo (29,9× o tempo real); **CI 03/12/2026 (run 47186405242): Windows x86_64 0,65%, Linux x86_64 0,63%, Linux arm64 0,43%** (154–234× o tempo real) | **atingida** com o salto longo do ocioso (`mcus/esp32/src/ocioso.rs`). Ligar a captura da UART1/2 desliga o salto no clássico (L27) |
+| ESP32 "IoT" (hello em laço; sem Wi-Fi/MQTT ainda) | ≥ 1,0× com < 10% de um núcleo | 22,2× com 4,5% de um núcleo; CI: 58–84× com 1,2–1,7% | atingida (com a ressalva do cenário) |
 | 20 ESP32 IoT em 4 núcleos | tempo real | 4 chips em 4 threads: 71× no total, eficiência 90% | extrapolação: 20 × 4,5% = 0,9 núcleo; **não medido com 20** |
 | 100 ESP32 IoT em 8 núcleos | tempo real | 100 × 4,5% = 4,5 núcleos | extrapolação; **não medido com 100** |
 | ESP32 a 100% de CPU | ≥ 0,5× (interpretador) | 1,84× (73,6 MIPS; teto, laço de 2 instruções) | atingida (e acima de 1,0× mesmo sem JIT, mas só no teto) |
@@ -119,7 +119,9 @@ Operações do laboratório (sem meta ainda; viram linha de base): 1000 comandos
 - **L2** (desempenho no Windows x86_64): medido em release. O interpretador chega a 1,84× no pior
   caso e 22× no hello; **não precisa de JIT x86_64 para a meta de 1,0× nos casos medidos**. Falta
   WiFiClient, que depende da pilha de rede do esp32sim.
-- **L22** (custo por ESP32): ocioso 3,35% e IoT 4,5% de um núcleo; 16,4 MB. Falta arm64 (CI).
+- **L22** (custo por ESP32): ocioso 3,35% e IoT 4,5% de um núcleo; 16,4 MB. No CI de 03/12/2026
+  (run 47186405242, runners do GitHub): ocioso 0,43–0,65%, IoT 1,2–1,7%, 16,2 MB (Linux x86_64),
+  20,6 MB (arm64) e 16,4 MB (Windows) por chip, boot até o primeiro byte em 8,8–12 ms.
 - **L24** (vários ESP32 no processo): 9 no mesmo processo funcionam, 16,4 MB marginais por chip e
   90% de eficiência em 4 threads. Compartilhar ROM/código entre clones (item 6 de "Emulação") ainda não
   foi feito: é aí que estão os 16 MB por chip.

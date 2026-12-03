@@ -62,7 +62,8 @@ Pronto:
 - Crate `desempenho` (medir/adotar/listar e `cargo bench`) com 8 cenários; números em
   [`docs/desempenho`](desempenho/README.md) e tabela "Metas x medido" em
   [13](13-laboratorio-e-desempenho.md). Windows x86_64 (Ryzen 5 4600G, release): ocioso 3,35 %
-  de um núcleo (meta < 1 %, **não atingida**), IoT 22,2x com 4,5 %, 100 % de CPU 1,84x (meta
+  de um núcleo (meta < 1 %; ~~não atingida~~ — **atingida** com o salto longo: 0,43–0,65 % nos três
+  runners do CI em 03/12/2026), IoT 22,2x com 4,5 %, 100 % de CPU 1,84x (meta
   0,5x), 16,4 MB por ESP32, boot 12 ms, 1000 comandos em 1,8 ms.
 - L3 fechada; L1 parcialmente resolvida; L2, L22 e L24 medidas em release (Windows).
 
@@ -391,7 +392,7 @@ fios e "Hello world!" no painel Serial, sem erro no console — 13/13 ok.
 Pendente, por fase (detalhes nas seções acima):
 
 - **Fase 1:** CI nunca rodou no GitHub; Linux sem medição de desempenho; ~~UART1/2~~; teste de ouro
-  WiFiClient; ocioso 3,35 % (meta < 1 %).
+  WiFiClient; ~~ocioso 3,35 % (meta < 1 %)~~ — 0,43–0,65 % no CI.
 - **Fase 2:** Tauri e instaladores (fora desta rodada); ~~exportar PNG/SVG e lista de materiais~~;
   compilar para ESP32/Pico não verificado (núcleos não baixados); ESP-IDF/Rust e
   ~~`projeto.json`/`.zip`~~; ~~tema escuro~~ (feitos na integração 3).
