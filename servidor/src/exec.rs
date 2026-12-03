@@ -7,7 +7,7 @@
 
 use crate::App;
 use execucao::firmware::ler_firmware;
-use execucao::Sessao;
+use execucao::{RedeLaboratorio, Sessao};
 use laboratorio::catalogo::{placa_de, TipoPlaca};
 use laboratorio::{Comando, Laboratorio};
 use serde_json::{json, Map, Value};
@@ -16,11 +16,17 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-/// Sessões de execução por dispositivo.
+/// Sessões de execução por dispositivo e a rede do laboratório que elas compartilham.
 #[derive(Default)]
 pub struct Sessoes {
     pub mapa: Mutex<HashMap<String, Arc<Sessao>>>,
     ticker: AtomicBool,
+    /// A rede do laboratório (uma `rede::Rede` por roteador), ligada às sessões dos ESP32.
+    pub rede: Arc<RedeLaboratorio>,
+    /// O relógio da rede já foi ligado.
+    pub(crate) rede_relogio: AtomicBool,
+    /// Sessões pausadas ao ligar o modo Simulação (voltam a rodar ao desligar).
+    pub(crate) pausadas_sim: Mutex<Vec<String>>,
 }
 
 /// Espera máxima de `executar` com `esperar`.
@@ -105,7 +111,7 @@ struct Origem {
     nome: Option<String>,
 }
 
-async fn bloqueante<T: Send + 'static>(
+pub(crate) async fn bloqueante<T: Send + 'static>(
     f: impl FnOnce() -> Result<T, String> + Send + 'static,
 ) -> Result<T, String> {
     tokio::task::spawn_blocking(f)
@@ -205,6 +211,13 @@ impl App {
 
     /// O laboratório mudou: as sessões refazem a netlist; a de um dispositivo que sumiu acaba.
     pub(crate) async fn atualizar_sessoes(&self, lab: &Laboratorio) {
+        let rede = self.sessoes.rede.clone();
+        let lab_rede = lab.clone();
+        let _ = bloqueante(move || {
+            rede.atualizar(&lab_rede);
+            Ok(())
+        })
+        .await;
         let todas: Vec<(String, Arc<Sessao>)> = {
             let m = self.sessoes.mapa.lock().unwrap();
             m.iter().map(|(k, v)| (k.clone(), v.clone())).collect()
@@ -252,8 +265,10 @@ impl App {
         lab: Laboratorio,
         origem: Origem,
     ) -> Result<(String, Value), String> {
+        self.garantir_rede().await;
         let antiga = self.sessoes.mapa.lock().unwrap().remove(&disp);
         let d2 = disp.clone();
+        let rede = self.sessoes.rede.clone();
         let s = bloqueante(move || {
             drop(antiga);
             let fw = ler_firmware(
@@ -264,7 +279,7 @@ impl App {
                 origem.particoes.as_deref(),
                 origem.nome.as_deref(),
             )?;
-            Sessao::criar(placa, fw, &lab, &d2)
+            Sessao::criar_com_rede(placa, fw, &lab, &d2, Some(rede))
         })
         .await?;
         let s = Arc::new(s);

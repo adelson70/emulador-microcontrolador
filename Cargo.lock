@@ -376,6 +376,7 @@ dependencies = [
  "mcu-rp2040",
  "nucleo",
  "pecas",
+ "rede",
  "serde_json",
 ]
 
@@ -886,6 +887,7 @@ dependencies = [
  "futures-util",
  "importar",
  "laboratorio",
+ "rede",
  "serde",
  "serde_json",
  "tokio",

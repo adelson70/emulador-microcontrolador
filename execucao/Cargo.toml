@@ -13,6 +13,7 @@ pecas = { path = "../pecas" }
 mcu-esp32 = { path = "../mcus/esp32" }
 mcu-avr = { path = "../mcus/avr" }
 mcu-rp2040 = { path = "../mcus/rp2040" }
+rede = { path = "../rede" }
 serde_json.workspace = true
 
 # Testes ficam em testes/ (padrão do projeto), não em tests/.
@@ -23,3 +24,7 @@ path = "testes/ponta_a_ponta.rs"
 [[test]]
 name = "pecas_na_bancada"
 path = "testes/pecas_na_bancada.rs"
+
+[[test]]
+name = "rede_execucao"
+path = "testes/rede_execucao.rs"

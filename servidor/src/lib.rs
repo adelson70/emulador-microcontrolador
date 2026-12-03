@@ -20,10 +20,12 @@ use std::time::Duration;
 use tokio::sync::{broadcast, mpsc, oneshot, Mutex};
 
 mod exec;
+mod rede_lab;
 
 const INDEX: &str = include_str!("../../app/ui/index.html");
 const APP_JS: &str = include_str!("../../app/ui/app.js");
 const ESTILO: &str = include_str!("../../app/ui/estilo.css");
+const SIMULACAO_JS: &str = include_str!("../../app/ui/simulacao.js");
 
 /// Quanto o agente espera, no máximo, a interface terminar uma animação.
 const ESPERA_ANIMACAO: Duration = Duration::from_secs(20);
@@ -118,8 +120,10 @@ impl App {
     }
 
     pub async fn estado(&self) -> Value {
+        self.garantir_rede().await;
         let mut v = estado_publico(&self.interno.lock().await.lab);
         v["execucao"] = self.execucoes_json();
+        v["rede"] = self.sessoes.rede.estado_json();
         v
     }
 
@@ -131,6 +135,16 @@ impl App {
 
     /// Executa um comando (JSON com `acao`). Devolve `{mensagem, dados}`.
     pub async fn executar(&self, ator: Ator, valor: Value) -> Result<Value, String> {
+        self.garantir_rede().await;
+        // Rede e modo Simulação: tratados aqui, sem passar pelo comando do laboratório.
+        if valor
+            .get("acao")
+            .and_then(Value::as_str)
+            .is_some_and(|a| rede_lab::ACOES.contains(&a))
+        {
+            let (mensagem, dados) = self.executar_rede(valor).await?;
+            return Ok(json!({ "mensagem": mensagem, "dados": dados }));
+        }
         let mut cmd: Comando =
             serde_json::from_value(valor).map_err(|e| format!("comando inválido: {e}"))?;
         let acao = cmd.nome();
@@ -353,6 +367,15 @@ pub fn rotas(app: Arc<App>) -> Router {
                 (
                     [(header::CONTENT_TYPE, "text/javascript; charset=utf-8")],
                     APP_JS,
+                )
+            }),
+        )
+        .route(
+            "/simulacao.js",
+            get(|| async {
+                (
+                    [(header::CONTENT_TYPE, "text/javascript; charset=utf-8")],
+                    SIMULACAO_JS,
                 )
             }),
         )
@@ -654,5 +677,136 @@ mod testes {
         app.executar(Ator::Usuario, json!({"acao":"pausar"}))
             .await
             .unwrap();
+    }
+
+    /// GET de verdade (como o curl) numa porta do PC.
+    fn http_get(porta: u16) -> String {
+        use std::io::{Read, Write};
+        let mut s = std::net::TcpStream::connect(("127.0.0.1", porta)).unwrap();
+        s.set_read_timeout(Some(Duration::from_secs(20))).unwrap();
+        s.write_all(b"GET / HTTP/1.0\r\nHost: x\r\n\r\n").unwrap();
+        let mut r = String::new();
+        let _ = s.read_to_string(&mut r);
+        r
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn rede_publica_servidor_do_mapa_no_pc_e_a_simulacao_segura_o_http() {
+        let app = App::novo(Laboratorio::novo("t"), None, 4816);
+        for tipo in ["roteador-wifi", "servidor-http"] {
+            app.executar(
+                Ator::Agente,
+                json!({"acao":"dispositivo_adicionar","tipo":tipo}),
+            )
+            .await
+            .unwrap();
+        }
+        app.executar(
+            Ator::Agente,
+            json!({"acao":"rede_conectar","a":"servidor-1","b":"roteador-1","meio":"cabo"}),
+        )
+        .await
+        .unwrap();
+        let e = app
+            .executar(Ator::Agente, json!({"acao":"rede_estado"}))
+            .await
+            .unwrap();
+        assert_eq!(e["dados"]["redes"][0]["roteador"], "roteador-1");
+        // Wi-Fi: senha curta é recusada; a certa vale.
+        assert!(app
+            .executar(
+                Ator::Agente,
+                json!({"acao":"rede_wifi","ssid":"x","senha":"123"})
+            )
+            .await
+            .is_err());
+        app.executar(
+            Ator::Agente,
+            json!({"acao":"rede_wifi","ssid":"esp32sim","senha":"esp32sim-pass"}),
+        )
+        .await
+        .unwrap();
+        // Publica a porta 80 do servidor virtual no 127.0.0.1 e faz o GET de fora.
+        let r = app
+            .executar(
+                Ator::Agente,
+                json!({"acao":"rede_publicar","dispositivo":"servidor-1"}),
+            )
+            .await
+            .unwrap();
+        let porta = r["dados"]["porta_pc"].as_u64().unwrap() as u16;
+        assert_eq!(
+            r["dados"]["url"],
+            format!("http://127.0.0.1:{porta}/").as_str()
+        );
+        let corpo = tokio::task::spawn_blocking(move || http_get(porta))
+            .await
+            .unwrap();
+        assert!(corpo.contains("Servidor HTTP virtual"), "{corpo}");
+        let ev = app
+            .executar(
+                Ator::Agente,
+                json!({"acao":"eventos","protocolos":["http"],"dispositivo":"servidor-1"}),
+            )
+            .await
+            .unwrap();
+        let lista = ev["dados"]["eventos"].as_array().unwrap().clone();
+        assert!(lista.iter().any(|e| e["de"] == "servidor-1"
+            && e["resumo"].as_str().unwrap().starts_with("HTTP/1.1 200")));
+        let ultimo = ev["dados"]["ultimo_id"].as_u64().unwrap();
+
+        // Simulação só de HTTP: o GET de fora fica parado até os passos.
+        app.executar(
+            Ator::Agente,
+            json!({"acao":"simulacao","ligar":true,"protocolos":["http"]}),
+        )
+        .await
+        .unwrap();
+        let get = tokio::task::spawn_blocking(move || http_get(porta));
+        let mut passos = 0;
+        while !get.is_finished() && passos < 300 {
+            let r = app
+                .executar(
+                    Ator::Agente,
+                    json!({"acao":"simulacao","passos":1,"ate_ms":20}),
+                )
+                .await
+                .unwrap();
+            passos += r["dados"]["passos"].as_array().map_or(0, Vec::len);
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+        let corpo = get.await.unwrap();
+        assert!(corpo.contains("Servidor HTTP virtual"), "{corpo}");
+        assert!(
+            passos >= 2,
+            "o pedido e a resposta andaram por passo ({passos})"
+        );
+        let r = app
+            .executar(Ator::Agente, json!({"acao":"simulacao","ligar":false}))
+            .await
+            .unwrap();
+        assert_eq!(r["dados"]["ativa"], false);
+        // Passo sem o modo ligado é erro; os eventos novos continuam do cursor.
+        assert!(app
+            .executar(Ator::Agente, json!({"acao":"simulacao","passos":1}))
+            .await
+            .is_err());
+        let novos = app
+            .executar(Ator::Agente, json!({"acao":"eventos","desde":ultimo}))
+            .await
+            .unwrap();
+        assert!(novos["dados"]["eventos"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|e| e["id"].as_u64().unwrap() > ultimo));
+        // Fecha a porta.
+        app.executar(
+            Ator::Agente,
+            json!({"acao":"rede_publicar","dispositivo":"servidor-1","remover":true}),
+        )
+        .await
+        .unwrap();
+        assert!(std::net::TcpStream::connect(("127.0.0.1", porta)).is_err());
     }
 }

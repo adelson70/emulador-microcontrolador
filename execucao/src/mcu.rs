@@ -51,6 +51,28 @@ pub trait McuLigado: Microcontrolador {
 
     /// Tensão lógica dos pinos do chip, em volts.
     fn vdd(&self) -> f64;
+
+    /// O chip tem rádio Wi-Fi que a rede do laboratório sabe ligar (só o ESP32, hoje).
+    fn tem_wifi(&self) -> bool {
+        false
+    }
+
+    /// Liga o AP virtual do chip à rede do laboratório (`ssid=..,psk=..`, formato do esp32sim).
+    /// Os quadros Ethernet passam a sair por `rede_quadros_enviados` e a entrar por
+    /// `rede_receber_quadro`.
+    fn rede_ligar(&mut self, _config: &str) -> Result<(), String> {
+        Err("este microcontrolador não tem Wi-Fi".into())
+    }
+
+    /// Quadros Ethernet que o firmware enviou desde a última chamada.
+    fn rede_quadros_enviados(&mut self) -> Vec<Vec<u8>> {
+        Vec::new()
+    }
+
+    /// Entrega um quadro Ethernet da rede ao firmware.
+    fn rede_receber_quadro(&mut self, _quadro: &[u8]) -> Result<(), String> {
+        Err("este microcontrolador não tem Wi-Fi".into())
+    }
 }
 
 /// Converte eventos de modo em eventos de nível do trait (só as saídas).

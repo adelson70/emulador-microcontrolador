@@ -78,6 +78,30 @@ Código em [`rede/`](../rede). Tudo anda por um relógio de simulação em micro
   só então conecta ao destino; se o destino não responde, o dispositivo deve receber RST depois
   (e não um erro de conexão imediato). Pelo código; não testado.
 
+### Rede ligada à execução e modo Simulação (fase f3-simulacao, 03/12/2026)
+
+- **`execucao::RedeLaboratorio`** (`execucao/src/rede_lab.rs`): uma `Rede` por roteador Wi-Fi do
+  Mapa. Membros = dispositivos com IP na sub-rede do roteador. A rede só é refeita quando a
+  lista de membros muda.
+- **ESP32 com firmware**: a sessão liga o AP virtual do chip à rede (modo relé do esp32sim) com o
+  SSID e a senha do roteador (padrão `laboratorio`, aberta). O MAC do Mapa vai para o eFuse. Com
+  rede, o passo da sessão cai para 1 ms emulado e os quadros são trocados depois de cada passo.
+- **Testado com firmware real** (`classic-wifi_apsta.bin` do esp32sim, Apache-2.0, em
+  `execucao/testes/wifi-apsta-classico/`): o ESP32 associa, faz DHCP, recebe o IP do Mapa e
+  pinga o roteador 5 vezes; o PC virtual abre TCP para o ESP32 e recebe RST (o firmware não tem
+  servidor). Esse firmware não tem servidor web nem cliente MQTT.
+- **Publicada**: `rede_publicar` abre uma porta no PC para um dispositivo. Testado com `curl`:
+  servidor HTTP virtual devolve a página; porta do ESP32 chega ao lwIP do firmware (RST).
+- **Simulação**: o switch retém o quadro que passa no filtro (`rede/src/simulacao.rs`); o passo
+  entrega o mais antigo e anda a rede. A camada de cima pausa as sessões. Fila de 1000 quadros;
+  passou disso, o mais antigo é solto sozinho (estado `solto`).
+- **Correção no roteador**: ele respondia ARP pelo IP de vizinhos da própria sub-rede (proxy
+  ARP), e o SYN do PC virtual para o ESP32 ia parar no roteador. Agora só responde pelo próprio
+  IP e pelos de fora (teste `roteador_nao_responde_arp_pelo_ip_de_um_vizinho`).
+- Ferramentas e mensagens: ver [docs/14](14-mcp-e-agente.md#rede-e-simulação-fase-3-f3-simulacao).
+- Limites: uma rede por roteador (sem rota entre roteadores); `ponte` vira NAT; SSID, senha e
+  publicações só na memória; o relógio da rede é o maior tempo emulado entre os membros.
+
 ### Pendências desta área
 
 - Ponte executada de verdade (cabo primeiro), MAC-NAT para Wi-Fi do PC, detecção de rede
@@ -85,7 +109,10 @@ Código em [`rede/`](../rede). Tudo anda por um relógio de simulação em micro
 - Anúncio mDNS (`meu-esp32.local`) no modo Publicada; multicast em geral.
 - Perda, latência e jitter por porta (hoje só liga/desliga a porta).
 - Captura pcap do tráfego (o registro de eventos existe; o arquivo `.pcap` não).
-- ESP-NOW com firmware real: depende do esp32sim emitir o quadro de ação.
+- ESP-NOW com firmware real: depende do esp32sim emitir o quadro de ação (o laboratório já
+  liga os ESP32 na mesma rede; falta o quadro sair do chip).
+- Gravar SSID, senha e portas publicadas no arquivo do laboratório (variantes de `Comando`).
+- Roteamento entre roteadores do mesmo laboratório.
 - IPv6.
 
 ## Modo 4 — ponte com a placa de rede do PC
