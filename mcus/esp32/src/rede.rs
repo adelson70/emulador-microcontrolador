@@ -30,44 +30,31 @@ impl Esp32 {
     /// Como `rede_ligar`, com a configuração completa do esp32sim (`ssid=..,psk=..,chan=..`).
     pub fn rede_ligar_com(&mut self, config: &str) -> Result<(), String> {
         let cfg = ApConfig::parse(config)?;
-        match &mut self.maquina {
-            Maquina::Classico(m) => {
-                m.bus.attach_wifi(cfg, None)?;
-                m.bus.set_ethernet_relay(true)
-            }
-            Maquina::S3(m) => {
-                m.bus.attach_wifi(cfg, None)?;
-                m.bus.set_ethernet_relay(true)
-            }
-        }
+        com_maquina!(&mut self.maquina, m => {
+            m.bus.attach_wifi(cfg, None)?;
+            m.bus.set_ethernet_relay(true)
+        })
     }
 
     /// Quadros Ethernet (sem FCS) que o firmware enviou desde a última chamada.
     pub fn rede_quadros_enviados(&mut self) -> Vec<Vec<u8>> {
-        match &mut self.maquina {
-            Maquina::Classico(m) => m.bus.take_ethernet_frames(),
-            Maquina::S3(m) => m.bus.take_ethernet_frames(),
-        }
+        com_maquina!(&mut self.maquina, m => m.bus.take_ethernet_frames())
     }
 
     /// Entrega um quadro Ethernet da rede ao firmware (fila de até 64 quadros, 14 a 1518 bytes).
     /// A entrega ao firmware segue o ritmo do rádio emulado (não verificado com firmware real).
     pub fn rede_receber_quadro(&mut self, quadro: &[u8]) -> Result<(), String> {
-        match &mut self.maquina {
-            Maquina::Classico(m) => m.bus.receive_ethernet_frame(quadro),
-            Maquina::S3(m) => m.bus.receive_ethernet_frame(quadro),
-        }
+        com_maquina!(&mut self.maquina, m => m.bus.receive_ethernet_frame(quadro))
     }
 }
 
 #[cfg(test)]
 mod testes {
     use super::*;
-    use crate::Chip;
 
     #[test]
-    fn liga_o_rele_nos_dois_chips_e_recusa_config_torta() {
-        for chip in [Chip::Esp32, Chip::Esp32S3] {
+    fn liga_o_rele_em_todos_os_chips_e_recusa_config_torta() {
+        for chip in crate::CHIPS {
             let mut esp = Esp32::novo(chip);
             esp.rede_ligar("lab").unwrap();
             assert!(esp.rede_quadros_enviados().is_empty());

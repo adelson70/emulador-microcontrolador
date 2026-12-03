@@ -1,7 +1,8 @@
 //! Placas de desenvolvimento: o que muda entre uma placa e outra com o mesmo chip.
 //!
-//! Hoje a diferença é o tamanho da flash e da PSRAM (e qual chip está soldado). Pinos
-//! dedicados (LED da placa, botão BOOT) entram junto da bancada, na fase 2.
+//! Aqui a diferença é o tamanho da flash e da PSRAM (e qual chip está soldado). A pinagem de
+//! cada DevKit, o LED e o botão BOOT ficam no catálogo do laboratório
+//! (`laboratorio/src/catalogo.rs`).
 //!
 //! Para acrescentar uma placa, ponha uma linha em [`PLACAS`] e um teste de tamanho em
 //! `testes` (veja o README desta pasta).
@@ -53,6 +54,20 @@ pub const PLACAS: &[Placa] = &[
         flash_bytes: 16 * MB,
         psram_bytes: 8 * MB,
     },
+    Placa {
+        id: "c3-devkitm-1",
+        nome: "ESP32-C3-DevKitM-1 (ESP32-C3-MINI-1, 4 MB de flash, sem PSRAM)",
+        chip: Chip::Esp32C3,
+        flash_bytes: 4 * MB,
+        psram_bytes: 0,
+    },
+    Placa {
+        id: "c6-devkitc-1",
+        nome: "ESP32-C6-DevKitC-1 N8 (ESP32-C6-WROOM-1, 8 MB de flash, sem PSRAM)",
+        chip: Chip::Esp32C6,
+        flash_bytes: 8 * MB,
+        psram_bytes: 0,
+    },
 ];
 
 impl Placa {
@@ -64,10 +79,13 @@ impl Placa {
 
     /// A placa que o `rodar` usa quando só o chip é dado: a do ESP32 é o DevKit V1.
     pub fn padrao(chip: Chip) -> &'static Placa {
-        match chip {
-            Chip::Esp32 => &PLACAS[0],
-            Chip::Esp32S3 => &PLACAS[2],
-        }
+        let id = match chip {
+            Chip::Esp32 => "devkit-v1",
+            Chip::Esp32S3 => "s3-devkitc-1",
+            Chip::Esp32C3 => "c3-devkitm-1",
+            Chip::Esp32C6 => "c6-devkitc-1",
+        };
+        Self::buscar(id).expect("a placa padrão de cada chip está em PLACAS")
     }
 
     /// Lista dos identificadores, para mensagens de erro.

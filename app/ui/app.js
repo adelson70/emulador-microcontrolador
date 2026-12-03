@@ -24,6 +24,7 @@ let processando = false;
 let posCursor = { x: 700, y: 400 };
 
 // ---------------------------------------------------------------- geometria
+// Pinos do ESP32 DevKit V1, usados enquanto o catálogo não chegou.
 const ESQ = ['EN', 'GPIO36', 'GPIO39', 'GPIO34', 'GPIO35', 'GPIO32', 'GPIO33', 'GPIO25', 'GPIO26', 'GPIO27', 'GPIO14', 'GPIO12', 'GPIO13', 'GND', 'VIN'];
 const DIR = ['GPIO23', 'GPIO22', 'GPIO1', 'GPIO3', 'GPIO21', 'GPIO19', 'GPIO18', 'GPIO5', 'GPIO17', 'GPIO16', 'GPIO4', 'GPIO2', 'GPIO15', 'GND2', '3V3'];
 const PB = { x: 330, y: 190, w: 960, h: 380 };
@@ -36,15 +37,36 @@ const DESENHO_PLACA = {
   'arduino-uno': { x: 45, y: 80, w: 200, h: 540, topo: 150, passo: 23, cor: '#00878F', led: 'D13', corLed: '#E8B417' },
   'raspberry-pi-pico': { x: 60, y: 92, w: 200, h: 540, topo: 60, passo: 24, cor: '#1E7A3C', led: 'GP25', corLed: '#3CC46F' },
 };
+// DevKits novas da Espressif (S3, C3, C6): desenho genérico montado a partir do catálogo, com o
+// nome do módulo e da placa na serigrafia. O LED delas é RGB (WS2812) e ainda não acende.
+const VISUAL_PLACA = {
+  'esp32-s3-devkitc-1': { modulo: 'ESP32-S3', nome: 'S3-DevKitC-1' },
+  'esp32-c3-devkitm-1': { modulo: 'ESP32-C3', nome: 'C3-DevKitM-1' },
+  'esp32-c6-devkitc-1': { modulo: 'ESP32-C6', nome: 'C6-DevKitC-1' },
+};
 function tipoDoDispositivo(id) {
   const d = estado && estado.dispositivos.find((x) => x.id === id);
   return d ? d.tipo : 'esp32-devkit-v1';
 }
+function infoPlaca(tipo) {
+  return (catalogo && (catalogo.placas || []).find((x) => x.dispositivo === tipo)) || null;
+}
+// Geometria da placa: 27 px entre pinos até 16 por lado, 21 px acima disso (as DevKits do S3 têm 22).
 function desenhoPlaca(tipo) {
-  return DESENHO_PLACA[tipo] || DESENHO_PLACA['esp32-devkit-v1'];
+  if (DESENHO_PLACA[tipo]) return DESENHO_PLACA[tipo];
+  const info = infoPlaca(tipo);
+  if (!info) return DESENHO_PLACA['esp32-devkit-v1'];
+  const det = info.detalhes;
+  const n = Math.max(info.pinos_esquerda.length, info.pinos_direita.length);
+  const passo = n <= 16 ? 27 : 21;
+  return {
+    x: 60, y: 110, w: 170, h: 48 + (n - 1) * passo + 44, topo: 48, passo, cor: '#1C1C1C',
+    led: det && det.led && !det.led_rgb ? det.led : null, corLed: '#5BC0EB',
+    generico: true, visual: VISUAL_PLACA[tipo] || { modulo: tipo, nome: '' }, det,
+  };
 }
 function pinosPlaca(tipo) {
-  const p = catalogo && catalogo.placas && catalogo.placas.find((x) => x.dispositivo === tipo);
+  const p = infoPlaca(tipo);
   return p ? { esq: p.pinos_esquerda, dir: p.pinos_direita } : { esq: ESQ, dir: DIR };
 }
 function posPinoPlaca(n, tipo = 'esp32-devkit-v1') {
@@ -55,12 +77,21 @@ function posPinoPlaca(n, tipo = 'esp32-devkit-v1') {
   if (i >= 0) return { x: g.x + g.w - 16, y: g.y + g.topo + i * g.passo };
   return null;
 }
+// O que está escrito na placa ao lado do pino.
 function serigrafia(n, tipo = 'esp32-devkit-v1') {
-  if (/^GND\d$/.test(n)) return 'GND';
-  if (tipo !== 'esp32-devkit-v1') return n;
-  const especiais = { GPIO36: 'VP', GPIO39: 'VN', GPIO1: 'TX0', GPIO3: 'RX0', GPIO17: 'TX2', GPIO16: 'RX2' };
-  if (especiais[n]) return especiais[n];
-  return n.startsWith('GPIO') ? 'D' + n.slice(4) : n;
+  if (tipo === 'esp32-devkit-v1') {
+    if (/^GND\d$/.test(n)) return 'GND';
+    const especiais = { GPIO36: 'VP', GPIO39: 'VN', GPIO1: 'TX0', GPIO3: 'RX0', GPIO17: 'TX2', GPIO16: 'RX2' };
+    if (especiais[n]) return especiais[n];
+    return n.startsWith('GPIO') ? 'D' + n.slice(4) : n;
+  }
+  const g = desenhoPlaca(tipo), det = g.generico && g.det;
+  if (!det) return /^GND\d$/.test(n) ? 'GND' : n;
+  if (det.uart0[0] === n) return 'TX';
+  if (det.uart0[1] === n) return 'RX';
+  const sem = n.replace(/_\d+$/, '').replace(/^(GND|NC)\d+$/, '$1');
+  // DevKits novas da Espressif: só o número do GPIO.
+  return sem.startsWith('GPIO') ? sem.slice(4) : sem;
 }
 function posFuro(nome) {
   const m = /^([a-j])(\d+)$/.exec(nome) || /^([tb][+-])(\d+)$/.exec(nome);
@@ -249,8 +280,8 @@ function desenharBancada(id) {
   }
 }
 
-// Placa do microcontrolador (ESP32 DevKit V1, Arduino Uno ou Raspberry Pi Pico), desenhada na
-// vertical à esquerda da protoboard, com a serigrafia dos pinos e o LED da própria placa.
+// Placa do microcontrolador (ESP32 DevKit V1, ESP32-S3/C3/C6 DevKit, Arduino Uno ou Raspberry Pi
+// Pico), desenhada na vertical à esquerda da protoboard, com a serigrafia dos pinos e o LED da placa.
 function desenharPlaca(tipo) {
   const g = desenhoPlaca(tipo);
   const { x, y, w, h } = g;
@@ -284,6 +315,24 @@ function desenharPlaca(tipo) {
     txt(x + w / 2, y + 380, 'Raspberry Pi', { tam: 10 });
     txt(x + w / 2, y + 396, 'Pico', { tam: 16, negrito: true });
     txt(x + w / 2, y + 32, 'LED', { tam: 8 });
+  } else if (g.generico) {
+    // DevKit nova da Espressif: módulo, nome deitado, LED (RGB), botão BOOT e conector USB.
+    const v = g.visual, det = g.det, meio = x + w / 2;
+    el('rect', { x: meio - 23, y: y + 14, width: 46, height: 120, rx: 3, class: 'placa-modulo' }, grupo);
+    txt(meio, y + 80, v.modulo, { fill: '#333', tam: v.modulo.length > 6 ? 8 : null });
+    txt(meio + 3, y + h - 90, v.nome, { 'text-anchor': 'start', transform: `rotate(-90 ${meio + 3} ${y + h - 90})` });
+    if (det && det.led) {
+      el('rect', { x: meio - 18, y: y + 150, width: 10, height: 10, rx: 2, class: 'placa-led', fill: det.led_rgb ? '#F2F2F2' : '#5BC0EB', stroke: '#888' }, grupo)
+        .appendChild(titulo(`LED${det.led_rgb ? ' RGB (WS2812)' : ''} da placa: ${det.led}`));
+      txt(meio - 13, y + 172, det.led_rgb ? 'RGB' : 'LED', { tam: 7 });
+    }
+    if (det && det.botao_boot) {
+      el('rect', { x: meio + 6, y: y + 148, width: 14, height: 14, rx: 2, fill: '#C8C8C8', class: 'placa-botao' }, grupo)
+        .appendChild(titulo(`Botão BOOT: ${det.botao_boot} (em GND no boot = modo de gravação)`));
+      el('circle', { cx: meio + 13, cy: y + 155, r: 4, fill: '#333' }, grupo);
+      txt(meio + 13, y + 172, 'BOOT', { tam: 7 });
+    }
+    el('rect', { x: meio - 18, y: y + h - 18, width: 36, height: 22, rx: 3, fill: '#9AA0A6' }, grupo);
   } else {
     el('rect', { x: x + 62, y: y + 14, width: 46, height: 120, rx: 3, class: 'placa-modulo' }, grupo);
     txt(x + 85, y + 80, 'ESP32', { fill: '#333' });
@@ -292,13 +341,13 @@ function desenharPlaca(tipo) {
     txt(x + 85, y + 412, 'GPIO2', { tam: 8 });
   }
   // LED da placa: o grupo `vivo` é redesenhado a cada estado da execução (execucao.js)
-  el('g', { 'data-vivo': 'placa', 'data-led': g.led, transform: `translate(${posLedPlaca(tipo).x} ${posLedPlaca(tipo).y})` }, grupo);
+  if (g.led) el('g', { 'data-vivo': 'placa', 'data-led': g.led, transform: `translate(${posLedPlaca(tipo).x} ${posLedPlaca(tipo).y})` }, grupo);
   const l = pinosPlaca(tipo);
   for (const [lista, esq] of [[l.esq, true], [l.dir, false]]) {
     for (const n of lista) {
       const p = posPinoPlaca(n, tipo);
       el('text', { x: esq ? p.x + 12 : p.x - 12, y: p.y + 3.5, class: 'placa-texto', 'text-anchor': esq ? 'start' : 'end' }, grupo, serigrafia(n, tipo));
-      el('circle', { cx: p.x, cy: p.y, r: 5, class: 'pino' + (fioPendente === 'placa:' + n ? ' marcado' : ''), 'data-ponto': 'placa:' + n, 'data-pino': n }, grupo).appendChild(titulo(n));
+      el('circle', { cx: p.x, cy: p.y, r: g.passo < 27 ? 4.5 : 5, class: 'pino' + (fioPendente === 'placa:' + n ? ' marcado' : ''), 'data-ponto': 'placa:' + n, 'data-pino': n }, grupo).appendChild(titulo(n));
     }
   }
 }
@@ -306,6 +355,7 @@ function posLedPlaca(tipo) {
   const g = desenhoPlaca(tipo);
   if (tipo === 'arduino-uno') return { x: g.x + g.w - 52, y: g.y + 72 };
   if (tipo === 'raspberry-pi-pico') return { x: g.x + g.w / 2, y: g.y + 42 };
+  if (g.generico) return { x: g.x + g.w / 2 - 13, y: g.y + 155 };
   return { x: g.x + 85, y: g.y + 398 };
 }
 

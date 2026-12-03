@@ -37,25 +37,36 @@ pub use placa::{Placa, PLACAS};
 
 /// MAC de fábrica usado quando ninguém escolhe outro (localmente administrado).
 pub const MAC_PADRAO: [u8; 6] = [0x02, 0x00, 0x00, 0x00, 0x00, 0x01];
-/// Frequência de referência do relógio emulado (ciclos por segundo) nos dois chips.
+/// Frequência de referência do relógio emulado (ciclos por segundo) no ESP32 e no ESP32-S3.
+/// O C3 e o C6 contam a 160 MHz (ver [`Chip::frequencia_hz`]).
 pub const CICLOS_POR_SEGUNDO: u64 = 240_000_000;
 /// Bootloader e tabela de partições padrão do ESP32 clássico (ESP-IDF 5.5.4, Apache-2.0; ver
 /// `dados/classico/NOTICE.txt`). Usados quando o firmware é um ELF com segmentos de flash.
 const BOOTLOADER_CLASSICO: &[u8] = include_bytes!("../dados/classico/bootloader.bin");
 const PARTICOES_CLASSICO: &[u8] = include_bytes!("../dados/classico/particoes.bin");
-/// UARTs do ESP32 e do ESP32-S3 (UART0, UART1 e UART2).
-const UARTS: u8 = 3;
-/// Quanto tempo emulado cada fatia de `rodar_*` anda antes de recolher a serial.
-const FATIA_CICLOS: u64 = CICLOS_POR_SEGUNDO / 100;
+/// Quantas fatias por segundo emulado `rodar_*` usa para recolher a serial (10 ms cada).
+const FATIAS_POR_SEGUNDO: u64 = 100;
+/// Pilha que o boot direto do S3 entrega ao app (a do bootloader; o esp32sim usa a mesma).
+const PILHA_BOOT_DIRETO_S3: u32 = 0x3FCE_B000;
+/// `RTC_CNTL_STORE4_REG` do S3 (`RTC_XTAL_FREQ_REG`): o bootloader do IDF 5.5 grava a frequência
+/// do cristal (40 MHz) nos dois meios do registrador, `0x0028_0028` (visto no boot pela ROM).
+const RTC_XTAL_FREQ_S3: u32 = 0x6000_80C0;
 
-/// Chips suportados nesta fase.
+/// Chips suportados.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Chip {
     /// ESP32 clássico (2× Xtensa LX6). No esp32sim: "early".
     Esp32,
     /// ESP32-S3 (2× Xtensa LX7). No esp32sim: "mature".
     Esp32S3,
+    /// ESP32-C3 (1× RISC-V RV32IMC, 160 MHz). No esp32sim: "draft" (console).
+    Esp32C3,
+    /// ESP32-C6 (1× RISC-V RV32IMAC, 160 MHz). No esp32sim: "draft".
+    Esp32C6,
 }
+
+/// Todos os chips, na ordem de apresentação.
+pub const CHIPS: [Chip; 4] = [Chip::Esp32, Chip::Esp32S3, Chip::Esp32C3, Chip::Esp32C6];
 
 impl Chip {
     /// Nome curto, como na linha de comando.
@@ -63,6 +74,39 @@ impl Chip {
         match self {
             Chip::Esp32 => "esp32",
             Chip::Esp32S3 => "esp32s3",
+            Chip::Esp32C3 => "esp32c3",
+            Chip::Esp32C6 => "esp32c6",
+        }
+    }
+
+    /// Núcleo RISC-V (C3, C6)? Os outros são Xtensa.
+    pub fn eh_riscv(self) -> bool {
+        matches!(self, Chip::Esp32C3 | Chip::Esp32C6)
+    }
+
+    /// Ciclos por segundo do relógio emulado do chip (o `CPU_HZ` do esp32sim).
+    pub fn frequencia_hz(self) -> u64 {
+        match self {
+            Chip::Esp32 => <esp32::Esp32 as Soc>::CPU_HZ,
+            Chip::Esp32S3 => <esp32s3::S3 as Soc>::CPU_HZ,
+            Chip::Esp32C3 => <esp32c3::C3 as Soc>::CPU_HZ,
+            Chip::Esp32C6 => <esp32c6::C6 as Soc>::CPU_HZ,
+        }
+    }
+
+    /// Núcleos de CPU.
+    pub fn nucleos(self) -> u8 {
+        match self {
+            Chip::Esp32 | Chip::Esp32S3 => 2,
+            Chip::Esp32C3 | Chip::Esp32C6 => 1,
+        }
+    }
+
+    /// UARTs do chip (UART0 a UART2 no ESP32 e no S3; UART0 e UART1 no C3 e no C6).
+    pub fn uarts(self) -> u8 {
+        match self {
+            Chip::Esp32 | Chip::Esp32S3 => 3,
+            Chip::Esp32C3 | Chip::Esp32C6 => 2,
         }
     }
 
@@ -71,14 +115,28 @@ impl Chip {
         match self {
             Chip::Esp32 => <esp32::Esp32 as Soc>::ROM_ELF,
             Chip::Esp32S3 => <esp32s3::S3 as Soc>::ROM_ELF,
+            Chip::Esp32C3 => <esp32c3::C3 as Soc>::ROM_ELF,
+            Chip::Esp32C6 => <esp32c6::C6 as Soc>::ROM_ELF,
         }
     }
 
-    /// Onde o bootloader fica na flash (0x1000 no clássico, 0 no S3).
+    /// Onde o bootloader fica na flash (0x1000 no clássico, 0 no S3, C3 e C6).
     pub fn deslocamento_bootloader(self) -> usize {
         match self {
             Chip::Esp32 => <esp32::Esp32 as Soc>::BOOTLOADER_OFFSET,
             Chip::Esp32S3 => <esp32s3::S3 as Soc>::BOOTLOADER_OFFSET,
+            Chip::Esp32C3 => <esp32c3::C3 as Soc>::BOOTLOADER_OFFSET,
+            Chip::Esp32C6 => <esp32c6::C6 as Soc>::BOOTLOADER_OFFSET,
+        }
+    }
+
+    /// Confere o cabeçalho de uma imagem (bootloader ou app) feita para este chip.
+    fn conferir_imagem(self, dados: &[u8]) -> Result<(), String> {
+        match self {
+            Chip::Esp32 => <esp32::Esp32 as Soc>::check_image(dados),
+            Chip::Esp32S3 => <esp32s3::S3 as Soc>::check_image(dados),
+            Chip::Esp32C3 => <esp32c3::C3 as Soc>::check_image(dados),
+            Chip::Esp32C6 => <esp32c6::C6 as Soc>::check_image(dados),
         }
     }
 }
@@ -95,7 +153,11 @@ impl FromStr for Chip {
         match s.to_ascii_lowercase().replace(['-', '_'], "").as_str() {
             "esp32" => Ok(Chip::Esp32),
             "esp32s3" | "s3" => Ok(Chip::Esp32S3),
-            _ => Err(format!("chip desconhecido: {s} (use esp32 ou esp32s3)")),
+            "esp32c3" | "c3" => Ok(Chip::Esp32C3),
+            "esp32c6" | "c6" => Ok(Chip::Esp32C6),
+            _ => Err(format!(
+                "chip desconhecido: {s} (use esp32, esp32s3, esp32c3 ou esp32c6)"
+            )),
         }
     }
 }
@@ -105,7 +167,8 @@ impl FromStr for Chip {
 enum Boot {
     /// Vetor de reset da ROM → bootloader → app, como no silício.
     Rom,
-    /// Direto no app em 0x10000 (só ESP32-S3; o esp32sim não tem isso no clássico).
+    /// Direto no app em 0x10000 (só ESP32-S3; o esp32sim não tem isso no clássico, e no C3 e
+    /// no C6 ainda não funciona).
     App,
     /// ELF só com segmentos de RAM: copia para a RAM e começa no ponto de entrada.
     Ram(elf::ElfApp),
@@ -114,6 +177,8 @@ enum Boot {
 enum Maquina {
     Classico(Box<esp32::Machine>),
     S3(Box<esp32s3::Machine>),
+    C3(Box<esp32c3::Machine>),
+    C6(Box<esp32c6::Machine>),
 }
 
 /// Chama `$corpo` com `$m: &mut Machine<S>` do chip certo.
@@ -122,6 +187,8 @@ macro_rules! com_maquina {
         match $maq {
             Maquina::Classico($m) => $corpo,
             Maquina::S3($m) => $corpo,
+            Maquina::C3($m) => $corpo,
+            Maquina::C6($m) => $corpo,
         }
     };
 }
@@ -190,7 +257,29 @@ impl Esp32 {
                         .set_psram_size(placa.psram_bytes)
                         .expect("tamanho de PSRAM da tabela de placas é aceito pelo chip");
                 }
+                // O modelo padrão do S3 no esp32sim é o kit Atech (tela, alto-falante, botões
+                // ligados a pinos). A DevKitC-1 é o módulo puro: as peças vêm da bancada.
+                if let Some(modelo) = esp32s3::board::make_board("none") {
+                    m.bus.board = modelo;
+                }
+                m.bus.attach_board_devices();
                 Maquina::S3(Box::new(m))
+            }
+            Chip::Esp32C3 => {
+                // Como o `--chip c3` do esp32sim: o JEDEC da flash segue o tamanho.
+                let mut m = esp32c3::machine(mac, placa.flash_bytes);
+                m.bus.set_flash_size(placa.flash_bytes);
+                Maquina::C3(Box::new(m))
+            }
+            Chip::Esp32C6 => {
+                // Como o `--chip c6` do esp32sim, com o módulo puro (sem placa com tela).
+                let mut m = esp32c6::machine(mac, placa.flash_bytes);
+                m.bus.set_flash_size(placa.flash_bytes);
+                if let Some(modelo) = esp32c6::board::make_board("none") {
+                    m.bus.board = modelo;
+                }
+                m.bus.attach_board_devices();
+                Maquina::C6(Box::new(m))
             }
         };
         // A serial vai só para o nosso buffer, nunca direto para o stdout.
@@ -198,7 +287,7 @@ impl Esp32 {
         Esp32 {
             chip,
             placa,
-            relogio: Relogio::novo(CICLOS_POR_SEGUNDO),
+            relogio: Relogio::novo(chip.frequencia_hz()),
             maquina,
             rom_carregada: false,
             boot: None,
@@ -288,13 +377,12 @@ impl Esp32 {
                 self.boot = Some(Boot::Rom);
             }
             FormatoFirmware::App => {
-                if self.chip == Chip::Esp32 {
-                    return Err(
-                        "o ESP32 clássico só dá boot pela ROM: passe a imagem inteira \
-                                da flash (esptool merge_bin) ou o bootloader e as partições \
-                                junto do app"
-                            .into(),
-                    );
+                if self.chip != Chip::Esp32S3 {
+                    return Err(format!(
+                        "o {} só dá boot pela ROM: passe a imagem inteira da flash (esptool \
+                         merge_bin) ou o bootloader e as partições junto do app",
+                        self.chip
+                    ));
                 }
                 self.gravar_flash(firmware::DESLOCAMENTO_APP, dados)?;
                 self.boot = Some(Boot::App);
@@ -319,12 +407,10 @@ impl Esp32 {
                 ));
             }
         }
-        let checar = |d: &[u8]| match self.chip {
-            Chip::Esp32 => <esp32::Esp32 as Soc>::check_image(d),
-            Chip::Esp32S3 => <esp32s3::S3 as Soc>::check_image(d),
-        };
-        checar(bootloader).map_err(|e| format!("bootloader: {e}"))?;
-        checar(app).map_err(|e| format!("app: {e}"))?;
+        let chip = self.chip;
+        chip.conferir_imagem(bootloader)
+            .map_err(|e| format!("bootloader: {e}"))?;
+        chip.conferir_imagem(app).map_err(|e| format!("app: {e}"))?;
         self.gravar_flash(self.chip.deslocamento_bootloader(), bootloader)?;
         self.gravar_flash(firmware::DESLOCAMENTO_PARTICOES, particoes)?;
         self.gravar_flash(firmware::DESLOCAMENTO_APP, app)?;
@@ -337,6 +423,13 @@ impl Esp32 {
     /// bootloader e as partições que já estão na flash ou, se não houver, os embutidos).
     pub fn carregar_elf(&mut self, bytes: &[u8]) -> Result<FormatoFirmware, String> {
         self.antes_do_boot()?;
+        if self.chip.eh_riscv() {
+            return Err(format!(
+                "ELF ainda não é aceito no {} (o leitor de ELF é só Xtensa): passe a imagem \
+                 inteira da flash ou o bootloader, as partições e o app",
+                self.chip
+            ));
+        }
         let app = elf::analisar(bytes)?;
         if app.so_ram(self.chip) {
             self.boot = Some(Boot::Ram(app));
@@ -369,6 +462,7 @@ impl Esp32 {
                 self.gravar_flash(firmware::DESLOCAMENTO_APP, &imagem)?;
                 self.boot = Some(Boot::App);
             }
+            Chip::Esp32C3 | Chip::Esp32C6 => unreachable!("RISC-V recusado acima"),
         }
         Ok(FormatoFirmware::Elf)
     }
@@ -401,15 +495,43 @@ impl Esp32 {
                 com_maquina!(&mut self.maquina, m => m.boot_rom());
                 Ok(())
             }
-            Some(Boot::App) => {
-                com_maquina!(&mut self.maquina, m => m.boot_app(firmware::DESLOCAMENTO_APP))?;
-                Ok(())
-            }
+            Some(Boot::App) => self.boot_direto(),
             Some(Boot::Ram(app)) => com_maquina!(&mut self.maquina, m => boot_ram(m, &app)),
         }
     }
 
-    /// Anda `ciclos` do relógio emulado (240 MHz de referência). Reinícios pedidos pelo firmware
+    /// Boot direto no app em 0x10000 (só S3), com o que o bootloader deixaria pronto e o
+    /// `boot_app` do esp32sim (commit fixado) ainda não deixa:
+    ///
+    /// - **Área de salvamento do quadro de quem chamou o app.** O `call_start_cpu0` é chamado
+    ///   pelo bootloader com `call8`; quando as janelas de registradores dão a volta (8 chamadas
+    ///   aninhadas no começo do IDF), o tratador `WindowOverflow8` lê em `[sp - 12]` o ponteiro
+    ///   de pilha do quadro de baixo. Sem bootloader, ali havia zero: o tratador gravava em
+    ///   `0xffffffe0`, dava exceção dupla e o IDF parava em "Unhandled debug exception" (o
+    ///   pânico que o hello_world do S3 mostrava). Enchemos 1 KiB abaixo da pilha inicial com
+    ///   o próprio topo da pilha: o tratador grava os registradores extras dentro do quadro do
+    ///   `call_start_cpu0`, como no silício. Correção a propor no `boot_core` do esp32sim (D2).
+    /// - **Frequência do cristal no `RTC_CNTL_STORE4`.** O `boot_app` grava `0xFFD7_0028`, que o
+    ///   IDF 5.5 não aceita (quer o mesmo valor nos dois meios) e avisa "invalid
+    ///   RTC_XTAL_FREQ_REG value". Gravamos o que o bootloader grava.
+    fn boot_direto(&mut self) -> Result<(), String> {
+        match &mut self.maquina {
+            Maquina::S3(m) => {
+                m.boot_app(firmware::DESLOCAMENTO_APP)?;
+                let topo = PILHA_BOOT_DIRETO_S3;
+                let area: Vec<u8> = std::iter::repeat_n(topo.to_le_bytes(), 256)
+                    .flatten()
+                    .collect();
+                m.bus.load_bytes(topo - area.len() as u32, &area)?;
+                emu_core::Bus::write32_unpriced(&mut m.bus, RTC_XTAL_FREQ_S3, 0x0028_0028)
+                    .map_err(|e| format!("RTC_CNTL_STORE4: {e:?}"))?;
+                Ok(())
+            }
+            _ => Err(format!("o {} não tem boot direto no app", self.chip)),
+        }
+    }
+
+    /// Anda `ciclos` do relógio emulado ([`Chip::frequencia_hz`]). Reinícios pedidos pelo firmware
     /// (`esp_restart`, watchdog) voltam pela ROM, como no silício.
     pub fn rodar_ciclos(&mut self, ciclos: u64) -> Estado {
         if let Some(motivo) = &self.parado {
@@ -423,8 +545,9 @@ impl Esp32 {
             self.iniciado = true;
         }
         let pela_rom = self.boot == Some(Boot::Rom);
+        let fatia = self.chip.frequencia_hz() / FATIAS_POR_SEGUNDO;
         let resultado = com_maquina!(&mut self.maquina, m => {
-            rodar(m, ciclos, pela_rom, &mut self.uart0, &mut self.reinicios)
+            rodar(m, ciclos, fatia, pela_rom, &mut self.uart0, &mut self.reinicios)
         });
         match resultado {
             Ok(()) => Estado::Rodando,
@@ -437,7 +560,7 @@ impl Esp32 {
 
     /// Anda `duracao` de tempo emulado.
     pub fn rodar_por(&mut self, duracao: Duration) -> Estado {
-        let ciclos = duracao.as_nanos() * u128::from(CICLOS_POR_SEGUNDO) / 1_000_000_000;
+        let ciclos = duracao.as_nanos() * u128::from(self.chip.frequencia_hz()) / 1_000_000_000;
         self.rodar_ciclos(u64::try_from(ciclos).unwrap_or(u64::MAX))
     }
 
@@ -445,8 +568,10 @@ impl Esp32 {
     pub fn tempo_emulado(&self) -> Duration {
         let ciclos = com_maquina!(&self.maquina, m => m.bus.cycles());
         Duration::from_nanos(
-            u64::try_from(u128::from(ciclos) * 1_000_000_000 / u128::from(CICLOS_POR_SEGUNDO))
-                .unwrap_or(u64::MAX),
+            u64::try_from(
+                u128::from(ciclos) * 1_000_000_000 / u128::from(self.chip.frequencia_hz()),
+            )
+            .unwrap_or(u64::MAX),
         )
     }
 
@@ -470,9 +595,9 @@ impl Esp32 {
         com_maquina!(&mut self.maquina, m => m.bus.uart_input(0, dados));
     }
 
-    /// Como `uart_escrever`, para a UART `porta` (0, 1 ou 2).
+    /// Como `uart_escrever`, para a UART `porta` (0 a 2; 0 e 1 no C3 e no C6).
     pub fn uart_escrever_em(&mut self, porta: u8, dados: &[u8]) -> Result<(), Erro> {
-        if porta >= UARTS {
+        if porta >= self.chip.uarts() {
             return Err(Erro::PortaInexistente(porta));
         }
         com_maquina!(&mut self.maquina, m => m.bus.uart_input(usize::from(porta), dados));
@@ -526,9 +651,7 @@ impl Esp32 {
         self.reinicios += 1;
         self.parado = match self.boot.clone() {
             Some(Boot::Rom) => None,
-            Some(Boot::App) => {
-                com_maquina!(&mut self.maquina, m => m.boot_app(firmware::DESLOCAMENTO_APP)).err()
-            }
+            Some(Boot::App) => self.boot_direto().err(),
             Some(Boot::Ram(app)) => com_maquina!(&mut self.maquina, m => boot_ram(m, &app)).err(),
             None => Some("nenhum firmware carregado".into()),
         };
@@ -564,9 +687,9 @@ impl Microcontrolador for Esp32 {
             familia: "esp32",
             chip: self.chip.nome(),
             placa: self.placa.info(),
-            frequencia_hz: CICLOS_POR_SEGUNDO,
-            nucleos: 2,
-            uarts: UARTS,
+            frequencia_hz: self.chip.frequencia_hz(),
+            nucleos: self.chip.nucleos(),
+            uarts: self.chip.uarts(),
         }
     }
 
@@ -613,7 +736,7 @@ impl Microcontrolador for Esp32 {
     fn uart_ler(&mut self, porta: u8) -> Result<Vec<u8>, Erro> {
         match porta {
             0 => Ok(self.uart_saida()),
-            1 | 2 => Err(Erro::NaoSuportado(
+            n if n < self.chip.uarts() => Err(Erro::NaoSuportado(
                 "a saída da UART1 e da UART2 ainda não é exposta pelo esp32sim \
                  (só a UART0 tem captura); ver docs/06"
                     .into(),
@@ -687,10 +810,11 @@ fn boot_ram<S: Soc>(m: &mut Machine<S>, app: &elf::ElfApp) -> Result<(), String>
     Ok(())
 }
 
-/// Anda até `ciclos` à frente, em fatias, recolhendo a UART0 a cada fatia.
+/// Anda até `ciclos` à frente, em fatias de `fatia` ciclos, recolhendo a UART0 a cada fatia.
 fn rodar<S: Soc>(
     m: &mut Machine<S>,
     ciclos: u64,
+    fatia: u64,
     pela_rom: bool,
     uart0: &mut Vec<u8>,
     reinicios: &mut u64,
@@ -701,7 +825,7 @@ fn rodar<S: Soc>(
         if agora >= alvo {
             return Ok(());
         }
-        m.max_cycles = alvo.min(agora.saturating_add(FATIA_CICLOS));
+        m.max_cycles = alvo.min(agora.saturating_add(fatia));
         let parada = m.run(u64::MAX);
         uart0.append(&mut m.console.uart0);
         // `console.all` guarda tudo de novo; não precisamos dele.
@@ -736,6 +860,37 @@ mod testes {
         assert_eq!(Chip::Esp32S3.arquivo_rom(), "esp32s3_rev0_rom.elf");
         assert_eq!(Chip::Esp32.deslocamento_bootloader(), 0x1000);
         assert_eq!(Chip::Esp32S3.deslocamento_bootloader(), 0);
+        assert_eq!("ESP32-C3".parse::<Chip>(), Ok(Chip::Esp32C3));
+        assert_eq!("c6".parse::<Chip>(), Ok(Chip::Esp32C6));
+        assert_eq!(Chip::Esp32C3.arquivo_rom(), "esp32c3_rev3_rom.elf");
+        assert_eq!(Chip::Esp32C6.arquivo_rom(), "esp32c6_rev0_rom.elf");
+        assert_eq!(Chip::Esp32C3.deslocamento_bootloader(), 0);
+        assert_eq!(Chip::Esp32C6.deslocamento_bootloader(), 0);
+        assert_eq!(Chip::Esp32.frequencia_hz(), CICLOS_POR_SEGUNDO);
+        assert_eq!(Chip::Esp32C3.frequencia_hz(), 160_000_000);
+        assert_eq!(Chip::Esp32C6.frequencia_hz(), 160_000_000);
+        assert!(Chip::Esp32C3.eh_riscv() && !Chip::Esp32S3.eh_riscv());
+    }
+
+    #[test]
+    fn riscv_recusa_app_sozinho_e_elf() {
+        for chip in [Chip::Esp32C3, Chip::Esp32C6] {
+            let mut mcu = Esp32::novo(chip);
+            let mut app = vec![0u8; 64];
+            app[0] = 0xE9;
+            assert!(mcu.carregar_firmware(&app).unwrap_err().contains("ROM"));
+            let erro = mcu.carregar_firmware(b"\x7fELF\x01\x01\x01").unwrap_err();
+            assert!(erro.contains("ELF"), "{erro}");
+        }
+    }
+
+    #[test]
+    fn relogio_do_c3_conta_a_160_mhz() {
+        let mcu = Esp32::novo(Chip::Esp32C3);
+        let info = mcu.info();
+        assert_eq!((info.nucleos, info.uarts), (1, 2));
+        assert_eq!(info.frequencia_hz, 160_000_000);
+        assert_eq!(mcu.relogio.instante(160_000_000), Instante::de_ms(1000));
     }
 
     #[test]
@@ -916,6 +1071,11 @@ mod testes {
         assert_eq!(Placa::padrao(Chip::Esp32).id, "devkit-v1");
         assert_eq!(Esp32::novo(Chip::Esp32).flash_bytes().len(), 4 << 20);
         assert_eq!(Esp32::novo(Chip::Esp32S3).flash_bytes().len(), 8 << 20);
+        for chip in CHIPS {
+            assert_eq!(Placa::padrao(chip).chip, chip);
+        }
+        assert_eq!(Esp32::novo(Chip::Esp32C3).flash_bytes().len(), 4 << 20);
+        assert_eq!(Esp32::novo(Chip::Esp32C6).flash_bytes().len(), 8 << 20);
     }
 
     #[test]
@@ -1029,7 +1189,7 @@ mod testes {
             // O firmware gravou um byte na região de NVS (0x9000): simulado direto na flash.
             match &mut mcu.maquina {
                 Maquina::Classico(m) => m.bus.flash[0x9000 + 7] = 0x5A,
-                Maquina::S3(_) => unreachable!(),
+                _ => unreachable!(),
             }
             assert_eq!(mcu.salvar_flash().unwrap(), 1, "só o setor do NVS");
         }

@@ -76,6 +76,9 @@ fn faixas_flash(chip: Chip) -> [(u32, u32); 2] {
     match chip {
         Chip::Esp32 => [(0x3F40_0000, 0x3F80_0000), (0x400D_0000, 0x4040_0000)],
         Chip::Esp32S3 => [(0x3C00_0000, 0x3E00_0000), (0x4200_0000, 0x4400_0000)],
+        // RISC-V: o ELF ainda é recusado antes de chegar aqui (o leitor é só Xtensa).
+        Chip::Esp32C3 => [(0x3C00_0000, 0x3C80_0000), (0x4200_0000, 0x4280_0000)],
+        Chip::Esp32C6 => [(0x4200_0000, 0x4300_0000), (0x4200_0000, 0x4300_0000)],
     }
 }
 
@@ -167,6 +170,8 @@ pub fn para_imagem_app(chip: Chip, elf: &ElfApp) -> Result<Vec<u8>, String> {
     let chip_id: u16 = match chip {
         Chip::Esp32 => 0,
         Chip::Esp32S3 => 9,
+        Chip::Esp32C3 => 5,
+        Chip::Esp32C6 => 13,
     };
     img.extend_from_slice(&[0xEE, 0, 0, 0]);
     img.extend_from_slice(&chip_id.to_le_bytes());

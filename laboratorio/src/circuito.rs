@@ -1,6 +1,6 @@
 //! Netlist da bancada e avisos elétricos (o "assistente de montagem", O3 de docs/10).
 
-use crate::catalogo::{placa_de, tipo_dispositivo, tipo_peca, Furo, TipoPlaca, ADC2, SO_ENTRADA};
+use crate::catalogo::{detalhes_de, placa_de, tipo_dispositivo, tipo_peca, Furo, TipoPlaca};
 use crate::modelo::{Laboratorio, Meio};
 use serde::Serialize;
 use std::collections::{BTreeMap, BTreeSet};
@@ -131,7 +131,8 @@ fn verificar_bancada(lab: &Laboratorio, disp: &str) -> Vec<Aviso> {
     let Some(placa) = lab.dispositivo(disp).and_then(|d| placa_de(&d.tipo)) else {
         return vec![];
     };
-    let esp32 = placa.familia == "esp32";
+    // Detalhes elétricos da placa (família ESP32): strapping, só-entrada, ADC2, I2C padrão.
+    let detalhes = detalhes_de(placa.dispositivo);
     let grupos = nos(lab, disp);
     let mut avisos = vec![];
     let aviso = |nivel, alvo: Option<String>, mensagem: String| Aviso {
@@ -172,12 +173,17 @@ fn verificar_bancada(lab: &Laboratorio, disp: &str) -> Vec<Aviso> {
                 "Alimentações de tensões diferentes (3V3, 5V, VIN…) estão no mesmo nó.".into(),
             ));
         }
-        if esp32 && membros.contains("placa:GPIO12") && tem(membros, &|m| alimentacao(placa, m)) {
-            avisos.push(aviso(
-                "erro",
-                Some("placa:GPIO12".into()),
-                "GPIO12 em nível alto no boot muda a tensão da flash e o ESP32 não inicia (pino de strapping).".into(),
-            ));
+        // pino de strapping preso no nível que impede o boot normal
+        for st in detalhes.map_or(&[][..], |d| d.strapping) {
+            let alvo = format!("placa:{}", st.pino);
+            let preso = if st.alto {
+                tem(membros, &|m| alimentacao(placa, m))
+            } else {
+                gnd
+            };
+            if membros.contains(&alvo) && preso {
+                avisos.push(aviso(st.nivel, Some(alvo), st.mensagem.into()));
+            }
         }
     }
 
@@ -246,11 +252,13 @@ fn verificar_bancada(lab: &Laboratorio, disp: &str) -> Vec<Aviso> {
                     }
                 }
             }
-            "ssd1306" if esp32 => {
-                let ok_sda = no("SDA").is_some_and(|m| m.contains("placa:GPIO21"));
-                let ok_scl = no("SCL").is_some_and(|m| m.contains("placa:GPIO22"));
+            "ssd1306" if detalhes.is_some() => {
+                let d = detalhes.expect("conferido no guarda");
+                let (sda, scl) = d.i2c_padrao;
+                let ok_sda = no("SDA").is_some_and(|m| m.contains(&format!("placa:{sda}")));
+                let ok_scl = no("SCL").is_some_and(|m| m.contains(&format!("placa:{scl}")));
                 if !(ok_sda && ok_scl) {
-                    avisos.push(aviso("info", Some(p.id.clone()), format!("{}: o padrão do Wire no ESP32 é SDA = GPIO21 e SCL = GPIO22 (outros pinos exigem Wire.begin(sda, scl)).", p.id)));
+                    avisos.push(aviso("info", Some(p.id.clone()), format!("{}: o padrão do Wire no {} é SDA = {sda} e SCL = {scl} (outros pinos exigem Wire.begin(sda, scl)).", p.id, d.chip_nome)));
                 }
             }
             "hc-sr04"
@@ -272,10 +280,11 @@ fn verificar_bancada(lab: &Laboratorio, disp: &str) -> Vec<Aviso> {
             "led-rgb" => &["R", "G", "B"],
             _ => &[],
         };
+        let so_entrada = detalhes.map_or(&[][..], |d| d.so_entrada);
         for s in saidas {
-            if let Some(m) = no(s).filter(|_| esp32) {
+            if let Some(m) = no(s) {
                 for g in m.iter().filter_map(|x| gpio(placa, x)) {
-                    if SO_ENTRADA.contains(&g) {
+                    if so_entrada.contains(&g) {
                         avisos.push(aviso(
                             "erro",
                             Some(p.id.clone()),
@@ -289,8 +298,26 @@ fn verificar_bancada(lab: &Laboratorio, disp: &str) -> Vec<Aviso> {
             }
         }
 
+        // pino que a placa já usa (USB nativo, console)
+        for pino in t.pinos.iter().filter(|x| **x != "NC") {
+            for g in no(pino)
+                .into_iter()
+                .flatten()
+                .filter_map(|x| gpio(placa, x))
+            {
+                let reservado = detalhes.and_then(|d| d.reservados.iter().find(|(r, _)| *r == g));
+                if let Some((_, motivo)) = reservado {
+                    avisos.push(aviso(
+                        "info",
+                        Some(p.id.clone()),
+                        format!("{}: {g} {motivo}.", p.id),
+                    ));
+                }
+            }
+        }
+
         // ADC2 com Wi-Fi
-        if wifi && esp32 {
+        if let Some(d) = detalhes.filter(|_| wifi) {
             let analogicos: &[&str] = match p.tipo.as_str() {
                 "potenciometro" => &["SIG"],
                 "ldr" => &["1", "2"],
@@ -299,8 +326,15 @@ fn verificar_bancada(lab: &Laboratorio, disp: &str) -> Vec<Aviso> {
             for s in analogicos {
                 if let Some(m) = no(s) {
                     for g in m.iter().filter_map(|x| gpio(placa, x)) {
-                        if ADC2.contains(&g) {
-                            avisos.push(aviso("alerta", Some(p.id.clone()), format!("{}: {g} é ADC2, que não funciona com o Wi-Fi ligado; use GPIO32–39.", p.id)));
+                        if d.adc2.contains(&g) {
+                            avisos.push(aviso(
+                                "alerta",
+                                Some(p.id.clone()),
+                                format!(
+                                    "{}: {g} é ADC2, que não funciona com o Wi-Fi ligado; use {}.",
+                                    p.id, d.adc1_sugestao
+                                ),
+                            ));
                         }
                     }
                 }
@@ -308,4 +342,101 @@ fn verificar_bancada(lab: &Laboratorio, disp: &str) -> Vec<Aviso> {
         }
     }
     avisos
+}
+
+#[cfg(test)]
+mod testes {
+    use super::*;
+    use crate::{aplicar, Comando};
+    use serde_json::json;
+
+    fn lab(tipo: &str, comandos: &[serde_json::Value]) -> (Laboratorio, String) {
+        let mut lab = Laboratorio::novo("teste");
+        let r = aplicar(
+            &mut lab,
+            serde_json::from_value::<Comando>(json!({"acao":"dispositivo_adicionar","tipo":tipo}))
+                .unwrap(),
+        )
+        .unwrap();
+        let id = lab.dispositivos[0].id.clone();
+        let _ = r;
+        for c in comandos {
+            let mut c = c.clone();
+            c["dispositivo"] = json!(id);
+            aplicar(&mut lab, serde_json::from_value::<Comando>(c).unwrap()).unwrap();
+        }
+        (lab, id)
+    }
+
+    fn mensagens(lab: &Laboratorio, id: &str) -> Vec<String> {
+        verificar(lab, Some(id))
+            .into_iter()
+            .map(|a| format!("{} {}", a.nivel, a.mensagem))
+            .collect()
+    }
+
+    #[test]
+    fn strapping_de_cada_chip() {
+        // S3: GPIO45 na alimentação impede o boot; GPIO0 em GND entra em gravação.
+        let (l, id) = lab(
+            "esp32-s3-devkitc-1",
+            &[
+                json!({"acao":"fio_ligar","de":"placa:45","para":"placa:3V3"}),
+                json!({"acao":"fio_ligar","de":"placa:BOOT","para":"placa:GND2"}),
+            ],
+        );
+        let m = mensagens(&l, &id);
+        assert!(m.iter().any(|x| x.starts_with("erro GPIO45")), "{m:?}");
+        assert!(
+            m.iter().any(|x| x.starts_with("alerta GPIO0 em GND")),
+            "{m:?}"
+        );
+        assert!(!m.iter().any(|x| x.contains("GPIO12")), "{m:?}");
+
+        // C3: GPIO9 (BOOT) e GPIO2 em GND.
+        let (l, id) = lab(
+            "esp32-c3-devkitm-1",
+            &[
+                json!({"acao":"fio_ligar","de":"placa:9","para":"placa:GND3"}),
+                json!({"acao":"fio_ligar","de":"placa:IO2","para":"placa:GND"}),
+            ],
+        );
+        let m = mensagens(&l, &id);
+        assert!(m.iter().any(|x| x.contains("GPIO9 em GND")), "{m:?}");
+        assert!(m.iter().any(|x| x.contains("GPIO2 em GND")), "{m:?}");
+
+        // O ESP32 clássico mantém o aviso do GPIO12.
+        let (l, id) = lab(
+            "esp32-devkit-v1",
+            &[json!({"acao":"fio_ligar","de":"placa:D12","para":"placa:3V3"})],
+        );
+        let m = mensagens(&l, &id);
+        assert!(m.iter().any(|x| x.starts_with("erro GPIO12")), "{m:?}");
+    }
+
+    #[test]
+    fn so_entrada_adc2_e_i2c_seguem_a_placa() {
+        // No S3 não há pino só-entrada: LED no GPIO35 não gera erro (no clássico geraria).
+        let (l, id) = lab(
+            "esp32-s3-devkitc-1",
+            &[
+                json!({"acao":"peca_adicionar","tipo":"led","encaixe":{"A":"a5","K":"a6"}}),
+                json!({"acao":"fio_ligar","de":"placa:35","para":"protoboard:b5"}),
+                json!({"acao":"peca_adicionar","tipo":"ssd1306"}),
+                json!({"acao":"fio_ligar","de":"placa:21","para":"ssd1306-1:SDA"}),
+                json!({"acao":"fio_ligar","de":"placa:20","para":"ssd1306-1:SCL"}),
+            ],
+        );
+        let m = mensagens(&l, &id);
+        assert!(!m.iter().any(|x| x.contains("só de entrada")), "{m:?}");
+        assert!(
+            m.iter()
+                .any(|x| x.contains("ESP32-S3 é SDA = GPIO8 e SCL = GPIO9")),
+            "{m:?}"
+        );
+        assert!(
+            m.iter().any(|x| x.contains("GPIO20 é do USB nativo")),
+            "{m:?}"
+        );
+    }
 }
