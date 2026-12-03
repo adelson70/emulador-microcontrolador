@@ -6,7 +6,7 @@ oportunidades de [10](10-dores-e-oportunidades.md) que a entrega resolve.
 
 ## Fase 0 — Documentação e arquitetura ✅ *03/12/2026*
 
-Docs 00–12, licença, AGENTS.md, repositório público em `adelson70/emulador-microcontrolador`.
+Docs 00–13, licença, AGENTS.md, repositório público em `adelson70/emulador-microcontrolador`.
 
 ## Fase 1 — ESP32 sem tela (prova de vida)
 
@@ -18,6 +18,7 @@ Docs 00–12, licença, AGENTS.md, repositório público em `adelson70/emulador-
 - CI em **Windows e Linux** x86_64 + Linux arm64 desde o primeiro commit de código (D12) [A4].
 - Medir L1, L2, L3, L15 ([06](06-lacunas-e-pendencias.md)) e registrar.
 - Testes de ouro: hello_world, Blink (trace de GPIO2), WiFiClient (HTTP 200).
+- **Benchmarks no CI** (1 ocioso, 1 IoT, 1 a 100%) e medição de L22/L24 ([13](13-laboratorio-e-desempenho.md)).
 
 **Pronto quando:** os três testes de ouro passam no CI em Windows e Linux, a tabela de
 periféricos do DevKit V1 está em `docs/mcus/esp32.md` e o desempenho medido em x86_64 está
@@ -51,7 +52,10 @@ Windows limpo **e** num Ubuntu 22.04 limpo, instalando pelo pacote, sem Docker/P
 - Painel de rede: APs configuráveis, SoftAP, redirecionamento de porta, pcap [B4].
 - **Injeção de falhas**: derrubar Wi-Fi, perda/latência, sensor desconectado [O4].
 - Exemplos: WebServer (abre no navegador), MQTT, HTTPS, NTP.
-- **Vários MCUs no mesmo projeto**, mesmo ar e fios entre eles; ESP-NOW [B1] [B6].
+- **Laboratório** (D16): vários MCUs no mesmo projeto, cada um com IP próprio, mesmo ar e fios
+  entre eles; ESP-NOW; clonar N vezes, gravar em lote, roteiros de cenário, monitor de recursos;
+  regimes sincronizado/tempo real; benchmarks de 20 e 100 ESP32 no CI [B1] [B6].
+- Interoperar com placas físicas na LAN (MQTT/HTTP/UDP/mDNS via ponte) e com a internet.
 - Serial externa: pty no Linux, TCP/RFC2217 no Windows; gravar com `esptool` no emulador [O2].
 - Servidor **MCP** para agentes de IA [O9].
 
@@ -71,7 +75,8 @@ do ESP32 emulado em modo Ponte; o modo Simulação mostra o MQTT passo a passo.
 ## Fase 5 — Família ESP32 e desempenho
 
 - ESP32-S3, C3, C6 com suas DevKits (a base já emula; é adaptador + desenho da placa).
-- **JIT x86_64** contribuído ao esp32sim, se a medição da fase 1 mostrar que precisa [O1].
+- **JIT x86_64** contribuído ao esp32sim (D16) [O1].
+- Laboratório no servidor (sem tela) com a interface conectando por rede [O18].
 - Gravar e reproduzir sessão [O5]; modo aula com correção automática [O8].
 - Hotspot real (experimental) [O13].
 

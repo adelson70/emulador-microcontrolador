@@ -25,6 +25,7 @@ commit**:
 | dor nova de usuário ou entrega que resolve uma | `docs/10` (com link de evidência) e o código [Xn] no `docs/08` |
 | algo específico de Windows ou Linux | `docs/11` |
 | rede (modos, ponte, hotspot, segurança) | `docs/12` |
+| vários dispositivos, tempo, desempenho (metas, benchmarks) | `docs/13` e `docs/desempenho/` |
 | microcontrolador/placa/peça nova | `mcus/<familia>/README.md` ou doc da peça |
 
 Docs em português do Brasil, frases curtas, sem marketing.
@@ -43,6 +44,8 @@ simulador do Wokwi). Código MIT/Apache de fora entra só com atribuição (ver 
 - Teste de ouro para todo periférico ou peça nova (`testes/`).
 - Toda funcionalidade funciona em **Windows e Linux**; diferença de plataforma fica atrás de
   módulo próprio e documentada no `docs/11`.
+- **Desempenho é requisito:** mudança em caminho quente roda `cargo bench`; regressão > 10% não
+  entra sem justificativa no PR.
 - Builds pesados (release com LTO, Tauri) só com ok de quem está usando a máquina.
 
 ## Ferramentas

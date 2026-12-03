@@ -26,6 +26,9 @@ emulador-microcontrolador/
 │   └── auxiliar/             binário mínimo com privilégio (raw socket/TAP/Npcap) que só troca
 │                             quadros com a placa de rede do PC; o app fala com ele por socket local
 ├── simulacao/              modo Simulação (D14): fila de eventos, passo a passo, filtros
+├── laboratorio/            agendador multi-dispositivo, janelas de sincronização, clones,
+│                           gravação em lote, roteiros de cenário, monitor de recursos
+├── benches/                cenários de desempenho (1 ocioso, 1 IoT, 1 a 100%, 20 e 100 IoT)
 ├── compilador/             integração arduino-cli / idf.py / pio / cargo, download sob demanda
 ├── projeto/                formato projeto.json (versão, migrações) + importador Wokwi
 ├── app/
@@ -80,7 +83,8 @@ resolve o nó (pull-up interno puxado a GND) e chama `aplicar_pino` no microcont
 
 ## Threads
 
-- **Emulação:** uma thread por microcontrolador, rodando em fatias de tempo emulado.
+- **Emulação:** cada microcontrolador é uma tarefa num pool de threads do tamanho dos núcleos;
+  ocioso não ocupa thread; regimes sincronizado (janelas) e tempo real (D16, [13](13-laboratorio-e-desempenho.md)).
 - **Circuito:** na mesma thread do MCU (evita latência); com vários MCUs, sincronizados por
   instante.
 - **Rede:** a pilha de NAT do esp32sim, com sockets do sistema.

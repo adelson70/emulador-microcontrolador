@@ -49,6 +49,15 @@ D14 em [03](03-decisoes-tecnicas.md).
 
 Resultado: [12 — Rede](12-rede.md) e D15.
 
+### 03/12/2026 — laboratório com vários controladores, mundo real e desempenho
+
+> "poder ter varios controladores ali laboratorio mesmo! tipo packet tracer que tem varios
+> dispositivos e tudo mais e cada um com ip diferente e estando na rede tb local e ate podendo se
+> comunicar com microcontroladores publicos e ate fazer reqs publicas, ser o mais proximo do real,
+> ultra otimizado, rapido"
+
+Resultado: [13 — Laboratório e desempenho](13-laboratorio-e-desempenho.md) e D16.
+
 ## Requisitos que saem daí
 
 | # | Requisito | Origem |
@@ -67,6 +76,9 @@ Resultado: [12 — Rede](12-rede.md) e D15.
 | R12 | Versões para **Windows e Linux**, as duas de primeira classe | "versao para win e linux" |
 | R14 | Interface inspirada no **Cisco Packet Tracer** (conceitos, não aparência) | "parecida com o packet tracer" |
 | R15 | Rede **laboratorial e próxima da realidade**: usar a **placa de rede do PC**, dispositivos emulados acessíveis por **qualquer um na rede** | "usar a placa do computador para virtualizar a rede e ate quem estiver na rede poder acessar" |
+| R16 | **Laboratório com vários microcontroladores** ao mesmo tempo, **cada um com seu IP**, inclusive na rede local | "varios controladores ali laboratorio mesmo", "cada um com ip diferente e estando na rede tb local" |
+| R17 | Comunicar com **dispositivos reais** (microcontroladores físicos/públicos) e fazer **requisições públicas** | "se comunicar com microcontroladores publicos e ate fazer reqs publicas" |
+| R18 | **Ultra otimizado e rápido**, o mais próximo do real | "ser o mais proximo do real, ultra otimizado, rapido" |
 | R13 | Resolver as **dores de quem usa** os emuladores atuais e fazer as **melhorias que ninguém faz** | "dores de quem usa e melhorias que podem ser feitas e nao sao feitas" |
 
 ## Como R3 e R4 convivem

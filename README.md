@@ -25,6 +25,9 @@ Brazilian Portuguese for now.*
 - **Rede de laboratório e rede real.** Do Wi-Fi virtual isolado até a **ponte com a placa de
   rede do PC**: o ESP32 emulado pega IP do seu roteador e qualquer um na rede acessa, como uma
   placa física ([docs/12](docs/12-rede.md)).
+- **Laboratório com dezenas de microcontroladores**, cada um com seu IP, conversando entre si, com
+  placas físicas da sua rede e com a internet — rápido o bastante para rodar em tempo real
+  ([docs/13](docs/13-laboratorio-e-desempenho.md)).
 - **Mapa e modo Simulação** inspirados no Packet Tracer: vários dispositivos, pacotes MQTT/HTTP e
   transações I2C animados passo a passo.
 - **Código dentro do app.** Editor, botão *Compilar e rodar* (Arduino via `arduino-cli`) ou
@@ -57,6 +60,7 @@ em [docs/10](docs/10-dores-e-oportunidades.md).
 | [10 — Dores e oportunidades](docs/10-dores-e-oportunidades.md) | o que incomoda quem usa Wokwi/Velxio/SimulIDE/etc. e as melhorias que ninguém faz |
 | [11 — Windows e Linux](docs/11-plataformas-windows-linux.md) | plataformas suportadas, pacotes, diferenças entre os sistemas e CI |
 | [12 — Rede](docs/12-rede.md) | modos de rede, da rede isolada à ponte com a placa de rede do PC e hotspot real |
+| [13 — Laboratório e desempenho](docs/13-laboratorio-e-desempenho.md) | vários dispositivos com IP próprio, mundo real, regimes de tempo, metas e técnicas de desempenho |
 
 Para contribuir, leia [CONTRIBUTING.md](CONTRIBUTING.md). Agentes de IA (Codex, Claude Code)
 seguem o [AGENTS.md](AGENTS.md).

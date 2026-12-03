@@ -255,6 +255,29 @@ O Npcap não é redistribuível sem licença OEM: o app detecta e orienta a inst
 
 ---
 
+## D16 — Laboratório escalável e desempenho como requisito
+
+*03/12/2026* — pedidos R16–R18. Detalhes em [13](13-laboratorio-e-desempenho.md).
+
+**Decisão.**
+
+- O projeto é um **laboratório** de N dispositivos; cada um é uma tarefa num **pool de threads**
+  do tamanho dos núcleos do PC; dispositivo ocioso não ocupa thread (*idle skipping*).
+- **Dois regimes de tempo:** sincronizado por janelas (determinístico, laboratório fechado,
+  Simulação) e tempo real (sempre que há ligação com o mundo real). Troca automática.
+- **Cada dispositivo tem IP próprio**: DHCP do roteador virtual; na ponte, MAC e IP reais por
+  dispositivo; no modo Publicada, porta e nome mDNS por dispositivo.
+- **Desempenho tem metas numéricas** (20 ESP32 IoT em tempo real num PC de 4 núcleos; ≤ 30 MB por
+  ESP32; boot < 1 s) e **testes de desempenho no CI** em Windows e Linux: regressão > 10% quebra o
+  build.
+- **JIT x86_64** deixa de ser "se precisar" e passa a ser item do roteiro (fase 5), porque é o que
+  separa "funciona" de "rápido" nos PCs Intel/AMD.
+
+**Por quê.** Sem metas e sem medição contínua, "ultra otimizado" vira promessa. Os números são
+iniciais e serão recalibrados com a medição da fase 1 (L2, L22).
+
+---
+
 ## D11 — Ferramentas de trabalho
 
 *03/12/2026*

@@ -25,6 +25,9 @@ decisão do dono do projeto). Ao fechar, mover para "Resolvidas" com data e resu
 | L18 | **MAC-NAT em Wi-Fi**: DHCP do roteador com MAC do PC e *client-id* do ESP32 — quantos roteadores domésticos dão IP separado? | Testar em 3–4 roteadores comuns (TP-Link, Intelbras, roteador de operadora). | medição |
 | L19 | **Hotspot real**: API de Hotspot Móvel do Windows aceita SSID/senha arbitrários e conexão sem internet? Quais placas Wi-Fi no Linux fazem AP + cliente ao mesmo tempo? | Fase 5+. | medição |
 | L20 | **Ponte BLE** com o adaptador do PC (Windows tem API de periférico GATT; Linux via BlueZ). | Fase 4+. | medição |
+| L22 | **Custo real por ESP32** (CPU e memória) em firmware IoT típico, ocioso e a 100%, em x86_64 e arm64 — define quantos cabem e recalibra as metas de [13](13-laboratorio-e-desempenho.md). | Fase 1: `cargo bench` com os cenários fixos. | medição |
+| L23 | **ESP-NOW com placas físicas**: quais adaptadores Wi-Fi USB fazem monitor + injeção no Linux; no Windows provavelmente inviável. | Pesquisa + teste com 1–2 adaptadores. | medição |
+| L24 | **Vários ESP32 no mesmo processo no esp32sim**: estado global, custo de cada instância, compartilhamento de ROM/código entre clones. | Fase 1–3; contribuir upstream ([ES#305](https://github.com/mikroverk/esp32sim/issues/305)). | medição |
 | L21 | **Modo Simulação** com rede real: pacotes da ponte não são determinísticos — pausar o relógio com a LAN real ligada exige *buffer* e aviso. | Fase 3. | decisão |
 | L15 | **Antivírus no Windows** deixa a compilação Arduino muito lenta e pode marcar o emulador (JIT gera código em tempo de execução). | Medir com Defender ligado; documentar exclusão opcional; assinar o executável (L9). | medição |
 | L16 | **ESP8266**: quanto do núcleo Xtensa LX7 do esp32sim serve ao LX106 e se o SDK (NONOS/RTOS/Arduino) usa periféricos muito diferentes. | Pesquisa antes da v2.x. | medição |
