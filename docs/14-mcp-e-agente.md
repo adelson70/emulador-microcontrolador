@@ -88,7 +88,7 @@ O processo do `mcp` tem de rodar com o mesmo usuário do app.
 | Bancada | `peca_adicionar`, `peca_editar`, `peca_remover` | 31 peças (motores, passo, A4988, encoder, teclado 4x4, 7 segmentos, BME280, DS18B20, GPS, UART…); **encaixe** nos furos da protoboard (`{"A":"e12","K":"e13"}`) ou solta |
 | | `fio_ligar`, `fio_remover` | `placa:<pino>` (aceita `D2`, `GPIO2`, `VP`, `TX0`…), `protoboard:<furo>` (`a12`, `t-5`, `b+30`), `<peça>:<pino>` |
 | Tela | `vista_mostrar`, `dizer` | levar o usuário a uma vista; narrar |
-| Firmware | `firmware_carregar`, `compilar` | gravar um firmware no microcontrolador; compilar um sketch (e gravar) — ver "Executar" |
+| Firmware | `firmware_carregar`, `compilar`, `codigo_definir` | gravar um firmware no microcontrolador; compilar um sketch (e gravar) — ver "Executar"; guardar o código do editor no arquivo do laboratório (campo `codigo` do dispositivo, até 1 MB; vazio apaga) |
 | Execução | `executar`, `pausar`, `reiniciar` | relógio emulado do microcontrolador |
 | Serial | `serial_ler`, `serial_escrever`, `serial_esperar` | UART0 do firmware |
 | Pinos e peças | `pino_ler`, `pino_definir`, `peca_ajustar`, `tela_capturar`, `execucao_estado` | olhar e mexer no circuito rodando |

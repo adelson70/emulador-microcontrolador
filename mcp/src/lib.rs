@@ -285,6 +285,7 @@ mod testes {
             "rede_wifi",
             "rede_publicar",
             "aula_abrir",
+            "codigo_definir",
             "aula_corrigir",
             "aula_fechar",
             "sessao_gravar",

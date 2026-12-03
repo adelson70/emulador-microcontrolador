@@ -270,6 +270,8 @@ ok('importa de volta como dispositivo novo', true, await page.evaluate(() => vis
 fs.unlinkSync(arqImp);
 await foto('importado');
 
+ok('código do editor guardado no laboratório', await page.evaluate(() => estado.dispositivos.some((d) => typeof d.codigo === 'string' && d.codigo.includes('setup'))));
+
 // ------------------------------------------------------------ aula e gravação (integração 3)
 const roteiroAula = path.resolve(path.join(path.dirname(new URL(import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1')), '..', '..', '..', 'exemplos', 'aulas', 'pisca-led-gpio2', 'roteiro.json'));
 await page.click('.aba-lat[data-aba="aula"]');

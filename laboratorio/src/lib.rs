@@ -386,4 +386,39 @@ mod testes {
             "{avisos:?}"
         );
     }
+
+    #[test]
+    fn codigo_do_editor_vai_no_arquivo_e_vazio_apaga() {
+        let mut lab = lab_com_esp32();
+        aplicar(
+            &mut lab,
+            cmd(json!({"acao":"codigo_definir","dispositivo":"esp32-1","codigo":"void setup(){}"})),
+        )
+        .unwrap();
+        let txt = serde_json::to_string(&lab).unwrap();
+        let de_volta: Laboratorio = serde_json::from_str(&txt).unwrap();
+        assert_eq!(
+            de_volta.dispositivo("esp32-1").unwrap().codigo.as_deref(),
+            Some("void setup(){}")
+        );
+        aplicar(
+            &mut lab,
+            cmd(json!({"acao":"codigo_definir","dispositivo":"esp32-1","codigo":""})),
+        )
+        .unwrap();
+        assert!(lab.dispositivo("esp32-1").unwrap().codigo.is_none());
+        // sem código, o campo nem aparece no arquivo (laboratórios antigos continuam iguais)
+        assert!(!serde_json::to_string(&lab).unwrap().contains("codigo"));
+        aplicar(
+            &mut lab,
+            cmd(json!({"acao":"dispositivo_adicionar","tipo":"roteador-wifi"})),
+        )
+        .unwrap();
+        let e = aplicar(
+            &mut lab,
+            cmd(json!({"acao":"codigo_definir","dispositivo":"roteador-1","codigo":"x"})),
+        )
+        .unwrap_err();
+        assert!(e.contains("não é um microcontrolador"), "{e}");
+    }
 }

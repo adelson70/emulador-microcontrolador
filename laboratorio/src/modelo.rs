@@ -34,6 +34,10 @@ pub struct Dispositivo {
     pub y: f64,
     #[serde(default)]
     pub rede: RedeDispositivo,
+    /// Código do editor (sketch Arduino) deste microcontrolador: vai junto no arquivo do
+    /// laboratório (`codigo_definir`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub codigo: Option<String>,
 }
 
 #[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq, Default)]

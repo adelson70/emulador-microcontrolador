@@ -9,6 +9,9 @@ use serde::{Deserialize, Serialize};
 use serde_json::{json, Map, Value};
 use std::collections::BTreeMap;
 
+/// Maior código do editor aceito em `codigo_definir` (1 MB, o mesmo do `compilar`).
+pub const MAXIMO_CODIGO: usize = 1024 * 1024;
+
 #[derive(Clone, Debug, Deserialize)]
 #[serde(tag = "acao", rename_all = "snake_case")]
 pub enum Comando {
@@ -58,6 +61,12 @@ pub enum Comando {
     },
     DispositivoRemover {
         id: String,
+    },
+    /// Guarda o código do editor no microcontrolador (vai no arquivo do laboratório). Texto
+    /// vazio apaga.
+    CodigoDefinir {
+        dispositivo: String,
+        codigo: String,
     },
     DispositivoClonar {
         id: String,
@@ -241,6 +250,7 @@ impl Comando {
             Comando::DispositivoEditar { .. } => "dispositivo_editar",
             Comando::DispositivoRemover { .. } => "dispositivo_remover",
             Comando::DispositivoClonar { .. } => "dispositivo_clonar",
+            Comando::CodigoDefinir { .. } => "codigo_definir",
             Comando::PecaAdicionar { .. } => "peca_adicionar",
             Comando::PecaEditar { .. } => "peca_editar",
             Comando::PecaRemover { .. } => "peca_remover",
@@ -486,6 +496,30 @@ pub fn aplicar(lab: &mut Laboratorio, cmd: Comando) -> Result<Resposta, String> 
                 true,
             )
         }
+        Comando::CodigoDefinir {
+            dispositivo,
+            codigo,
+        } => {
+            if codigo.len() > MAXIMO_CODIGO {
+                return Err("código grande demais (máximo 1 MB)".into());
+            }
+            let d = lab
+                .dispositivos
+                .iter_mut()
+                .find(|d| d.id == dispositivo)
+                .ok_or_else(|| format!("dispositivo '{dispositivo}' não existe"))?;
+            if placa_de(&d.tipo).is_none() {
+                return Err(format!("'{dispositivo}' não é um microcontrolador"));
+            }
+            let bytes = codigo.len();
+            d.codigo = (!codigo.is_empty()).then_some(codigo);
+            ok(
+                format!("código de {dispositivo} guardado ({bytes} bytes)"),
+                json!({ "dispositivo": dispositivo, "bytes": bytes }),
+                foco("atual", None, Alvo::Nenhum),
+                true,
+            )
+        }
         Comando::LaboratorioSalvar { .. }
         | Comando::LaboratorioAbrir { .. }
         | Comando::LaboratorioImportar { .. }
@@ -508,6 +542,7 @@ pub fn aplicar(lab: &mut Laboratorio, cmd: Comando) -> Result<Resposta, String> 
                 x: x.unwrap_or(px),
                 y: y.unwrap_or(py),
                 rede: RedeDispositivo::default(),
+                codigo: None,
             };
             lab.dispositivos.push(d);
             rede::atualizar(lab);

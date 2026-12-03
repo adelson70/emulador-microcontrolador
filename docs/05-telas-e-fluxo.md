@@ -195,8 +195,9 @@ firmware_carregar ─► (pausado) ─► executar ─► rodando ─► pausar 
   VCD. Amostra o estado publicado (até 10 por segundo): pulsos mais curtos não aparecem.
 - **Compilação**: saída do arduino-cli, uso de flash/RAM e dicas em pt-BR.
 - **Código**: editor próprio (sem biblioteca de fora): realce de C/C++/Arduino, números de linha,
-  recuo automático, Tab/Shift+Tab, Ctrl+Enter compila, Ctrl+S guarda no navegador
-  (`localStorage`, por dispositivo). Exemplo por placa no botão `Exemplo`. O servidor grava o código
+  recuo automático, Tab/Shift+Tab, Ctrl+Enter compila, Ctrl+S guarda no laboratório
+  (`codigo_definir`: o código vai no arquivo `.json`, campo `codigo` do dispositivo; compilar e
+  trocar de bancada também guardam; o `localStorage` fica só de reserva). Exemplo por placa no botão `Exemplo`. O servidor grava o código
   em `<temp>/emulador-mcu/esbocos/esboco_<dispositivo>/` e compila de lá.
 - **Peça**: ao clicar numa peça, a aba mostra as propriedades (controle deslizante para
   temperatura, umidade, posição, distância, lux, acelerações…) e o estado ao vivo. Com firmware

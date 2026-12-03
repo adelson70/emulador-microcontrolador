@@ -780,27 +780,48 @@ void loop() {
 function chaveCodigo(disp) {
   return `emu-codigo:${disp}`;
 }
-function salvarCodigo() {
-  if (!editor || !editorDisp) return;
-  try { localStorage.setItem(chaveCodigo(editorDisp), editor.valor()); } catch (_) { /* sem armazenamento */ }
+function codigoNoLab(disp) {
+  const d = estado && estado.dispositivos.find((x) => x.id === disp);
+  return d && typeof d.codigo === 'string' ? d.codigo : null;
+}
+// Guarda no navegador e, se mudou, no laboratório (`codigo_definir`: vai no arquivo salvo).
+function salvarCodigo(noLab = true) {
+  if (!editor || !editorDisp) return Promise.resolve();
+  const disp = editorDisp, texto = editor.valor();
+  try { localStorage.setItem(chaveCodigo(disp), texto); } catch (_) { /* sem armazenamento */ }
+  if (!noLab || codigoNoLab(disp) === texto || !estado.dispositivos.some((x) => x.id === disp)) return Promise.resolve();
+  return pedir({ acao: 'codigo_definir', dispositivo: disp, codigo: texto }).catch(erro);
 }
 function codigoDe(disp) {
+  const doLab = codigoNoLab(disp);
+  if (doLab !== null) return doLab;
   let t = null;
   try { t = localStorage.getItem(chaveCodigo(disp)); } catch (_) { t = null; }
   return t !== null ? t : MODELOS[tipoDoDispositivo(disp)] || MODELOS['esp32-devkit-v1'];
 }
+const ultimoDoLab = {};
 function sincronizarEditor() {
   const disp = dispAtual();
-  if (!editor || disp === editorDisp) return;
+  if (editor && disp && disp === editorDisp) {
+    // o código mudou no laboratório por fora (agente, desfazer, arquivo aberto): mostra
+    const l = codigoNoLab(disp);
+    if (l !== null && l !== ultimoDoLab[disp]) {
+      ultimoDoLab[disp] = l;
+      if (editor.valor() !== l) editor.definir(l);
+    }
+    return;
+  }
+  if (!editor) return;
   salvarCodigo();
   editorDisp = disp;
   if (!disp) return;
+  ultimoDoLab[disp] = codigoNoLab(disp);
   editor.definir(codigoDe(disp));
   $('#codigo-nome').textContent = `esboco_${disp.replace(/[^A-Za-z0-9]/g, '_')}.ino`;
   const tipo = tipoDoDispositivo(disp);
   $('#codigo-dica').textContent = {
     'esp32-devkit-v1': 'Compilar para ESP32 baixa o núcleo esp32 (mais de 300 MB) na primeira vez.',
-    'arduino-uno': 'Compila com arduino:avr:uno. Ctrl+Enter compila e carrega; Ctrl+S guarda neste navegador.',
+    'arduino-uno': 'Compila com arduino:avr:uno. Ctrl+Enter compila e carrega; Ctrl+S guarda no laboratório.',
     'arduino-mega': 'Compila com arduino:avr:mega (ATmega2560). Ctrl+Enter compila e carrega.',
     'esp32-s3-devkitc-1': 'Compila com esp32:esp32:esp32s3 (núcleo esp32 baixado na primeira vez).',
     'esp32-c3-devkitm-1': 'Compila com esp32:esp32:esp32c3 (núcleo esp32 baixado na primeira vez).',
@@ -952,6 +973,7 @@ async function importar(c) {
   const d = await pedir(c);
   if (d.dispositivo && d.codigo) {
     try { localStorage.setItem(chaveCodigo(d.dispositivo), d.codigo); } catch (_) { /* sem armazenamento */ }
+    await pedir({ acao: 'codigo_definir', dispositivo: d.dispositivo, codigo: d.codigo }).catch(() => {});
   }
   const est = await (await fetch('/api/estado')).json();
   if (d.dispositivo) vista = { tipo: 'bancada', dispositivo: d.dispositivo };
@@ -1200,7 +1222,7 @@ function aoRenderizar() {
 }
 
 // ---------------------------------------------------------------- ligações
-editor = Editor.criar($('#editor'), { aoCompilar: compilar, aoSalvar: () => { salvarCodigo(); aviso('Código guardado neste navegador'); } });
+editor = Editor.criar($('#editor'), { aoCompilar: compilar, aoSalvar: () => { salvarCodigo().then(() => aviso('Código guardado no laboratório')); } });
 $('#editor').addEventListener('focusout', salvarCodigo);
 $('#btn-firmware').onclick = dialogoFirmware;
 $('#btn-compilar').onclick = compilar;

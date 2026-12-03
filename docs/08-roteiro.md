@@ -93,7 +93,8 @@ Falta:
 - Abrir/importar projetos Arduino IDE, PlatformIO, ESP-IDF e Rust (D19) [E4].
 - Pasta `data/` → imagem LittleFS/SPIFFS [D2].
 - Salvar/abrir `projeto.json` e `.zip`; ~~exportar PNG/SVG + **lista de materiais**~~ (feito na
-  integração 3, diálogo Exportar) [G2] [G3] [O7].
+  integração 3, diálogo Exportar) [G2] [G3] [O7]. Integração 3: o arquivo do laboratório leva o
+  código do editor de cada microcontrolador (`codigo_definir`); falta o `.zip`.
 - Interface em pt-BR [A6].
 - **Instaladores:** Windows `.exe`/`.msi`/`.zip` portátil; Linux AppImage/`.deb`/`.rpm` [A3]
   ([11](11-plataformas-windows-linux.md)).
@@ -155,7 +156,7 @@ Pronto:
 - Protocolo: `serial_ler.desde`/`fim`, `compilar.codigo`, eventos das ações de execução
   (`foco.alvo` = `controle`/`peca`/`pino`) — ver [14](14-mcp-e-agente.md).
 - Roteiro de teste no Obscura (`app/ui/testes/rodar-obscura.sh`): 23/23 na integração 3; 31/31
-  no rumo à v1.0 (aula, gravação, 7 segmentos, SVG, lista de materiais, tema; o PNG fica de fora
+  no rumo à v1.0 (32/32 com o código no laboratório; aula, gravação, 7 segmentos, SVG, lista de materiais, tema; o PNG fica de fora
   porque o Obscura não desenha SVG em canvas).
 
 Falta (desta parte):
@@ -442,7 +443,8 @@ Pedido do dono: "preciso que implemente tudo até chegar na v1". Um agente só, 
   Gravar/Reproduzir).
 - LED RGB das DevKits S3/C3/C6 aceso pelos quadros WS2812 do RMT (e NeoPixel no mesmo pino).
 - Tema escuro; exportar SVG/PNG da bancada e lista de materiais (.csv).
-- Roteiro do Obscura com 31 verificações, todas ok.
+- Código do editor vai no arquivo do laboratório (`codigo_definir`, ferramenta MCP nova).
+- Roteiro do Obscura com 32 verificações, todas ok.
 
 ## Fase 6 — ESP8266
 
