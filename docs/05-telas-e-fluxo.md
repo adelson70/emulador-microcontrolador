@@ -204,7 +204,7 @@ firmware_carregar ─► (pausado) ─► executar ─► rodando ─► pausar 
   trocar de bancada também guardam; o `localStorage` fica só de reserva). Exemplo por placa no botão `Exemplo`. O servidor grava o código
   em `<temp>/emulador-mcu/esbocos/esboco_<dispositivo>/` e compila de lá.
 - **Propriedades** (antes "Peça"): no Mapa, ao clicar num dispositivo de rede, mostra a falha
-  simulada (perda %, latência, variação; `rede_falha`) e, no roteador, o SSID e a senha do AP
+  simulada (perda %, latência, variação, ligação caída; `rede_falha`) e, no roteador, o SSID e a senha do AP
   virtual (`rede_wifi`). Na bancada, ao clicar numa peça, a aba mostra as propriedades (controle deslizante para
   temperatura, umidade, posição, distância, lux, acelerações…) e o estado ao vivo. Com firmware
   rodando vira `peca_ajustar`; sem firmware, edita a peça.

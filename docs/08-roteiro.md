@@ -400,7 +400,7 @@ Pendente, por fase (detalhes nas seções acima; revisto em 03/12/2026 no fim da
   `rede_publicar` fica fora do arquivo de propósito); exemplos `webserver` e
   `mqtt` nunca compilados (mesmo núcleo esp32); ESP-NOW e NAT para a internet com firmware real;
   ponte real (Npcap/raw socket, precisa de verificação em hardware); mDNS, ~~pcap~~, ~~falhas~~
-  (perda/latência/jitter; faltam derrubar Wi-Fi e RSSI), serial
+  (perda/latência/jitter/ligação caída; falta RSSI), serial
   externa; uma rede por roteador; 20/100 dispositivos medidos.
 - **Fase 4:** Velxio (sem formato público), ESP-IDF, KiCad e EasyEDA como origem; Arduino do núcleo
   do Fritzing sem nomes de pino. ~~Importador recusa Uno/Pico/S3~~, ~~código do sketch no

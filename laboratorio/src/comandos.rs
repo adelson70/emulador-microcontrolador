@@ -74,6 +74,8 @@ pub enum Comando {
         perda_pct: Option<f64>,
         latencia_ms: Option<f64>,
         variacao_ms: Option<f64>,
+        /// Derruba a ligação (nada passa) ou volta.
+        desligada: Option<bool>,
     },
     /// SSID e senha do AP virtual de um roteador. `None` mantém o que está; senha `""` = aberta.
     RedeWifi {
@@ -540,6 +542,7 @@ pub fn aplicar(lab: &mut Laboratorio, cmd: Comando) -> Result<Resposta, String> 
             perda_pct,
             latencia_ms,
             variacao_ms,
+            desligada,
         } => {
             let d = lab
                 .dispositivo_mut(&dispositivo)
@@ -554,11 +557,14 @@ pub fn aplicar(lab: &mut Laboratorio, cmd: Comando) -> Result<Resposta, String> 
                 perda_pct: perda_pct.unwrap_or(atual.perda_pct),
                 latencia_ms: latencia_ms.unwrap_or(atual.latencia_ms),
                 variacao_ms: variacao_ms.unwrap_or(atual.variacao_ms),
+                desligada: desligada.unwrap_or(atual.desligada),
             };
             nova.validar()?;
             d.rede.falha = (!nova.nenhuma()).then_some(nova);
             let msg = if nova.nenhuma() {
                 format!("{dispositivo}: sem falha de rede")
+            } else if nova.desligada {
+                format!("{dispositivo}: ligação de rede caída (nada passa)")
             } else {
                 format!(
                     "{dispositivo}: perde {}% e atrasa {} ms (± {} ms) do que manda",
@@ -568,7 +574,8 @@ pub fn aplicar(lab: &mut Laboratorio, cmd: Comando) -> Result<Resposta, String> 
             ok(
                 msg,
                 json!({ "dispositivo": dispositivo, "perda_pct": nova.perda_pct,
-                        "latencia_ms": nova.latencia_ms, "variacao_ms": nova.variacao_ms }),
+                        "latencia_ms": nova.latencia_ms, "variacao_ms": nova.variacao_ms,
+                        "desligada": nova.desligada }),
                 foco(
                     "mapa",
                     None,

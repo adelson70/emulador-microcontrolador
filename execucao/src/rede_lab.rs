@@ -470,25 +470,32 @@ impl RedeLaboratorio {
         i.membros = membros;
         i.aplicar_publicacoes();
         // Falhas de rede por dispositivo (sem refazer a rede: muda só a porta).
-        let falhas: BTreeMap<&str, rede::Falha> = lab
+        let falhas: BTreeMap<&str, (rede::Falha, bool)> = lab
             .dispositivos
             .iter()
             .filter_map(|d| {
                 let f = d.rede.falha?;
                 Some((
                     d.id.as_str(),
-                    rede::Falha {
-                        perda: f.perda_pct / 100.0,
-                        atraso_us: (f.latencia_ms * 1000.0) as u64,
-                        variacao_us: (f.variacao_ms * 1000.0) as u64,
-                    },
+                    (
+                        rede::Falha {
+                            perda: f.perda_pct / 100.0,
+                            atraso_us: (f.latencia_ms * 1000.0) as u64,
+                            variacao_us: (f.variacao_ms * 1000.0) as u64,
+                        },
+                        f.desligada,
+                    ),
                 ))
             })
             .collect();
         for r in i.redes.values_mut() {
             for (disp, porta) in &r.portas {
-                r.rede
-                    .definir_falha(*porta, falhas.get(disp.as_str()).copied());
+                let f = falhas.get(disp.as_str());
+                r.rede.definir_falha(*porta, f.map(|(x, _)| *x));
+                let caida = f.is_some_and(|(_, d)| *d);
+                if r.rede.porta_ligada(*porta) == caida {
+                    r.rede.ligar_porta(*porta, !caida);
+                }
             }
         }
     }

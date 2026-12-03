@@ -281,6 +281,10 @@ impl Rede {
         self.switch.ligar(porta, ligada);
     }
 
+    pub fn porta_ligada(&self, porta: Porta) -> bool {
+        self.switch.ligada(porta)
+    }
+
     /// Um quadro Ethernet (sem FCS) sai do dispositivo para a rede.
     pub fn enviar(&mut self, porta: Porta, quadro: &[u8], agora_us: u64) {
         self.agora_us = self.agora_us.max(agora_us);

@@ -437,6 +437,7 @@ fn falha_de_rede_perde_e_atrasa_o_que_o_dispositivo_manda() {
                 perda_pct: Some(perda),
                 latencia_ms: Some(lat),
                 variacao_ms: Some(0.0),
+                desligada: None,
             },
         )
         .unwrap();
@@ -467,6 +468,45 @@ fn falha_de_rede_perde_e_atrasa_o_que_o_dispositivo_manda() {
     assert!(ip(&rl).is_some(), "com só latência o DHCP fecha");
     assert!(ms >= 300, "veio em {ms} ms, antes do atraso");
 
+    // Ligação caída: nada passa; voltando, o tráfego segue.
+    let caida = |lab: &mut Laboratorio, sim: bool| {
+        aplicar(
+            lab,
+            Comando::RedeFalha {
+                dispositivo: pc.clone(),
+                perda_pct: None,
+                latencia_ms: None,
+                variacao_ms: None,
+                desligada: Some(sim),
+            },
+        )
+        .unwrap();
+    };
+    falha(&mut lab, 0.0, 0.0);
+    caida(&mut lab, true);
+    rl.atualizar(&lab);
+    let antes = eventos(&rl).len();
+    rl.com_rede(&roteador, |r| {
+        let o = r.estacao(IdEstacao(0)).ip().unwrap().octets();
+        let _ = r
+            .estacao(IdEstacao(0))
+            .tcp_conectar(Ipv4Addr::new(o[0], o[1], o[2], 1), 80);
+    });
+    for _ in 0..100 {
+        rl.avancar_todas(5_000);
+    }
+    assert_eq!(eventos(&rl).len(), antes, "ligação caída: nada passou");
+    caida(&mut lab, false);
+    rl.atualizar(&lab);
+    assert!(lab.dispositivo(&pc).unwrap().rede.falha.is_none());
+    for _ in 0..1000 {
+        rl.avancar_todas(5_000);
+    }
+    assert!(
+        eventos(&rl).len() > antes,
+        "religada, a retransmissão do TCP passa"
+    );
+
     // Falha zerada some do arquivo.
     falha(&mut lab, 0.0, 0.0);
     assert!(lab.dispositivo(&pc).unwrap().rede.falha.is_none());
@@ -477,7 +517,8 @@ fn falha_de_rede_perde_e_atrasa_o_que_o_dispositivo_manda() {
             dispositivo: pc.clone(),
             perda_pct: Some(150.0),
             latencia_ms: None,
-            variacao_ms: None
+            variacao_ms: None,
+            desligada: None,
         }
     )
     .is_err());
@@ -487,7 +528,8 @@ fn falha_de_rede_perde_e_atrasa_o_que_o_dispositivo_manda() {
             dispositivo: roteador.clone(),
             perda_pct: Some(10.0),
             latencia_ms: None,
-            variacao_ms: None
+            variacao_ms: None,
+            desligada: None,
         }
     )
     .is_err());

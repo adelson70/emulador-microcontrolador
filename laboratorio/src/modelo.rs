@@ -84,6 +84,10 @@ pub struct FalhaRede {
     /// Variação sorteada somada ao atraso (jitter), em ms (0 a 10000).
     #[serde(default)]
     pub variacao_ms: f64,
+    /// Ligação caída: nada passa, nos dois sentidos (o Wi-Fi do firmware não percebe na hora:
+    /// o AP do esp32sim não manda desautenticação; o TCP é que dá tempo esgotado).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub desligada: bool,
 }
 
 impl FalhaRede {
@@ -99,7 +103,10 @@ impl FalhaRede {
     }
 
     pub fn nenhuma(&self) -> bool {
-        self.perda_pct == 0.0 && self.latencia_ms == 0.0 && self.variacao_ms == 0.0
+        self.perda_pct == 0.0
+            && self.latencia_ms == 0.0
+            && self.variacao_ms == 0.0
+            && !self.desligada
     }
 }
 

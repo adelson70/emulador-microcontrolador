@@ -931,6 +931,9 @@ function atualizarPainelRede(d) {
     num.value = f[k] || 0;
     num.onchange = () => comando({ acao: 'rede_falha', dispositivo: d.id, [k]: Math.max(0, parseFloat(num.value) || 0) });
   }
+  const caida = linha('ligação caída', criar('input', { type: 'checkbox', id: 'rede-desligada' }));
+  caida.checked = !!f.desligada;
+  caida.onchange = () => comando({ acao: 'rede_falha', dispositivo: d.id, desligada: caida.checked });
   const p = criar('p', { class: 'dica' });
   p.textContent = 'Falha no que este dispositivo manda para a rede: pacotes perdidos aparecem como "(perdido)" nos eventos; com latência, chegam depois. Tudo zero tira a falha.';
   caixa.appendChild(p);

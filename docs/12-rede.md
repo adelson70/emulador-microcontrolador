@@ -172,7 +172,7 @@ voltam para o emulador.
 |---|---|---|
 | **Scan mostra as redes reais** | `WiFi.scanNetworks()` devolve as redes que o PC enxerga (WlanAPI no Windows, nl80211 no Linux), com RSSI real; conectar numa delas = modo ponte | 4 |
 | **Bluetooth LE real** | ponte com o adaptador BLE do PC: o app **nRF Connect** do celular enxerga o ESP32 emulado como periférico (no esp32sim há o desenho #279 e o esp-emulator já faz com adaptadores Linux) | 4+ |
-| **Falhas de rede** | derrubar Wi-Fi, perda, latência, jitter, RSSI caindo — por botão ou roteiro (O4) | 3 (perda, latência e jitter por dispositivo feitos em 03/12/2026: `rede_falha`, painel Propriedades; faltam derrubar Wi-Fi, RSSI e roteiro) |
+| **Falhas de rede** | derrubar Wi-Fi, perda, latência, jitter, RSSI caindo — por botão ou roteiro (O4) | 3 (perda, latência, jitter e ligação caída por dispositivo feitos em 03/12/2026: `rede_falha`, painel Propriedades; com a ligação caída o `WiFi.status()` do firmware não muda na hora, porque o AP do esp32sim não desautentica; faltam RSSI e roteiro) |
 | **Captura** | pcap de tudo (virtual e ponte) para o Wireshark; no modo Simulação (D14), os pacotes aparecem animados no Mapa | 3 |
 | **Dispositivos de laboratório** | roteador/AP virtual (DHCP, DNS, NAT configuráveis), switch, broker MQTT, servidor HTTP, PC virtual com navegador, "nuvem Internet" e "nuvem Rede do PC" — tudo arrastável no Mapa | 3 |
 
