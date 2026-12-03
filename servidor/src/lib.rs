@@ -23,6 +23,8 @@ mod exec;
 
 const INDEX: &str = include_str!("../../app/ui/index.html");
 const APP_JS: &str = include_str!("../../app/ui/app.js");
+const EXECUCAO_JS: &str = include_str!("../../app/ui/execucao.js");
+const EDITOR_JS: &str = include_str!("../../app/ui/editor.js");
 const ESTILO: &str = include_str!("../../app/ui/estilo.css");
 
 /// Quanto o agente espera, no máximo, a interface terminar uma animação.
@@ -155,7 +157,24 @@ impl App {
             }
         }
         if cmd.eh_execucao() {
+            let alvo = self.alvo_execucao(&cmd).await;
             let (mensagem, dados) = self.executar_execucao(cmd).await?;
+            if let Some((alvo, pedido)) = alvo {
+                // Ações que mudam a execução viram evento: a interface anima o cursor do agente
+                // no botão (ou na peça) e registra na Atividade.
+                let disp = dados
+                    .get("dispositivo")
+                    .and_then(Value::as_str)
+                    .map(str::to_string)
+                    .or(pedido)
+                    .or_else(|| self.dispositivo_unico_em_execucao());
+                let foco = match &disp {
+                    Some(d) => json!({"vista":"bancada","dispositivo":d,"alvo":alvo}),
+                    None => json!({"vista":"atual","dispositivo":null,"alvo":alvo}),
+                };
+                let estado = estado_publico(&self.interno.lock().await.lab);
+                self.transmitir(ator, acao, &mensagem, foco, estado).await;
+            }
             return Ok(json!({ "mensagem": mensagem, "dados": dados }));
         }
         let mut lab_novo: Option<Laboratorio> = None;
@@ -282,26 +301,32 @@ impl App {
             self.atualizar_sessoes(&lab).await;
         }
         if let (Some(foco), Some(estado)) = (foco, estado) {
-            let seq = self.seq.fetch_add(1, Ordering::SeqCst);
-            let evento = json!({
-                "tipo": "evento", "seq": seq, "ator": ator.nome(), "acao": acao,
-                "mensagem": mensagem, "foco": foco, "estado": estado,
-            })
-            .to_string();
-            let espera = if ator == Ator::Agente && self.clientes() > 0 {
-                let (tx, rx) = oneshot::channel();
-                self.acks.lock().unwrap().insert(seq, tx);
-                Some(rx)
-            } else {
-                None
-            };
-            let _ = self.tx.send(evento);
-            if let Some(rx) = espera {
-                let _ = tokio::time::timeout(ESPERA_ANIMACAO, rx).await;
-                self.acks.lock().unwrap().remove(&seq);
-            }
+            self.transmitir(ator, acao, &mensagem, foco, estado).await;
         }
         Ok(json!({ "mensagem": mensagem, "dados": dados }))
+    }
+
+    /// Manda o evento a todas as interfaces. Se quem agiu foi o agente e há interface aberta,
+    /// espera o `ack` do fim da animação (no máximo `ESPERA_ANIMACAO`).
+    async fn transmitir(&self, ator: Ator, acao: &str, mensagem: &str, foco: Value, estado: Value) {
+        let seq = self.seq.fetch_add(1, Ordering::SeqCst);
+        let evento = json!({
+            "tipo": "evento", "seq": seq, "ator": ator.nome(), "acao": acao,
+            "mensagem": mensagem, "foco": foco, "estado": estado,
+        })
+        .to_string();
+        let espera = if ator == Ator::Agente && self.clientes() > 0 {
+            let (tx, rx) = oneshot::channel();
+            self.acks.lock().unwrap().insert(seq, tx);
+            Some(rx)
+        } else {
+            None
+        };
+        let _ = self.tx.send(evento);
+        if let Some(rx) = espera {
+            let _ = tokio::time::timeout(ESPERA_ANIMACAO, rx).await;
+            self.acks.lock().unwrap().remove(&seq);
+        }
     }
 }
 
@@ -353,6 +378,24 @@ pub fn rotas(app: Arc<App>) -> Router {
                 (
                     [(header::CONTENT_TYPE, "text/javascript; charset=utf-8")],
                     APP_JS,
+                )
+            }),
+        )
+        .route(
+            "/execucao.js",
+            get(|| async {
+                (
+                    [(header::CONTENT_TYPE, "text/javascript; charset=utf-8")],
+                    EXECUCAO_JS,
+                )
+            }),
+        )
+        .route(
+            "/editor.js",
+            get(|| async {
+                (
+                    [(header::CONTENT_TYPE, "text/javascript; charset=utf-8")],
+                    EDITOR_JS,
                 )
             }),
         )
@@ -654,5 +697,65 @@ mod testes {
         app.executar(Ator::Usuario, json!({"acao":"pausar"}))
             .await
             .unwrap();
+    }
+
+    #[tokio::test]
+    async fn acao_de_execucao_vira_evento_e_serial_desde_nao_rouba_o_cursor() {
+        let app = App::novo(Laboratorio::novo("t"), None, 4815);
+        app.executar(
+            Ator::Usuario,
+            json!({"acao":"dispositivo_adicionar","tipo":"arduino-uno"}),
+        )
+        .await
+        .unwrap();
+        let mut ouvinte = app.tx.subscribe();
+        let hex = ":02000000FFCF30\n:00000001FF\n";
+        let b64 = execucao::base64::codificar(hex.as_bytes());
+        app.executar(
+            Ator::Agente,
+            json!({"acao":"firmware_carregar","base64":b64,"nome":"laco.hex"}),
+        )
+        .await
+        .unwrap();
+        let ev = tokio::time::timeout(std::time::Duration::from_secs(5), async {
+            loop {
+                let v: Value = serde_json::from_str(&ouvinte.recv().await.unwrap()).unwrap();
+                if v["tipo"] == "evento" {
+                    return v;
+                }
+            }
+        })
+        .await
+        .expect("evento da ação de execução");
+        assert_eq!(ev["acao"], "firmware_carregar");
+        assert_eq!(ev["ator"], "agente");
+        assert_eq!(ev["foco"]["vista"], "bancada");
+        assert_eq!(ev["foco"]["dispositivo"], "arduino-1");
+        assert_eq!(ev["foco"]["alvo"]["tipo"], "controle");
+        assert_eq!(ev["foco"]["alvo"]["id"], "firmware_carregar");
+        // leitura com `desde`: devolve `fim` e não gera evento
+        let r = app
+            .executar(Ator::Usuario, json!({"acao":"serial_ler","desde":0}))
+            .await
+            .unwrap();
+        assert_eq!(r["dados"]["fim"], 0);
+        assert_eq!(r["dados"]["texto"], "");
+        // compilar sem pasta nem código é recusado antes de qualquer download
+        let e = app
+            .executar(
+                Ator::Usuario,
+                json!({"acao":"compilar","dispositivo":"arduino-1"}),
+            )
+            .await
+            .unwrap_err();
+        assert!(e.contains("codigo"), "{e}");
+    }
+
+    #[test]
+    fn esboco_do_editor_vai_para_pasta_com_nome_valido() {
+        let pasta = exec::gravar_esboco_teste("arduino-1", "void setup(){}\nvoid loop(){}\n");
+        let p = std::path::Path::new(&pasta);
+        assert!(p.ends_with("esboco_arduino_1"));
+        assert!(p.join("esboco_arduino_1.ino").is_file());
     }
 }

@@ -14,6 +14,8 @@
       <button id="btn-mapa" class="aba ativa" title="Dispositivos e rede">Mapa</button>
       <select id="sel-bancada" title="Bancada de um microcontrolador"><option value="">Bancada…</option></select>
     </nav>
+    <button id="btn-importar" title="Importar projeto do Wokwi, Fritzing, SimulIDE, Arduino ou PlatformIO">Importar</button>
+    <button id="btn-exportar" title="Exportar a bancada (Wokwi diagram.json ou netlist do KiCad)">Exportar</button>
     <div class="espaco"></div>
     <label class="opcao"><input type="checkbox" id="seguir" checked> Seguir o agente</label>
     <label class="opcao">Agente
@@ -28,6 +30,25 @@
     <div id="conexao" class="conexao" title="Conexão com o app">●</div>
   </header>
 
+  <div id="barra-exec" class="oculto">
+    <button id="btn-firmware" title="Carregar firmware (.hex, .bin, .elf, .uf2 ou pasta de build)">Firmware…</button>
+    <button id="btn-compilar" title="Compilar o código do editor e carregar (Ctrl+Enter no editor)">Compilar</button>
+    <span class="separador"></span>
+    <button id="btn-executar" class="acao-exec" title="Executar">&#9654; Executar</button>
+    <button id="btn-pausar" class="acao-exec" title="Pausar">&#10074;&#10074; Pausar</button>
+    <button id="btn-reiniciar" class="acao-exec" title="Reiniciar (fica pausado)">&#10227; Reiniciar</button>
+    <label class="opcao">Velocidade
+      <select id="vel-exec" title="Velocidade do relógio emulado">
+        <option value="1" selected>1× tempo real</option>
+        <option value="0.5">0,5×</option>
+        <option value="0.1">0,1×</option>
+        <option value="0">máxima</option>
+      </select>
+    </label>
+    <span id="estado-exec" class="estado-exec">sem firmware</span>
+    <span id="firmware-exec" class="firmware-exec"></span>
+  </div>
+
   <main>
     <aside id="paleta">
       <h3 id="titulo-paleta">Dispositivos</h3>
@@ -35,29 +56,118 @@
       <p class="dica" id="dica-paleta"></p>
     </aside>
 
-    <section id="palco">
-      <svg id="tela" viewBox="0 0 1400 800" preserveAspectRatio="xMidYMid meet">
-        <g id="camada-conteudo"></g>
-        <g id="camada-cursor" class="oculto">
-          <path d="M0 0 L0 22 L6 16 L10 26 L14 24 L10 15 L18 15 Z" class="seta"></path>
-          <rect class="etiqueta" x="18" y="20" rx="5" width="84" height="20"></rect>
-          <text class="etiqueta-texto" x="60" y="34">Agente</text>
-          <g id="balao" class="oculto">
-            <rect class="balao-fundo" x="20" y="-56" rx="8"></rect>
-            <text class="balao-texto" x="32" y="-36"></text>
+    <section id="centro">
+      <section id="palco">
+        <svg id="tela" viewBox="0 0 1400 800" preserveAspectRatio="xMidYMid meet">
+          <g id="camada-conteudo"></g>
+          <g id="camada-cursor" class="oculto">
+            <path d="M0 0 L0 22 L6 16 L10 26 L14 24 L10 15 L18 15 Z" class="seta"></path>
+            <rect class="etiqueta" x="18" y="20" rx="5" width="84" height="20"></rect>
+            <text class="etiqueta-texto" x="60" y="34">Agente</text>
+            <g id="balao" class="oculto">
+              <rect class="balao-fundo" x="20" y="-56" rx="8"></rect>
+              <text class="balao-texto" x="32" y="-36"></text>
+            </g>
           </g>
-        </g>
-      </svg>
-      <div id="toast" class="oculto"></div>
+        </svg>
+        <div id="toast" class="oculto"></div>
+      </section>
+
+      <section id="inferior" class="oculto">
+        <nav class="abas-inferior">
+          <button class="aba-inf ativa" data-aba="serial">Serial</button>
+          <button class="aba-inf" data-aba="plotter">Plotter</button>
+          <button class="aba-inf" data-aba="logica">Lógica</button>
+          <button class="aba-inf" data-aba="saida">Compilação</button>
+        </nav>
+        <div class="painel-inf" id="painel-serial">
+          <pre id="serial-saida" class="mono"></pre>
+          <div class="linha-serial">
+            <input id="serial-entrada" class="mono" placeholder="Texto para a serial (Enter envia)">
+            <select id="serial-fim" title="Fim de linha">
+              <option value="lf" selected>LF</option>
+              <option value="crlf">CR+LF</option>
+              <option value="">nenhum</option>
+            </select>
+            <button id="serial-enviar">Enviar</button>
+            <label class="opcao"><input type="checkbox" id="serial-rolar" checked> rolar</label>
+            <button id="serial-limpar">Limpar</button>
+          </div>
+        </div>
+        <div class="painel-inf oculto" id="painel-plotter">
+          <svg id="plotter" viewBox="0 0 900 180" preserveAspectRatio="none"></svg>
+          <div id="plotter-legenda" class="legenda"></div>
+        </div>
+        <div class="painel-inf oculto" id="painel-logica">
+          <div class="linha-logica">
+            <label class="opcao">Janela
+              <select id="logica-janela">
+                <option value="2">2 s</option>
+                <option value="5">5 s</option>
+                <option value="10" selected>10 s</option>
+                <option value="30">30 s</option>
+              </select>
+            </label>
+            <button id="logica-limpar">Limpar</button>
+            <button id="logica-vcd" title="Exportar o traço em VCD (abre no GTKWave/PulseView)">Exportar VCD</button>
+            <span class="dica">Amostras de até 10 por segundo do estado publicado; pulsos mais curtos não aparecem.</span>
+          </div>
+          <svg id="logica" viewBox="0 0 900 160" preserveAspectRatio="none"></svg>
+        </div>
+        <div class="painel-inf oculto" id="painel-saida">
+          <pre id="compilacao-saida" class="mono">Nada compilado ainda.</pre>
+        </div>
+      </section>
     </section>
 
     <aside id="lateral">
-      <h3>Avisos <span id="n-avisos" class="contador">0</span></h3>
-      <ul id="avisos"></ul>
-      <h3>Atividade</h3>
-      <ol id="atividade"></ol>
+      <nav class="abas-lateral">
+        <button class="aba-lat" data-aba="codigo">Código</button>
+        <button class="aba-lat" data-aba="peca">Peça</button>
+        <button class="aba-lat ativa" data-aba="atividade">Atividade</button>
+      </nav>
+      <div class="painel-lat oculto" id="lat-codigo">
+        <div class="linha-codigo">
+          <span id="codigo-nome" class="mono"></span>
+          <button id="codigo-modelo" title="Trocar pelo exemplo da placa">Exemplo</button>
+          <button id="codigo-compilar" title="Compilar e carregar (Ctrl+Enter)">Compilar</button>
+        </div>
+        <div id="editor"></div>
+        <p class="dica" id="codigo-dica"></p>
+      </div>
+      <div class="painel-lat oculto" id="lat-peca">
+        <div id="peca-props"><p class="dica">Selecione uma peça na bancada.</p></div>
+      </div>
+      <div class="painel-lat" id="lat-atividade">
+        <h3>Avisos <span id="n-avisos" class="contador">0</span></h3>
+        <ul id="avisos"></ul>
+        <h3>Atividade</h3>
+        <ol id="atividade"></ol>
+      </div>
     </aside>
   </main>
+
+  <div id="dialogo" class="oculto" role="dialog" aria-modal="true">
+    <div class="dialogo-caixa">
+      <h3 id="dialogo-titulo"></h3>
+      <div id="dialogo-corpo"></div>
+      <div class="dialogo-botoes">
+        <button id="dialogo-cancelar">Cancelar</button>
+        <button id="dialogo-ok" class="primario">OK</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="cursor-html" class="oculto" aria-hidden="true">
+    <svg width="110" height="44" viewBox="0 0 110 44">
+      <path d="M2 2 L2 24 L8 18 L12 28 L16 26 L12 17 L20 17 Z" class="seta"></path>
+      <rect class="etiqueta" x="20" y="22" rx="5" width="84" height="20"></rect>
+      <text class="etiqueta-texto" x="62" y="36">Agente</text>
+    </svg>
+  </div>
+
+  <script src="/editor.js"></script>
   <script src="/app.js"></script>
+  <script src="/execucao.js"></script>
 </body>
 </html>

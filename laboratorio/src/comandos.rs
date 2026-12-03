@@ -128,7 +128,12 @@ pub enum Comando {
     /// Compila um sketch Arduino com o arduino-cli (baixado sob demanda). Com `dispositivo`, o
     /// resultado é carregado no microcontrolador.
     Compilar {
+        /// Pasta do sketch. Pode ficar vazia quando o código vem em `codigo`.
+        #[serde(default)]
         pasta: String,
+        /// Texto do sketch (`.ino`), enviado pelo editor da interface. O servidor grava numa
+        /// pasta de trabalho por dispositivo e compila de lá.
+        codigo: Option<String>,
         fqbn: Option<String>,
         dispositivo: Option<String>,
         nucleo_versao: Option<String>,
@@ -154,6 +159,9 @@ pub enum Comando {
         dispositivo: Option<String>,
         /// Devolve tudo o que o firmware já escreveu, não só o que é novo.
         tudo: Option<bool>,
+        /// Lê a partir desta posição absoluta (bytes) sem mexer no cursor do MCP; a resposta
+        /// traz `fim`. A interface usa isto para não roubar a leitura do agente.
+        desde: Option<u64>,
         porta: Option<u8>,
     },
     SerialEscrever {

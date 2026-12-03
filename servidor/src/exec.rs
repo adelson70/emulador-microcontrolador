@@ -105,6 +105,38 @@ struct Origem {
     nome: Option<String>,
 }
 
+/// Maior sketch aceito pelo editor da interface.
+const MAXIMO_CODIGO: usize = 1024 * 1024;
+
+/// Grava o código do editor em `<temp>/emulador-mcu/esbocos/esboco_<disp>/esboco_<disp>.ino` e
+/// devolve a pasta. O nome só tem letras, números e `_` (regra de nome de sketch do Arduino).
+fn gravar_esboco(disp: &str, codigo: &str) -> Result<String, String> {
+    if codigo.len() > MAXIMO_CODIGO {
+        return Err("código grande demais (máximo 1 MB)".into());
+    }
+    let limpo: String = disp
+        .chars()
+        .map(|c| if c.is_ascii_alphanumeric() { c } else { '_' })
+        .take(40)
+        .collect();
+    let nome = format!("esboco_{limpo}");
+    let pasta = std::env::temp_dir()
+        .join("emulador-mcu")
+        .join("esbocos")
+        .join(&nome);
+    std::fs::create_dir_all(&pasta)
+        .map_err(|e| format!("não consegui criar {}: {e}", pasta.display()))?;
+    let arquivo = pasta.join(format!("{nome}.ino"));
+    std::fs::write(&arquivo, codigo)
+        .map_err(|e| format!("não consegui gravar {}: {e}", arquivo.display()))?;
+    Ok(pasta.to_string_lossy().into_owned())
+}
+
+#[cfg(test)]
+pub(crate) fn gravar_esboco_teste(disp: &str, codigo: &str) -> String {
+    gravar_esboco(disp, codigo).unwrap()
+}
+
 async fn bloqueante<T: Send + 'static>(
     f: impl FnOnce() -> Result<T, String> + Send + 'static,
 ) -> Result<T, String> {
@@ -144,6 +176,43 @@ impl App {
                     ))
                 }
             },
+        }
+    }
+
+    /// O único dispositivo com firmware, se houver só um.
+    pub(crate) fn dispositivo_unico_em_execucao(&self) -> Option<String> {
+        self.sessao_de(None).ok().map(|(d, _)| d)
+    }
+
+    /// Para os comandos de execução que mudam algo visível, o alvo que a interface anima
+    /// (`controle` = botão da barra de execução, `peca`, `pino` da placa) e o dispositivo pedido.
+    /// Leituras (`serial_ler`, `pino_ler`, `tela_capturar`…) não geram evento.
+    pub(crate) async fn alvo_execucao(&self, cmd: &Comando) -> Option<(Value, Option<String>)> {
+        let controle =
+            |id: &str, d: &Option<String>| Some((json!({"tipo":"controle","id":id}), d.clone()));
+        match cmd {
+            Comando::FirmwareCarregar { dispositivo, .. } => {
+                controle("firmware_carregar", dispositivo)
+            }
+            Comando::Compilar { dispositivo, .. } => controle("compilar", dispositivo),
+            Comando::Executar { dispositivo, .. } => controle("executar", dispositivo),
+            Comando::Pausar { dispositivo } => controle("pausar", dispositivo),
+            Comando::Reiniciar { dispositivo } => controle("reiniciar", dispositivo),
+            Comando::SerialEscrever { dispositivo, .. } => controle("serial_escrever", dispositivo),
+            Comando::PinoDefinir {
+                dispositivo, pino, ..
+            } => Some((json!({"tipo":"pino","id":pino}), dispositivo.clone())),
+            Comando::PecaAjustar { peca, .. } => {
+                let d = self
+                    .interno
+                    .lock()
+                    .await
+                    .lab
+                    .peca(peca)
+                    .map(|p| p.dispositivo.clone());
+                Some((json!({"tipo":"peca","id":peca}), d))
+            }
+            _ => None,
         }
     }
 
@@ -314,6 +383,7 @@ impl App {
             }
             Comando::Compilar {
                 pasta,
+                codigo,
                 fqbn,
                 dispositivo,
                 nucleo_versao,
@@ -324,6 +394,16 @@ impl App {
                 let alvo = match dispositivo.as_deref() {
                     Some(_) => Some(alvo_do_firmware(&lab, dispositivo.as_deref())?),
                     None => None,
+                };
+                let pasta = match codigo {
+                    Some(c) => {
+                        let nome = dispositivo.clone().unwrap_or_else(|| "sketch".into());
+                        bloqueante(move || gravar_esboco(&nome, &c)).await?
+                    }
+                    None if pasta.trim().is_empty() => {
+                        return Err("informe 'pasta' (pasta do sketch) ou 'codigo'".into())
+                    }
+                    None => pasta,
                 };
                 let fqbn = fqbn.or_else(|| {
                     alvo.as_ref()
@@ -420,11 +500,20 @@ impl App {
             Comando::SerialLer {
                 dispositivo,
                 tudo,
+                desde,
                 porta,
             } => {
                 let (disp, s) = self.sessao_de(dispositivo.as_deref())?;
                 if porta.unwrap_or(0) != 0 {
                     return Err("só a serial 0 (UART0 / USB) é registrada".into());
+                }
+                if let Some(d) = desde {
+                    // Leitura da interface: não move o cursor do MCP.
+                    let (texto, fim) = s.serial_desde(d);
+                    return Ok((
+                        format!("{disp}: {} caracteres da serial", texto.chars().count()),
+                        json!({ "texto": texto, "fim": fim, "estado": s.estado_json()["estado"] }),
+                    ));
                 }
                 let texto = s.serial_ler(tudo.unwrap_or(false));
                 Ok((
