@@ -21,6 +21,7 @@ use crate::mqtt::Broker;
 use crate::ponte::PortaExterna;
 use crate::quadro::{mac_de_grupo, mac_texto, Eth, Mac, BROADCAST};
 use crate::servico::{AppTcp, ServidorTcp};
+use crate::simulacao::{EstadoEvento, EventoSimulacao, Simulacao};
 use crate::switch::{Porta, Switch};
 use crate::wifi;
 use std::collections::BTreeMap;
@@ -128,6 +129,7 @@ pub struct Rede {
     ponte: Option<Box<dyn PortaExterna>>,
     agora_us: u64,
     seq80211: u16,
+    sim: Simulacao,
 }
 
 impl Rede {
@@ -157,6 +159,7 @@ impl Rede {
             ponte: None,
             agora_us: 0,
             seq80211: 0,
+            sim: Simulacao::default(),
         }
     }
 
@@ -246,18 +249,33 @@ impl Rede {
         self.switch.receber(porta)
     }
 
-    fn registrar_evento(&mut self, quadro: &[u8], agora_us: u64) {
-        if let Some(ev) = classificar(quadro, agora_us) {
-            self.eventos.registrar(ev);
-        }
+    fn registrar_evento(&mut self, quadro: &[u8], agora_us: u64) -> Option<EventoPacote> {
+        let ev = classificar(quadro, agora_us)?;
+        self.eventos.registrar(ev.clone());
+        Some(ev)
     }
 
-    /// Passa um quadro pelo switch (ou pela ponte, se a porta estiver nela) e o registra.
+    /// Passa um quadro pelo switch (ou pela ponte, se a porta estiver nela) e o registra. No modo
+    /// Simulação, o quadro que passa no filtro fica na fila até o próximo passo.
     fn injetar(&mut self, porta: Porta, quadro: &[u8], agora_us: u64) {
         if !self.switch.ligada(porta) {
             return;
         }
-        self.registrar_evento(quadro, agora_us);
+        let ev = self.registrar_evento(quadro, agora_us);
+        if let Some(ev) = ev.filter(|e| self.sim.retem(e.protocolo)) {
+            if let Some(solto) = self.sim.reter(porta, quadro, ev) {
+                self.entregar(solto.porta, &solto.quadro);
+            }
+            return;
+        }
+        self.entregar(porta, quadro);
+    }
+
+    /// Entrega de verdade: switch ou ponte.
+    fn entregar(&mut self, porta: Porta, quadro: &[u8]) {
+        if !self.switch.ligada(porta) {
+            return;
+        }
         let ponte = self.portas.get(&porta).is_some_and(|i| i.ponte);
         if ponte {
             if let Some(p) = self.ponte.as_mut() {
@@ -571,6 +589,58 @@ impl Rede {
     /// O roteador tem conexão ou consulta esperando o PC? (o chamador deve dar tempo real)
     pub fn ocupada(&self) -> bool {
         self.gateway.ocupado()
+    }
+
+    // --------------------------------------------------------------- simulação
+
+    /// Liga o modo Simulação: quadros dos protocolos do filtro (`None` = todos) ficam na fila
+    /// até `simulacao_passo`.
+    pub fn simulacao_ligar(&mut self, filtro: Option<Vec<Protocolo>>) {
+        self.sim.definir_filtro(filtro);
+        self.sim.ligar(true);
+    }
+
+    /// Troca o filtro sem mexer na fila.
+    pub fn simulacao_filtro(&mut self, filtro: Option<Vec<Protocolo>>) {
+        self.sim.definir_filtro(filtro);
+    }
+
+    /// Desliga o modo Simulação e entrega tudo o que estava retido, em ordem. Devolve quantos.
+    pub fn simulacao_desligar(&mut self) -> usize {
+        self.sim.ligar(false);
+        let mut n = 0;
+        while let Some(r) = self.sim.fila.pop_front() {
+            self.sim.anotar(&r, EstadoEvento::Solto);
+            self.entregar(r.porta, &r.quadro);
+            n += 1;
+        }
+        let agora = self.agora_us;
+        self.avancar(agora);
+        n
+    }
+
+    pub fn simulacao_ativa(&self) -> bool {
+        self.sim.ativa()
+    }
+
+    pub fn simulacao(&self) -> &Simulacao {
+        &self.sim
+    }
+
+    /// Entrega o quadro retido mais antigo e deixa o roteador e os serviços reagirem (as
+    /// respostas deles também ficam retidas). `None` se a fila está vazia.
+    pub fn simulacao_passo(&mut self) -> Option<EventoSimulacao> {
+        let r = self.sim.fila.pop_front()?;
+        let ev = self.sim.anotar(&r, EstadoEvento::Entregue);
+        self.entregar(r.porta, &r.quadro);
+        let agora = self.agora_us;
+        self.avancar(agora);
+        Some(ev)
+    }
+
+    /// Quantos quadros esperam o passo.
+    pub fn simulacao_retidos(&self) -> usize {
+        self.sim.fila.len()
     }
 
     // ------------------------------------------------------------------ eventos

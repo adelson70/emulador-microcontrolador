@@ -767,6 +767,7 @@ function aplicarEstado(est) {
   }
   estado = est;
   renderizar();
+  if (window.simulacao) window.simulacao.estadoRede(est.rede); // simulacao.js
 }
 
 // ---------------------------------------------------------------- conexão
@@ -800,6 +801,7 @@ function receberMensagem(d) {
   else if (d.tipo === 'evento') { fila.push(d); processar(); }
   else if (d.tipo === 'execucao') { if (typeof receberExecucao === 'function') receberExecucao(d.dispositivo, d.execucao); }
   else if (d.tipo === 'erro') toast(d.mensagem);
+  else if (d.tipo === 'rede' && window.simulacao) window.simulacao.receber(d); // simulacao.js
 }
 window.receberMensagem = receberMensagem;
 // Sem mensagens pelo WebSocket (ex.: navegador headless de teste), busca o estado por HTTP: a cada

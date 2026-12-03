@@ -22,7 +22,7 @@ executar põe para rodar (velocidade 1 = tempo real, 0 = máximo; por_segundos +
 trecho); serial_esperar('texto') espera a saída; pino_ler/pino_definir, peca_ajustar (DHT22, botão, \
 potenciômetro…) e tela_capturar (SSD1306) mexem e olham o circuito rodando; pausar e reiniciar controlam \
 o relógio. Placas: esp32-devkit-v1, arduino-uno (D0–D13, A0–A5) e raspberry-pi-pico (GP0–GP28); o \
-catalogo lista os pinos. Pino LED no circuito: placa:<pino> → resistor → LED → placa:GND.";
+catalogo lista os pinos. Pino LED no circuito: placa:<pino> → resistor → LED → placa:GND. Rede: o ESP32 ligado a um roteador-wifi no Mapa (rede_conectar) pega IP pelo DHCP do roteador quando o firmware roda; rede_wifi ajusta SSID/senha do AP para bater com o sketch; rede_publicar abre a porta do ESP32 (ex.: servidor web) no PC; rede_estado mostra IPs e portas; eventos lista os pacotes; simulacao liga o modo Simulação (relógio parado, passo a passo, filtro por protocolo).";
 
 /// Para onde as ferramentas mandam os comandos.
 pub enum Executor {
@@ -196,6 +196,51 @@ mod testes {
             .unwrap()
             .contains("esp32-1"));
         let r = tratar(&ex, json!({"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"peca_adicionar","arguments":{"dispositivo":"esp32-1","tipo":"nada"}}})).await.unwrap();
+        assert_eq!(r["result"]["isError"], true);
+    }
+
+    #[tokio::test]
+    async fn ferramentas_de_rede_e_simulacao() {
+        let app = App::novo(laboratorio::Laboratorio::novo("t"), None, 4817);
+        let ex = Executor::Local(app.clone());
+        let lista = tratar(&ex, json!({"jsonrpc":"2.0","id":1,"method":"tools/list"}))
+            .await
+            .unwrap();
+        let nomes: Vec<String> = lista["result"]["tools"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|f| f["name"].as_str().unwrap().to_string())
+            .collect();
+        for n in [
+            "eventos",
+            "simulacao",
+            "rede_estado",
+            "rede_wifi",
+            "rede_publicar",
+        ] {
+            assert!(nomes.iter().any(|x| x == n), "falta {n}");
+        }
+        let chamar = |nome: &str, args: Value| json!({"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":nome,"arguments":args}});
+        let r = tratar(&ex, chamar("eventos", json!({"protocolos":["mqtt"]})))
+            .await
+            .unwrap();
+        assert_eq!(r["result"]["isError"], false, "{r}");
+        let r = tratar(&ex, chamar("simulacao", json!({"ligar":true})))
+            .await
+            .unwrap();
+        assert!(r["result"]["content"][0]["text"]
+            .as_str()
+            .unwrap()
+            .contains("Simulação ligado"));
+        let r = tratar(&ex, chamar("eventos", json!({"protocolos":["xyz"]})))
+            .await
+            .unwrap();
+        assert_eq!(r["result"]["isError"], true);
+        // Sem roteador, rede_wifi explica o que falta.
+        let r = tratar(&ex, chamar("rede_wifi", json!({"ssid":"casa"})))
+            .await
+            .unwrap();
         assert_eq!(r["result"]["isError"], true);
     }
 }

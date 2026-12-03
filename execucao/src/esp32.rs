@@ -25,7 +25,19 @@ impl Esp32Ligado {
     /// Cria o chip da placa (`devkit-v1`…), carrega a ROM (procura; baixa se faltar) e liga o
     /// trace de GPIO.
     pub fn novo(placa: &'static Placa, baixar_rom: bool) -> Result<Self, String> {
-        let mut esp = Esp32::da_placa(placa);
+        Self::com_mac(placa, None, baixar_rom)
+    }
+
+    /// Como `novo`, com o MAC dos eFuses (o MAC do dispositivo no Mapa). `None` = MAC padrão.
+    pub fn com_mac(
+        placa: &'static Placa,
+        mac: Option<[u8; 6]>,
+        baixar_rom: bool,
+    ) -> Result<Self, String> {
+        let mut esp = match mac {
+            Some(m) => Esp32::da_placa_com_mac(placa, m),
+            None => Esp32::da_placa(placa),
+        };
         let chip = placa.chip;
         let caminho = match rom::localizar(chip) {
             Some(p) => p,
@@ -155,5 +167,21 @@ impl McuLigado for Esp32Ligado {
 
     fn vdd(&self) -> f64 {
         3.3
+    }
+
+    fn tem_wifi(&self) -> bool {
+        true
+    }
+
+    fn rede_ligar(&mut self, config: &str) -> Result<(), String> {
+        self.esp.rede_ligar_com(config)
+    }
+
+    fn rede_quadros_enviados(&mut self) -> Vec<Vec<u8>> {
+        self.esp.rede_quadros_enviados()
+    }
+
+    fn rede_receber_quadro(&mut self, quadro: &[u8]) -> Result<(), String> {
+        self.esp.rede_receber_quadro(quadro)
     }
 }

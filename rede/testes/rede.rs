@@ -719,3 +719,78 @@ fn nat_leva_volume_nos_dois_sentidos_com_conexoes_simultaneas() {
     assert!(eco.is_finished());
     assert_eq!(r.estatisticas().tcp_fluxos, 2);
 }
+
+#[test]
+fn simulacao_segura_o_pacote_do_filtro_ate_o_passo() {
+    let mut r = rede(Modo::Isolada);
+    let a = r.adicionar_estacao("a", mac(1), TipoPorta::Cabo);
+    let b = r.adicionar_estacao("b", mac(2), TipoPorta::Cabo);
+    assert!(ate(&mut r, 3000, |r| r.estacao(a).ip().is_some()
+        && r.estacao(b).ip().is_some()));
+    let ib = r.estacao(b).ip().unwrap();
+    let sa = r.estacao(a).udp_abrir(5000);
+    let sb = r.estacao(b).udp_abrir(7000);
+    // ARP antes, fora da simulação, para o UDP sair na hora.
+    assert!(r.estacao(a).udp_enviar(sa, ib, 7000, b"aquece"));
+    assert!(ate(&mut r, 1000, |r| r
+        .estacao(b)
+        .udp_receber(sb)
+        .is_some()));
+
+    // Simulação só de UDP: o ARP passaria direto; o UDP fica retido.
+    r.simulacao_ligar(Some(vec![Protocolo::Udp]));
+    assert!(r.simulacao_ativa());
+    assert!(r.estacao(a).udp_enviar(sa, ib, 7000, b"segura"));
+    ate(&mut r, 200, |r| r.simulacao_retidos() > 0);
+    assert_eq!(r.simulacao_retidos(), 1);
+    let retido = &r.simulacao().retidos()[0];
+    assert_eq!(retido.evento.protocolo, Protocolo::Udp);
+    assert_eq!(retido.estado, rede::EstadoEvento::Retido);
+    // Sem passo, nada chega, por mais que o tempo ande.
+    assert!(!ate(&mut r, 300, |r| r
+        .estacao(b)
+        .udp_receber(sb)
+        .is_some()));
+    // Um passo entrega.
+    let ev = r.simulacao_passo().expect("um pacote retido");
+    assert_eq!(ev.estado, rede::EstadoEvento::Entregue);
+    assert_eq!(ev.evento.destino, format!("{ib}:7000"));
+    assert!(ate(&mut r, 100, |r| r.estacao(b).udp_receber(sb).is_some()));
+    assert!(r.simulacao_passo().is_none());
+    assert_eq!(r.simulacao().entregues().len(), 1);
+
+    // Desligar entrega o que estava retido.
+    assert!(r.estacao(a).udp_enviar(sa, ib, 7000, b"fim"));
+    ate(&mut r, 200, |r| r.simulacao_retidos() > 0);
+    assert_eq!(r.simulacao_desligar(), 1);
+    assert!(!r.simulacao_ativa());
+    assert!(ate(&mut r, 100, |r| r.estacao(b).udp_receber(sb).is_some()));
+    assert_eq!(rede::protocolo_de_nome("ESP-NOW"), Some(Protocolo::EspNow));
+    assert_eq!(rede::protocolo_de_nome("nada"), None);
+}
+
+#[test]
+fn roteador_nao_responde_arp_pelo_ip_de_um_vizinho() {
+    // A pilha do roteador aceita qualquer IP (NAT); sem o filtro ela respondia ARP pelo IP do
+    // vizinho e roubava o tráfego entre dispositivos (achado ligando o ESP32 de verdade).
+    let mut r = rede(Modo::Nat);
+    let a = r.adicionar_estacao("a", mac(1), TipoPorta::Wifi);
+    let b = r.adicionar_estacao("b", mac(2), TipoPorta::Wifi);
+    assert!(ate(&mut r, 3000, |r| r.estacao(a).ip().is_some()
+        && r.estacao(b).ip().is_some()));
+    let ib = r.estacao(b).ip().unwrap();
+    let sa = r.estacao(a).udp_abrir(5000);
+    let sb = r.estacao(b).udp_abrir(7000);
+    assert!(r.estacao(a).udp_enviar(sa, ib, 7000, b"oi"));
+    assert!(ate(&mut r, 1000, |r| r
+        .estacao(b)
+        .udp_receber(sb)
+        .is_some()));
+    let roteador = mac_texto(&r.mac_roteador());
+    let respostas_do_roteador = r
+        .eventos()
+        .filter(|e| e.protocolo == Protocolo::Arp && e.mac_origem == roteador)
+        .filter(|e| e.resumo.starts_with(&format!("{ib} ")))
+        .count();
+    assert_eq!(respostas_do_roteador, 0);
+}

@@ -211,12 +211,29 @@ pub fn ler_firmware(
 
 /// Cria o chip da placa do laboratório (sem firmware).
 pub fn criar_mcu(placa: &TipoPlaca) -> Result<Box<dyn McuLigado>, String> {
-    criar_por_chip(placa.chip, None)
+    criar_mcu_com_mac(placa, None)
+}
+
+/// Como `criar_mcu`, com o MAC do dispositivo no Mapa (só o ESP32 usa: vai para os eFuses e é o
+/// MAC que o firmware põe nos quadros de rede).
+pub fn criar_mcu_com_mac(
+    placa: &TipoPlaca,
+    mac: Option<[u8; 6]>,
+) -> Result<Box<dyn McuLigado>, String> {
+    criar_chip(placa.chip, None, mac)
 }
 
 /// Cria o chip pelo nome (`esp32`, `esp32s3`, `atmega328p`, `rp2040`). `placa_esp32` escolhe a
 /// placa do ESP32 (`devkit-v1`…).
 pub fn criar_por_chip(chip: &str, placa_esp32: Option<&str>) -> Result<Box<dyn McuLigado>, String> {
+    criar_chip(chip, placa_esp32, None)
+}
+
+fn criar_chip(
+    chip: &str,
+    placa_esp32: Option<&str>,
+    mac: Option<[u8; 6]>,
+) -> Result<Box<dyn McuLigado>, String> {
     match chip.to_ascii_lowercase().replace(['-', '_'], "").as_str() {
         "esp32" | "esp32s3" | "s3" => {
             let c: mcu_esp32::Chip = chip.parse()?;
@@ -225,7 +242,7 @@ pub fn criar_por_chip(chip: &str, placa_esp32: Option<&str>) -> Result<Box<dyn M
                     .ok_or_else(|| format!("placa desconhecida: {id} (use {})", Placa::ids()))?,
                 None => Placa::padrao(c),
             };
-            Ok(Box::new(Esp32Ligado::novo(placa, true)?))
+            Ok(Box::new(Esp32Ligado::com_mac(placa, mac, true)?))
         }
         "atmega328p" | "avr" | "arduinouno" => Ok(Box::new(Avr::novo())),
         "rp2040" | "pico" => Ok(Box::new(Pico::novo())),

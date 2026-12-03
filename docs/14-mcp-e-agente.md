@@ -66,7 +66,7 @@ args = ["mcp"]
 
 Opções: `--porta 4810` (porta do app), `--sem-navegador`, `--arquivo lab.json`.
 
-## Ferramentas (37)
+## Ferramentas (42)
 
 | Grupo | Ferramenta | O que faz |
 |---|---|---|
@@ -78,6 +78,7 @@ Opções: `--porta 4810` (porta do app), `--sem-navegador`, `--arquivo lab.json`
 | Exportar | `laboratorio_exportar` | a bancada de um ESP32 como `diagram.json` do Wokwi ou netlist `.net` do KiCad; não altera o laboratório |
 | Mapa | `dispositivo_adicionar`, `dispositivo_editar`, `dispositivo_remover`, `dispositivo_clonar` | ESP32, Arduino Uno, Raspberry Pi Pico, roteador, switch, broker MQTT, servidor HTTP, PC, celular, nuvens; clonar N com MAC/IP próprios |
 | Rede | `rede_conectar`, `rede_desconectar`, `rede_configurar` | Wi-Fi/cabo; DHCP por roteador (10.0.2.x, 10.0.3.x…); switch transparente; IP fixo; modo isolada/nat/publicada/ponte |
+| Rede viva | `rede_estado`, `rede_wifi`, `rede_publicar`, `eventos`, `simulacao` | rede ligada à execução: membros e IPs, SSID/senha do roteador, porta do PC para um dispositivo, eventos de pacote, modo Simulação (ver "Rede e Simulação") |
 | Bancada | `peca_adicionar`, `peca_editar`, `peca_remover` | 18 peças; **encaixe** nos furos da protoboard (`{"A":"e12","K":"e13"}`) ou solta |
 | | `fio_ligar`, `fio_remover` | `placa:<pino>` (aceita `D2`, `GPIO2`, `VP`, `TX0`…), `protoboard:<furo>` (`a12`, `t-5`, `b+30`), `<peça>:<pino>` |
 | Tela | `vista_mostrar`, `dizer` | levar o usuário a uma vista; narrar |
@@ -181,6 +182,52 @@ execução dele. A interface ainda não desenha o estado da execução (a tela �
   tensão analógica de fora (`pino_definir` com `milivolts` devolve erro).
 - A fatia de emulação é de 500 µs (2 µs perto de peça com protocolo): um evento de pino chega à
   bancada com até esse atraso.
+
+## Rede e Simulação (fase 3, f3-simulacao)
+
+Cada roteador Wi-Fi do Mapa vira uma rede do crate `rede`. Entram nela os dispositivos com IP
+na sub-rede do roteador. O ESP32 com firmware liga o rádio a essa rede: pega IP por DHCP (o IP
+do Mapa fica reservado para o MAC do Mapa) e troca quadros com os outros membros. Broker MQTT,
+servidor HTTP, PC virtual e celular entram como serviços e estações virtuais.
+
+| Ferramenta | Argumentos | Resposta |
+|---|---|---|
+| `rede_estado` | — | `redes` (roteador, modo, tempo, membros com `ip_concedido`), `publicacoes` (com `url`), `simulacao` |
+| `rede_wifi` | `roteador`, `ssid`, `senha` (vazia = aberta; WPA2 com 8 a 63 caracteres) | vale para o ESP32 que carregar ou reiniciar depois |
+| `rede_publicar` | `dispositivo`, `porta` (80), `porta_pc` (0 = livre), `protocolo` (`tcp`/`udp`), `alcance` (`local`/`lan`), `remover` | `{porta_pc, url}`; `lan` só no modo Publicada |
+| `eventos` | `desde`, `limite` (1–1000, padrão 100), `protocolos`, `dispositivo` | `{eventos, ultimo_id, total, descartados, simulacao}`; passe `ultimo_id` como `desde` na próxima chamada |
+| `simulacao` | `ligar` (true/false), `protocolos` (filtro), `passos` (1–100), `ate_ms` (padrão 2000, máx. 60000) | `{ativa, filtro, retidos, entregues, passos}` |
+
+Modo Simulação (D14, estilo Packet Tracer):
+
+1. `simulacao` com `ligar: true` pausa os microcontroladores que estavam rodando (relógio
+   parado). Quadros dos protocolos do filtro ficam **retidos** no switch; os outros passam.
+2. `simulacao` com `passos: N` anda o tempo em janelas de 1 ms emulado até haver um quadro
+   retido (ou vencer `ate_ms`) e entrega o mais antigo. A resposta do outro lado fica retida
+   também, e assim por diante.
+3. `simulacao` com `ligar: false` entrega o que estava retido e volta a rodar quem foi pausado.
+
+Nomes de protocolo aceitos: `arp`, `dhcp`, `dns`, `icmp` (ou `ping`), `udp`, `tcp`, `http`,
+`mqtt`, `espnow`, `outro`.
+
+WebSocket: a cada 100 ms com novidade, `{"tipo":"rede","eventos":[…],"simulacao":{…}}` (até
+200 eventos por mensagem). O estado inicial e `laboratorio_estado` trazem a chave `rede`.
+
+Interface: botão **Simulação** na barra (`app/ui/simulacao.js`). O painel lateral lista os
+eventos (ao vivo ou da simulação), tem **Passo**, **10 passos**, filtro por protocolo,
+detalhe em JSON ao clicar e os links das portas publicadas. O passo anima o pacote no Mapa.
+
+Limites:
+
+- Estas ações ainda não são variantes de `laboratorio::Comando` (o servidor as trata antes).
+  Por isso não entram em `desfazer` nem no arquivo do laboratório: SSID, senha e portas
+  publicadas ficam só na memória.
+- Uma rede por roteador; não há roteamento entre roteadores. Modo `ponte` vira NAT.
+- O relógio da rede é o maior tempo emulado entre os dispositivos dela; sem firmware rodando,
+  ele anda pelo relógio do PC.
+- ESP-NOW de firmware real ainda não sai do esp32sim (falta o quadro de ação); o ESP-NOW da
+  rede funciona entre estações virtuais.
+- Na Simulação, `executar` continua permitido e solta o relógio do dispositivo.
 
 ## Importar (`laboratorio_importar`, D19)
 
@@ -317,7 +364,6 @@ Gerado inteiro pelo MCP (roteiro de teste com 24 chamadas).
 
 ## Próximo no MCP
 
-`eventos` do modo Simulação, o botão Importar/Exportar na interface e a tela que desenha a
-execução (LED aceso, display, serial ao vivo) com as mensagens `execucao` do WebSocket.
-Também ligar o crate `rede` (integração 2, 03/12/2026, ainda isolado) às sessões de execução e
-ao MCP: modo de rede de verdade por dispositivo, portas publicadas e os eventos de pacote.
+O botão Importar/Exportar na interface e a tela que desenha a execução (LED aceso, display,
+serial ao vivo) com as mensagens `execucao` do WebSocket. Na rede: virar `rede_*`, `eventos` e
+`simulacao` em variantes de `Comando` (com `desfazer` e gravação no arquivo).

@@ -10,7 +10,7 @@
 use crate::dhcp::{ConfigDhcp, ServidorDhcp};
 use crate::dns::{self, Resolvedor};
 use crate::pilha::Pilha;
-use crate::quadro::{quadro_udp, Eth, Ipv4, Mac, Tcp, Udp, BROADCAST, ETH_IPV4};
+use crate::quadro::{quadro_udp, Eth, Ipv4, Mac, Tcp, Udp, BROADCAST, ETH_ARP, ETH_IPV4};
 use crate::relay::Relay;
 use smoltcp::iface::SocketHandle;
 use smoltcp::socket::tcp::{Socket as TcpSocket, SocketBuffer, State};
@@ -232,6 +232,15 @@ impl Gateway {
         let para_mim = eth.destino == self.mac || eth.destino == BROADCAST;
         if !para_mim {
             return;
+        }
+        // A pilha aceita "qualquer IP" (para o NAT), mas não pode responder ARP por um vizinho
+        // da própria sub-rede: o dispositivo dono do IP responde (o roteador ganharia a corrida e
+        // roubaria o tráfego entre dispositivos).
+        if eth.tipo == ETH_ARP && eth.carga.len() >= 28 {
+            let alvo = Ipv4Addr::new(eth.carga[24], eth.carga[25], eth.carga[26], eth.carga[27]);
+            if alvo != self.ip && alvo.octets()[..3] == self.ip.octets()[..3] {
+                return;
+            }
         }
         if eth.tipo == ETH_IPV4 {
             if let Some(ip) = Ipv4::ler(eth.carga) {

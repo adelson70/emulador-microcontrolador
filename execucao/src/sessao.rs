@@ -5,7 +5,9 @@
 //! a interface. O chip é criado dentro da thread (nem todo chip emulado é `Send`).
 
 use crate::bancada::Bancada;
-use crate::firmware::{carregar, criar_mcu, FirmwareLido};
+use crate::firmware::{carregar, criar_mcu_com_mac, FirmwareLido};
+use crate::mcu::McuLigado;
+use crate::rede_lab::{ler_mac, RedeLaboratorio};
 use laboratorio::catalogo::TipoPlaca;
 use laboratorio::Laboratorio;
 use nucleo::{Estado, Instante};
@@ -21,6 +23,8 @@ const PASSO_NS: u64 = 10_000_000;
 const PUBLICAR_A_CADA: Duration = Duration::from_millis(30);
 /// Quanto da saída serial fica guardado (o resto é descartado, do começo).
 const LIMITE_SERIAL: usize = 1 << 20;
+/// Passo de quem está na rede: a cada 1 ms emulado os quadros vão e voltam.
+const PASSO_REDE_NS: u64 = 1_000_000;
 /// Quanto esperar a thread responder um comando.
 const ESPERA_COMANDO: Duration = Duration::from_secs(30);
 
@@ -122,6 +126,18 @@ impl Sessao {
         lab: &Laboratorio,
         dispositivo: &str,
     ) -> Result<Sessao, String> {
+        Self::criar_com_rede(placa, firmware, lab, dispositivo, None)
+    }
+
+    /// Como `criar`, ligando o Wi-Fi do chip (só ESP32) à rede do laboratório, se o dispositivo
+    /// estiver ligado a um roteador no Mapa.
+    pub fn criar_com_rede(
+        placa: &'static TipoPlaca,
+        firmware: FirmwareLido,
+        lab: &Laboratorio,
+        dispositivo: &str,
+        rede: Option<Arc<RedeLaboratorio>>,
+    ) -> Result<Sessao, String> {
         let comp = Arc::new(Compartilhado {
             publico: Mutex::new(Publico {
                 estado: EstadoSessao::Pausado,
@@ -144,17 +160,32 @@ impl Sessao {
         let fio = std::thread::Builder::new()
             .name(format!("execucao-{dispositivo}"))
             .spawn(move || {
+                let mac = lab
+                    .dispositivo(&disp)
+                    .and_then(|d| d.rede.mac.as_deref())
+                    .and_then(ler_mac);
                 let montar = || -> Result<(Bancada, String, String), String> {
-                    let mut mcu = criar_mcu(placa)?;
+                    let mut mcu = criar_mcu_com_mac(placa, mac)?;
                     let info = mcu.info();
                     let formato = carregar(mcu.as_mut(), &fw)?;
                     let b = Bancada::nova(mcu, &lab, &disp)?;
                     Ok((b, info.chip.to_string(), format!("{formato:?}")))
                 };
                 match montar() {
-                    Ok((b, chip, formato)) => {
+                    Ok((mut b, chip, formato)) => {
+                        let lig = rede.and_then(|r| {
+                            b.mcu().tem_wifi().then(|| LigacaoRede {
+                                rede: r,
+                                disp: disp.clone(),
+                                ligada: false,
+                            })
+                        });
+                        let mut lig = lig;
+                        if let Some(l) = lig.as_mut() {
+                            l.tentar(b.mcu(), false);
+                        }
                         let _ = pronto_tx.send(Ok((chip, formato)));
-                        laco(b, rx, comp_fio);
+                        laco(b, rx, comp_fio, lig);
                     }
                     Err(e) => {
                         let _ = pronto_tx.send(Err(e));
@@ -423,7 +454,40 @@ fn guardar_serial(comp: &Compartilhado, b: &mut Bancada) {
     }
 }
 
-fn laco(mut b: Bancada, rx: Receiver<Comando>, comp: Arc<Compartilhado>) {
+/// O Wi-Fi do chip ligado à rede do laboratório.
+struct LigacaoRede {
+    rede: Arc<RedeLaboratorio>,
+    disp: String,
+    /// O AP virtual do chip já está em modo relé.
+    ligada: bool,
+}
+
+impl LigacaoRede {
+    /// Liga o AP virtual do chip se o dispositivo está num roteador (`forcar` refaz, depois do
+    /// reset).
+    fn tentar(&mut self, mcu: &mut dyn McuLigado, forcar: bool) {
+        if self.ligada && !forcar {
+            return;
+        }
+        if let Some(cfg) = self.rede.config_wifi(&self.disp) {
+            self.ligada = mcu.rede_ligar(&cfg).is_ok();
+        }
+    }
+
+    fn trocar(&self, b: &mut Bancada) {
+        if self.ligada {
+            let us = b.agora().ns() / 1000;
+            self.rede.trocar(&self.disp, b.mcu(), us);
+        }
+    }
+}
+
+fn laco(
+    mut b: Bancada,
+    rx: Receiver<Comando>,
+    comp: Arc<Compartilhado>,
+    mut lig: Option<LigacaoRede>,
+) {
     let mut estado = EstadoSessao::Pausado;
     let mut velocidade = 1.0f64;
     let mut fim_pedido: Option<Instante> = None;
@@ -478,6 +542,9 @@ fn laco(mut b: Bancada, rx: Receiver<Comando>, comp: Arc<Compartilhado>) {
                 }
                 Op::Reiniciar => {
                     b.reiniciar();
+                    if let Some(l) = lig.as_mut() {
+                        l.tentar(b.mcu(), true);
+                    }
                     estado = EstadoSessao::Pausado;
                     fim_pedido = None;
                     Ok(json!({ "estado": "pausado", "tempo_s": b.agora().segundos() }))
@@ -503,6 +570,9 @@ fn laco(mut b: Bancada, rx: Receiver<Comando>, comp: Arc<Compartilhado>) {
                 Op::Tela { peca, formato } => b.tela(peca.as_deref(), &formato),
                 Op::Laboratorio(lab) => {
                     b.atualizar(&lab);
+                    if let Some(l) = lig.as_mut() {
+                        l.tentar(b.mcu(), false);
+                    }
                     Ok(json!({}))
                 }
             };
@@ -517,11 +587,16 @@ fn laco(mut b: Bancada, rx: Receiver<Comando>, comp: Arc<Compartilhado>) {
         // anda um passo
         let inicio = Instant::now();
         let agora = b.agora();
-        let mut alvo = Instante(agora.ns() + PASSO_NS);
+        let em_rede = lig.as_ref().is_some_and(|l| l.ligada);
+        let passo = if em_rede { PASSO_REDE_NS } else { PASSO_NS };
+        let mut alvo = Instante(agora.ns() + passo);
         if let Some(f) = fim_pedido {
             alvo = alvo.min(f);
         }
         let r = b.avancar_ate(alvo);
+        if let Some(l) = lig.as_ref() {
+            l.trocar(&mut b);
+        }
         guardar_serial(&comp, &mut b);
         let passo_ns = b.agora().ns().saturating_sub(agora.ns());
         let mut mudou = false;
