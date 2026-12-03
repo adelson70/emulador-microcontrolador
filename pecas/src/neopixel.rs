@@ -64,7 +64,8 @@ impl NeoPixel {
     }
 
     fn latch(&mut self) {
-        for (i, g) in self.bytes.chunks_exact(3).enumerate().take(self.pixels) {
+        let (trios, _) = self.bytes.as_chunks::<3>();
+        for (i, g) in trios.iter().enumerate().take(self.pixels) {
             self.cores[i] = [g[1], g[0], g[2]]; // chega G, R, B
         }
         if !self.bytes.is_empty() {

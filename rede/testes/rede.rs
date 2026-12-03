@@ -872,15 +872,16 @@ fn udp_publicado_limita_remetentes_distintos() {
         }
         n
     };
-    let mut primeiro = None;
-    for i in 0..MAX_REMETENTES_UDP + 1 {
+    // Todos os sockets ficam abertos até o fim: no Linux, um socket fechado libera a porta e o
+    // próximo bind pode reusá-la, o que faria o 257º envio sair de um remetente já conhecido.
+    let mut abertos = Vec::with_capacity(MAX_REMETENTES_UDP + 1);
+    for _ in 0..MAX_REMETENTES_UDP + 1 {
         let pc = std::net::UdpSocket::bind("127.0.0.1:0").unwrap();
         pc.send_to(b"x", ("127.0.0.1", porta_pc)).unwrap();
         recebidos += contar(&mut r);
-        if i == 0 {
-            primeiro = Some(pc);
-        }
+        abertos.push(pc);
     }
+    let primeiro = abertos.first();
     for _ in 0..40 {
         recebidos += contar(&mut r);
         std::thread::sleep(Duration::from_millis(1));

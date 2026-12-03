@@ -16,7 +16,7 @@ Site: **https://adelson70.github.io/emulador-microcontrolador/** ·
 [Linux (.tar.gz)](https://github.com/adelson70/emulador-microcontrolador/releases/latest/download/emulador-mcu-linux-x86_64.tar.gz) ·
 [todas as versões](https://github.com/adelson70/emulador-microcontrolador/releases)
 
-A versão para baixar é a `v0.2.0` (prévia): tem tudo o que este README descreve.
+A versão para baixar é a `v0.2.1` (prévia): tem tudo o que este README descreve.
 
 Os executáveis são gerados pelo GitHub Actions (`.github/workflows/release.yml`) ao enviar uma tag
 `v*`. O site fica em `site/` e é publicado pelo `.github/workflows/site.yml`.
