@@ -1,0 +1,23 @@
+[package]
+name = "desempenho"
+description = "Medição de desempenho do emulador: ESP32 (ocioso, IoT, 100% de CPU) e operações do laboratório"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+
+# Sem dependência pesada: o harness é nosso (best-of-N, JSON, comparação com a linha de base).
+[dependencies]
+mcu-esp32 = { path = "../mcus/esp32" }
+laboratorio = { path = "../laboratorio" }
+serde_json.workspace = true
+
+[[bin]]
+name = "desempenho"
+path = "src/main.rs"
+
+# `cargo bench -p desempenho` roda os mesmos cenários em modo completo.
+[[bench]]
+name = "cenarios"
+path = "benches/cenarios.rs"
+harness = false

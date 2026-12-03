@@ -52,13 +52,26 @@ Todos os arquivos com `SHA256SUMS` e assinatura (ver L9 em [06](06-lacunas-e-pen
 
 ## CI (GitHub Actions)
 
+Workflow `.github/workflows/ci.yml` (em todo pull request e em todo push na `main`; o
+`release.yml` e o `site.yml` ficam à parte):
+
 | Job | Runner | O que faz |
 |---|---|---|
-| `teste-windows` | `windows-latest` (x86_64) | `cargo test`, testes de ouro do ESP32, build do app |
-| `teste-linux` | `ubuntu-22.04` (x86_64) | idem + `clippy` + `fmt` (baseline glibc 2.35) |
-| `teste-linux-arm` | `ubuntu-24.04-arm` | `cargo test` + testes de ouro (valida o JIT AArch64) |
-| `release` | os três acima + `windows-11-arm` | pacotes da tabela acima, `SHA256SUMS`, rascunho de release |
-| `interface` | `ubuntu-22.04` | teste da interface pelo **Obscura** via CDP (nunca Chrome headless) |
+| `teste (windows-x86_64)` | `windows-latest` (x86_64) | `fmt`, `clippy -D warnings`, `cargo test --workspace` com `EMULADOR_EXIGIR_ROM=1` |
+| `teste (linux-x86_64)` | `ubuntu-22.04` (x86_64) | idem (baseline glibc 2.35) |
+| `teste (linux-arm64)` | `ubuntu-24.04-arm` | idem; valida o JIT AArch64 do esp32sim |
+| `desempenho (...)` | os mesmos três | `desempenho medir` em release; publica `resultado-desempenho.json` como artefato e falha se algum cenário piorar mais de 10% contra o perfil `ci-<so>-<arquitetura>` de [`desempenho/linha-de-base.json`](desempenho/linha-de-base.json) ([13](13-laboratorio-e-desempenho.md), seção 6) |
+| `release` | os três acima + `windows-11-arm` | pacotes da tabela acima, `SHA256SUMS`, rascunho de release (`release.yml`) |
+| `interface` | `ubuntu-22.04` | teste da interface pelo **Obscura** via CDP (nunca Chrome headless); a fazer |
+
+**ROMs da Espressif nos testes de ouro.** A ROM não vai no repositório (D10). O CI baixa o pacote
+`esp-rom-elfs` (versão, endereço e SHA-256 iguais aos de `mcus/esp32/src/rom.rs`), confere o
+hash, extrai só `esp32_rev300_rom.elf` e `esp32s3_rev0_rom.elf` em `.cache-roms` e guarda essa
+pasta no cache do Actions (chave: versão + hash). `EMULADOR_ROM_DIR` aponta para ela e
+`EMULADOR_EXIGIR_ROM=1` faz o teste **falhar** se a ROM faltar, em vez de passar sem rodar.
+Cache de `cargo`: `Swatinem/rust-cache`, uma chave por runner. O workflow não foi executado no
+GitHub ainda (só validado por sintaxe); o perfil `ci-*` da linha de base nasce da primeira
+execução (ver [desempenho/README.md](desempenho/README.md)).
 
 ## Como desenvolvemos no dia a dia
 

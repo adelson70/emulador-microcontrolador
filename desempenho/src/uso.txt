@@ -1,0 +1,17 @@
+uso: desempenho medir [opções]
+     desempenho adotar RESULTADO.json LINHA-DE-BASE.json
+     desempenho listar
+
+  --saida ARQ.json              grava o resultado (formato em docs/desempenho/README.md)
+  --comparar LINHA.json         compara com a linha de base; sai com 1 se algo piorar mais que o limite
+  --limite N                    piora tolerada em % (padrão 10)
+  --perfil NOME                 perfil da linha de base (padrão: local-<so>-<arq> ou ci-<so>-<arq>)
+  --exigir-linha-de-base        falha se a linha de base não tiver o perfil
+  --atualizar-linha-de-base A   grava este resultado como o perfil na linha de base A
+  --repeticoes N                rodadas por cenário de ESP32 (padrão 3; fica a melhor)
+  --rapido                      1 rodada por cenário de ESP32
+  --so a,b                      só estes cenários (veja `desempenho listar`)
+
+Meça sempre em release: cargo run --release -p desempenho -- medir
+
+`adotar` grava um resultado já medido (ex.: o artefato do CI) como o perfil dele na linha de base.
