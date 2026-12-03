@@ -389,22 +389,25 @@ LED no GPIO2 montados pelo MCP, `firmware_carregar` (hello-classico), `executar`
 `serial_esperar("Hello world!")`, `pausar`; o Obscura (porta 9950) acompanhou a página e viu os 3
 fios e "Hello world!" no painel Serial, sem erro no console — 13/13 ok.
 
-Pendente, por fase (detalhes nas seções acima):
+Pendente, por fase (detalhes nas seções acima; revisto em 03/12/2026 no fim da integração 3):
 
-- **Fase 1:** CI nunca rodou no GitHub; Linux sem medição de desempenho; ~~UART1/2~~; teste de ouro
-  WiFiClient; ~~ocioso 3,35 % (meta < 1 %)~~ — 0,43–0,65 % no CI.
-- **Fase 2:** Tauri e instaladores (fora desta rodada); ~~exportar PNG/SVG e lista de materiais~~;
-  compilar para ESP32/Pico não verificado (núcleos não baixados); ESP-IDF/Rust e
-  ~~`projeto.json`/`.zip`~~; ~~tema escuro~~ (feitos na integração 3).
+- **Fase 1:** teste de ouro WiFiClient (precisa do núcleo esp32 do arduino-cli, > 1 GB). ~~CI no
+  GitHub~~ (verde nos 6 jobs), ~~Linux sem medição~~, ~~UART1/2~~, ~~ocioso < 1 %~~ (0,43–0,65 %).
+- **Fase 2:** instaladores assinados (L9: certificado de assinatura do dono) e build do Tauri no
+  release (pesado, só com ok); compilar para ESP32/Pico não verificado (núcleos não baixados);
+  importar ESP-IDF e Rust. ~~`.zip`~~, ~~tema escuro~~, ~~PNG/SVG e lista de materiais~~.
 - **Fase 3:** ações de rede fora do `Comando` (sem desfazer nem arquivo); exemplos `webserver` e
-  `mqtt` nunca compilados; ESP-NOW e NAT para a internet com firmware real; ponte real; mDNS,
-  pcap, falhas, serial externa; uma rede por roteador; 20/100 dispositivos.
-- **Fase 4:** UART/1-Wire genéricos, L298N, motores, touch, peças declarativas; importador recusa
-  Uno/Pico/S3 e não guarda o código; Velxio, ESP-IDF, KiCad, EasyEDA.
-- **Fase 5:** C3 e C6 no laboratório (`criar_chip`), ADC por placa, LED RGB das DevKits, PR no
-  esp32sim.
-- **Fases 7 e 8:** TWI/SPI do AVR, Mega; PIO/DMA/ADC/I2C/SPI e segundo núcleo do RP2040, Pico W.
-- **Segurança:** testes só de Linux do EMU-SA-04 e os adiados da auditoria (acima).
+  `mqtt` nunca compilados (mesmo núcleo esp32); ESP-NOW e NAT para a internet com firmware real;
+  ponte real (Npcap/raw socket, precisa de verificação em hardware); mDNS, pcap, falhas, serial
+  externa; uma rede por roteador; 20/100 dispositivos medidos.
+- **Fase 4:** Velxio (sem formato público), ESP-IDF, KiCad e EasyEDA como origem; Arduino do núcleo
+  do Fritzing sem nomes de pino. ~~Importador recusa Uno/Pico/S3~~, ~~código do sketch no
+  projeto~~, ~~L298N, motores, touch, UART/1-Wire, peças declarativas~~.
+- **Fase 5:** PR no esp32sim (D2). ~~C3 e C6 no laboratório~~, ~~ADC por placa~~, ~~LED RGB~~.
+- **Fases 6–8:** ESP8266 com SDK real; Pico W; JIT x86_64 (só o plano; o interpretador já passa as
+  metas medidas, ver [13](13-laboratorio-e-desempenho.md)).
+- **Segurança:** testes só de Linux do EMU-SA-04 e os adiados da auditoria (acima); nova auditoria
+  `quick` antes do release da v1.0.
 
 ## Integração 2 ✅ *03/12/2026* (ramos parados por falta de disco)
 
@@ -448,7 +451,15 @@ Pedido do dono: "preciso que implemente tudo até chegar na v1". Um agente só, 
 - Código do editor vai no arquivo do laboratório (`codigo_definir`, ferramenta MCP nova).
 - Importar Wokwi, Arduino IDE e PlatformIO cria a placa do projeto (Uno/Nano, Mega, Pico, S3, C3,
   C6), não só o ESP32 DevKit V1.
-- Roteiro do Obscura com 32 verificações, todas ok.
+- UART1–3 na aba Serial e em `serial_ler`/`serial_escrever` com `porta` (no ESP32, captura sob
+  demanda pelo modelo de placa; L27 fechada) (`a97127c`).
+- Projeto `.zip` (laboratório + código em `.ino` + LEIAME), em salvar/abrir, exportar e no
+  desktop (`3b814c5`).
+- Fritzing e SimulIDE escolhem a placa pelo nome (Uno/Nano/Mega/Pico/S3/C3/C6); corrigida a
+  perda das ligações à placa no SimulIDE (`1a24afb`).
+- Ocioso do ESP32 < 1 % confirmado no CI nas três plataformas (`14aee1c`).
+- Roteiro do Obscura com 37 verificações, todas ok (o PNG fica de fora: o Obscura não desenha SVG
+  em canvas).
 
 ## Fase 6 — ESP8266
 
