@@ -1,32 +1,85 @@
 # 09 — Arquitetura
 
-Estrutura planejada. Nada disso existe ainda (fase 0); este doc é o mapa para a fase 1 em diante
-e deve ser atualizado junto com o código.
+Estado real do workspace em 03/12/2026 (depois da integração 1) e, mais abaixo, o **plano** das
+pastas que ainda não existem. Atualizar junto com o código.
 
 ## O que já existe (03/12/2026)
 
 ```
 emulador-microcontrolador/
-├── Cargo.toml            workspace
+├── Cargo.toml            workspace (13 membros)
+├── nucleo/               trait Microcontrolador + tipos comuns, sem dependências e sem E/S:
+│                         tempo.rs (Instante, Relogio, D13), pino.rs (PinoId, Nivel, EventoPino),
+│                         firmware.rs (Firmware, FormatoFirmware), erro.rs, microcontrolador.rs
 ├── laboratorio/          modelo (Laboratorio, Dispositivo, Peca, Fio, Link), catálogo, comandos,
 │                         rede (DHCP/sub-redes/MAC), circuito (netlist + avisos) — sem E/S
 ├── servidor/             app local: estado + desfazer + salvar, rotas HTTP, WebSocket, espera da
 │                         animação do agente, proteção de Host/Origin; embute app/ui
-├── mcp/                  servidor MCP stdio (JSON-RPC), 23 ferramentas = comandos
-├── importar/             importadores (D19): wokwi.rs (diagram.json → ESP32 + bancada), fritzing.rs
-│                         (só inventário), zip.rs (leitor mínimo); deps miniz_oxide e roxmltree;
-│                         testes/ com diagramas próprios
-├── mcus/esp32/           crate mcu-esp32: fachada `Esp32` sobre o esp32sim (ESP32, ESP32-S3),
-│                         ROMs (achar/baixar com SHA-256), detecção do firmware; testes/ de ouro
-├── app/cli/              binário emulador-mcu (abrir | mcp | rodar)
+├── mcp/                  servidor MCP stdio (JSON-RPC), 24 ferramentas = comandos
+├── importar/             importadores (D19): wokwi, fritzing (.fzz/.fz), simulide, arduino,
+│                         platformio, placas, exportar (diagram.json do Wokwi e netlist KiCad),
+│                         zip.rs (leitor mínimo); testes/ com arquivos próprios por formato
+├── eletrica/             solver elétrico (D6), sem dependências: análise nodal + iteração de
+│                         estados (LED, NPN, MOSFET-N), avisos, resolver_com por evento.
+│                         Ainda não ligado ao laboratório
+├── pecas/                comportamento das peças: trait Peca, decodificadores I2C/SPI, DHT22,
+│                         HC-SR04, SSD1306, LCD I2C, servo, NeoPixel, MPU6050, buzzer, relé,
+│                         botão, analógicas, SD; `Banco` de teste. Ainda não ligado ao núcleo
+├── compilar/             arduino-cli e mklittlefs sob demanda (SHA-256 fixado), núcleo por projeto,
+│                         dicas em pt-BR, LittleFS
+├── desempenho/           medir | adotar | listar e cargo bench (8 cenários); linha de base em
+│                         docs/desempenho
+├── mcus/esp32/           crate mcu-esp32: `Esp32` sobre o esp32sim, implementa `Microcontrolador`;
+│                         placas, flash em arquivo, ELF, trace de GPIO, ROMs com SHA-256
+├── mcus/avr/             crate mcu-avr: ATmega328P (port do avr8js). API própria (`Atmega328p`);
+│                         falta o adaptador para o trait
+├── mcus/rp2040/          crate mcu-rp2040: RP2040 (port do rp2040js), .bin e .uf2. API própria
+│                         (`Rp2040`); falta o adaptador para o trait
+├── app/cli/              binário emulador-mcu (abrir | mcp | rodar | compilar)
 ├── app/ui/               index.html, app.js, estilo.css (Mapa, Bancada, cursor do agente)
 ├── exemplos/             laboratorio-iot.json
 ├── site/                 site do projeto (GitHub Pages, workflow site.yml)
 ├── assets/               logo em SVG
-└── .github/workflows/    release.yml (executáveis Windows/Linux por tag v*), site.yml
+└── .github/workflows/    ci.yml (fmt, clippy, testes, desempenho: Windows, Linux x86_64 e arm64),
+                          release.yml (executáveis por tag v*), site.yml
 ```
 
+Dependências entre crates: `mcu-esp32` → `nucleo`; `emulador-mcu` (app/cli) → `nucleo`, `mcu-esp32`,
+`compilar`, `servidor`, `laboratorio`, `mcp`; `servidor` → `laboratorio`, `importar`; `desempenho` → `mcu-esp32`,
+`laboratorio`. `eletrica`, `pecas`, `mcu-avr` e `mcu-rp2040` ainda não são usados por nenhum outro
+crate (integração 2).
+
 Rodar: `cargo run -p emulador-mcu -- abrir exemplos/laboratorio-iot.json`. Testes: `cargo test --workspace`.
+
+### `nucleo` e o trait `Microcontrolador` (real)
+
+O trait **implementado** difere do rascunho abaixo: não há `Serial`/`Rede` como traits, e o laço é
+`executar_ate` + `eventos_pino`.
+
+```rust
+pub trait Microcontrolador {
+    fn info(&self) -> InfoMcu;
+    fn carregar(&mut self, firmware: Firmware<'_>) -> Result<FormatoFirmware, Erro>;
+    fn reset(&mut self);
+    fn agora(&self) -> Instante;
+    fn executar_ate(&mut self, ate: Instante) -> Estado;
+    fn uart_ler(&mut self, porta: u8) -> Result<Vec<u8>, Erro>;
+    fn uart_escrever(&mut self, porta: u8, dados: &[u8]) -> Result<(), Erro>;
+    fn pino_ler(&self, pino: PinoId) -> Option<Nivel>;
+    fn pino_definir(&mut self, pino: PinoId, nivel: Nivel) -> Result<(), Erro>;
+    fn pino_soltar(&mut self, pino: PinoId) -> Result<(), Erro>;
+    fn observar_pinos(&mut self, ligado: bool);
+    fn eventos_pino(&mut self) -> Vec<EventoPino>;
+    fn analogico_definir(&mut self, pino: PinoId, milivolts: u32) -> Result<(), Erro>;
+    fn analogico_ler(&self, pino: PinoId) -> Option<u16>;
+    fn persistir(&mut self) -> Result<(), Erro> { /* padrão: nada */ }
+}
+```
+
+Só `mcus/esp32` o implementa. `mcus/avr` e `mcus/rp2040` precisam de adaptador. O `Nivel` do
+`eletrica` é próprio e precisa ser convertido para o do `nucleo` na ligação. Também diverge do
+rascunho o trait `Peca` de `pecas` (sem `DefPino`, `CtxPeca` e `Barramento`; recebe níveis
+resolvidos dos nós e devolve o que passa a dirigir).
 
 ### `mcus/esp32` (fase 1)
 
@@ -42,17 +95,19 @@ mcu.uart_saida();  mcu.uart_escrever(b"...");     // UART0
 mcu.gpio_ler(2);   mcu.gpio_definir(0, false);  mcu.gpio_soltar(0);
 ```
 
-Ainda não implementa o trait `Microcontrolador` (abaixo): ele nasce quando o laboratório passar a
-rodar o chip.
+Placas (`devkit-v1`, `esp32-wrover`, `s3-devkitc-1`, `s3-devkitc-1-n16r8`), flash persistente em
+arquivo (`usar_flash_em_arquivo`, `persistir`), ELF e trace de GPIO estão descritos em
+[`mcus/esp32/README.md`](../mcus/esp32/README.md).
 
-O resto deste documento é o **plano** para as próximas fases.
+O resto deste documento é o **plano** para as próximas fases; as pastas que já existem estão
+marcadas.
 
-## Pastas (plano)
+## Pastas (plano; ✅ = já existe)
 
 ```
 emulador-microcontrolador/
 ├── Cargo.toml              workspace; cada família é uma feature do executável
-├── nucleo/                 traits e tipos comuns a todos os chips
+├── nucleo/                 ✅ traits e tipos comuns a todos os chips
 │   ├── microcontrolador.rs   trait Microcontrolador (passo, reset, pinos, serial, rede)
 │   ├── pino.rs               Nivel, Direcao, EventoPino, PinoId
 │   ├── tempo.rs              relógio emulado, agendador, ritmo tempo real/máximo
@@ -61,10 +116,11 @@ emulador-microcontrolador/
 │   ├── esp32/                adaptador sobre o esp32sim (ESP32, S3, C3, C6…)
 │   │   ├── placas/             devkit-v1.rs, esp32dev-38.rs, s3-devkitc.rs…
 │   │   └── README.md           o que é emulado, limites, como adicionar placa
-│   ├── avr/                  (fase 6) ATmega328P/2560, port do avr8js
-│   └── rp2040/               (fase 7) port do rp2040js
+│   ├── avr/                  ✅ (fase 7) ATmega328P; falta 2560 e o adaptador
+│   └── rp2040/               ✅ (fase 8) port do rp2040js; falta o adaptador
 ├── circuito/               netlist, solver digital + resistivo, avisos elétricos
-├── pecas/                  peças nativas (uma por arquivo) + carregador de peças declarativas (JSON/SVG)
+│                           (✅ solver em `eletrica/`; netlist e avisos em `laboratorio/`)
+├── pecas/                  ✅ peças nativas (uma por arquivo) + carregador de peças declarativas (JSON/SVG)
 ├── rede/                   modos Isolada/NAT/Publicada/Ponte/Hotspot (D15), roteador e switch
 │   │                         virtuais, redirecionamento de porta, mDNS, pcap, falhas, MAC-NAT
 │   └── auxiliar/             binário mínimo com privilégio (raw socket/TAP/Npcap) que só troca
@@ -72,9 +128,9 @@ emulador-microcontrolador/
 ├── simulacao/              modo Simulação (D14): fila de eventos, passo a passo, filtros
 ├── laboratorio/            agendador multi-dispositivo, janelas de sincronização, clones,
 │                           gravação em lote, roteiros de cenário, monitor de recursos
-├── benches/                cenários de desempenho (1 ocioso, 1 IoT, 1 a 100%, 20 e 100 IoT)
-├── compilador/             integração arduino-cli / idf.py / pio / cargo, download sob demanda
-├── importar/               importadores (Wokwi, Velxio, Fritzing, SimulIDE, PlatformIO…) e exportadores (D19)
+├── benches/                ✅ (como `desempenho/`) cenários de desempenho (1 ocioso, 1 IoT, 1 a 100%, 20 e 100 IoT)
+├── compilador/             ✅ (como `compilar/`; falta idf.py/pio/cargo) integração arduino-cli / idf.py / pio / cargo, download sob demanda
+├── importar/               ✅ importadores (Wokwi, Velxio, Fritzing, SimulIDE, PlatformIO…) e exportadores (D19)
 ├── app/
 │   ├── cli/                  binário emulador-mcu (sem tela)
 │   └── desktop/              Tauri 2: src-tauri (Rust) + ui/ (TypeScript, wokwi-elements, Monaco;

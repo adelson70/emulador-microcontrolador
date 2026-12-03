@@ -6,7 +6,8 @@ automatizado ali mexendo e criando o laboratório, precisa ser em tempo real, ap
 agente ali e ele vai criando as coisas"*.
 
 **Estado: implementado** (laboratório, rede, peças, fios, avisos, salvar/abrir, desfazer, cursor ao
-vivo). A **execução do firmware** entra nas ferramentas quando a fase 1 (núcleo ESP32) existir.
+vivo, importar e exportar). O núcleo (`nucleo`) e o `emulador-mcu rodar` já executam firmware, mas a
+**execução do firmware** só entra nas ferramentas quando o laboratório passar a rodar o chip.
 
 ## Como funciona
 

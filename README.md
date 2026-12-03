@@ -5,10 +5,13 @@ abra o programa, escolha o microcontrolador (começando pelo **ESP32**), monte o
 **protoboard virtual**, coloque o seu código e rode — com **rede de verdade** (Wi-Fi virtual com
 saída para a internet), monitor serial e componentes (LED, botão, sensores, displays…).
 
-> **Estado (03/12/2026):** laboratório ao vivo + **MCP para agentes de IA** funcionando (montar
-> Mapa, rede, bancada, peças e fios, com o cursor do agente na tela), importação do Wokwi e o
-> **firmware do ESP32 rodando** com a serial no terminal (`emulador-mcu rodar`). Falta ligar o
-> firmware às peças e à tela. Veja o [roteiro](docs/08-roteiro.md).
+> **Estado (03/12/2026):** laboratório ao vivo + **MCP para agentes de IA** (24 ferramentas)
+> funcionando; importação de Wokwi, Fritzing, SimulIDE, Arduino IDE e PlatformIO e exportação para
+> Wokwi e KiCad; **firmware do ESP32 rodando** sem tela (`emulador-mcu rodar`, com placa, flash
+> persistente, ELF e trace de GPIO); compilação de sketches Arduino sob demanda
+> (`emulador-mcu compilar`); CI em Windows, Linux x86_64 e arm64. Prontos como crates isolados, ainda
+> sem ligação ao laboratório e à tela: solver elétrico (`eletrica`), comportamento das peças
+> (`pecas`), ATmega328P (`mcus/avr`) e RP2040 (`mcus/rp2040`). Veja o [roteiro](docs/08-roteiro.md).
 
 ## Baixar
 
@@ -89,7 +92,7 @@ em [docs/10](docs/10-dores-e-oportunidades.md).
 | [11 — Windows e Linux](docs/11-plataformas-windows-linux.md) | plataformas suportadas, pacotes, diferenças entre os sistemas e CI |
 | [12 — Rede](docs/12-rede.md) | modos de rede, da rede isolada à ponte com a placa de rede do PC e hotspot real |
 | [13 — Laboratório e desempenho](docs/13-laboratorio-e-desempenho.md) | vários dispositivos com IP próprio, mundo real, regimes de tempo, metas e técnicas de desempenho |
-| [14 — MCP e agente ao vivo](docs/14-mcp-e-agente.md) | como ligar na IA, as 22 ferramentas, cursor do agente, segurança |
+| [14 — MCP e agente ao vivo](docs/14-mcp-e-agente.md) | como ligar na IA, as 24 ferramentas, cursor do agente, segurança |
 
 Para contribuir, leia [CONTRIBUTING.md](CONTRIBUTING.md). Agentes de IA (Codex, Claude Code)
 seguem o [AGENTS.md](AGENTS.md).

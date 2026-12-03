@@ -17,6 +17,7 @@ R10). A coluna **Uso** diz o que podemos fazer com cada um sob a nossa licença 
 | [QEMU da Espressif](https://github.com/espressif/qemu) | GPLv2 | C | ESP32/S3/C3 sem Wi-Fi (Ethernet emulada) | **Só como oráculo** para comparar comportamento de instruções. Código não entra. |
 | [Cirkit Designer](https://www.cirkitdesigner.com/blog/2026-05-05-esp32-s3-simulator) | Fechado | Rust → wasm | ESP32/S3 no navegador com circuito | **Só ideias.** |
 | [SimulIDE](https://simulide.com) | GPLv3 | C++/Qt | Simulador offline Windows/Linux/macOS; AVR/PIC/Arduino; ESP32 só experimental (GPIO/I2C) | **Só ideias** (bancada offline, componentes analógicos simples). |
+| [arduino-cli](https://github.com/arduino/arduino-cli) e [mklittlefs](https://github.com/earlephilhower/mklittlefs) | arduino-cli: GPL-3.0 (ou comercial); mklittlefs: conferir antes da release | Go / C++ | Compilar sketches e montar imagem LittleFS | **Não distribuídos nem embutidos**: baixados na primeira compilação, na pasta de dados do usuário, com versão e SHA-256 fixados em `compilar/` (arduino-cli 1.6.0, mklittlefs 4.1.0). Os núcleos (arduino:avr 1.8.8, esp32:esp32 3.3.13, rp2040:rp2040 6.4.0) vêm do índice oficial de cada um, por projeto. Rodam como processo separado. |
 | [Tinkercad Circuits](https://www.tinkercad.com/circuits) | Fechado (Autodesk) | — | Arduino Uno no navegador, didático; sem ESP32 | **Só ideias de UX didática.** |
 | [Proteus VSM](https://www.labcenter.com) | Comercial | — | Simulação SPICE + MCU, só Windows; ESP32 depende de modelo de terceiros | **Só referência** de recursos analógicos. |
 | [esprite](https://github.com/rvben/esprite) | MIT | C++ | CLI de simulação ESP32 voltada a agentes de IA | Ideias para a CLI (`--esperar`, saída estruturada). |
@@ -28,6 +29,7 @@ R10). A coluna **Uso** diz o que podemos fazer com cada um sob a nossa licença 
 |---|---|---|
 | `mcus/esp32/testes/hello-classico/{bootloader,particoes,app}.bin` | esp32sim `web/wasm/fw/public/classic-hello-*` (commit acima): hello_world do ESP-IDF 5.5.4 para esp32dev | Fonte do exemplo CC0-1.0; o binário liga ESP-IDF e Mbed TLS (Apache-2.0), FreeRTOS (MIT), TLSF (BSD-3-Clause), Xtensa HAL (MIT), newlib e o runtime do GCC (GPLv3 **com a exceção de runtime 3.1**, que libera o binário). Inventário completo em `testes/hello-classico/NOTICE.txt`. |
 | `mcus/esp32/testes/hello-classico/esperado-uart0.txt` | esp32sim `tests/golden/hello-classic.console.txt` | MIT (esp32sim) |
+| `mcus/esp32/dados/classico/{bootloader,particoes}.bin` | Cópia dos de `testes/hello-classico`, embutida no executável para ELF com segmentos de flash (03/12/2026) | Mesmas licenças do item acima; textos em `mcus/esp32/dados/classico/NOTICE.txt`. |
 
 ## O que cada um traz para o nosso projeto
 

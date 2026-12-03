@@ -14,7 +14,7 @@ Pedido R19 (ver [14](14-mcp-e-agente.md)). Puxa para frente partes das fases 2 e
 emulação do chip ainda**:
 
 - Workspace Cargo: `laboratorio` (modelo, comandos, rede/DHCP, avisos), `servidor` (app local,
-  WebSocket, desfazer, salvar), `mcp` (23 ferramentas), `app/cli` (`emulador-mcu abrir | mcp`),
+  WebSocket, desfazer, salvar), `mcp` (24 ferramentas), `app/cli` (`emulador-mcu abrir | mcp`),
   `app/ui` (Mapa, Bancada, cursor do agente).
 - Mapa com 9 tipos de dispositivo, links Wi-Fi/cabo, DHCP por roteador, switch, clones com MAC/IP.
 - Bancada com ESP32 DevKit V1, protoboard 830 furos, 12 peças (encaixe nos furos ou soltas), fios.
@@ -40,26 +40,44 @@ emulação do chip ainda**:
 periféricos do DevKit V1 está em `docs/mcus/esp32.md` e o desempenho medido em x86_64 está
 registrado.
 
-**Estado (03/12/2026) — em andamento.**
+**Estado (03/12/2026) — integração 1 (merges `ffe400f` núcleo e `a95e205` CI/desempenho).**
 
-Feito:
+Pronto:
 
-- `mcus/esp32` (crate `mcu-esp32`): fachada `Esp32` sobre o esp32sim fixado no commit
-  `8d018ca9`, chips ESP32 e ESP32-S3 ([README](../mcus/esp32/README.md)).
-- `emulador-mcu rodar <firmware> [--chip esp32|esp32s3] [--segundos N]` mostra a UART0 no
-  terminal. Aceita a imagem inteira da flash ou os três arquivos do build
-  (`--bootloader`, `--particoes`).
-- ROMs baixadas no primeiro uso com SHA-256 (D10), para a pasta de dados ([11](11-plataformas-windows-linux.md)).
-- Teste de ouro hello_world do ESP32 clássico: saída da UART0 igual byte a byte à do esp32sim.
-- L3 fechada (compila no Windows); L2 medida em parte (debug).
+- `nucleo` (`ffe400f`): `Instante`/`Relogio` (D13), `PinoId`, `Nivel`, `EventoPino`, `Firmware`,
+  `Erro` e o trait `Microcontrolador`, usável como `Box<dyn Microcontrolador>`.
+- `mcus/esp32`: `Esp32` implementa o trait; placas `devkit-v1` (4 MB, sem PSRAM), `esp32-wrover`,
+  `s3-devkitc-1` e `s3-devkitc-1-n16r8`, com flash e PSRAM aplicados ao chip; **flash persistente
+  em arquivo** (setor de 4 KiB, só o que mudou); **ELF** (RAM direto; com segmentos de flash vira
+  imagem de app em 0x10000 com bootloader e partições embutidos); **trace de GPIO** datado no
+  relógio emulado; ADC em milivolts.
+- `emulador-mcu rodar` com `--placa`, `--flash` e `--trace-gpio[=arquivo]`.
+- Testes de ouro: hello_world (devkit-v1), hello_world com flash persistente, blink com eventos
+  de GPIO datados e blink em ELF. O esp32sim não traz firmware de GPIO pré-compilado com licença
+  livre; o blink é montado à mão em `amostras.rs` e o teste tolera variação menor que 2x no meio
+  período (modelo de custo do esp32sim).
+- CI (`a95e205`, `.github/workflows/ci.yml`): fmt, clippy `-D warnings` e testes em
+  windows-latest, ubuntu-22.04 e ubuntu-24.04-arm; ROMs baixadas com SHA-256 e em cache; job
+  `desempenho` publica `resultado-desempenho.json`.
+- Crate `desempenho` (medir/adotar/listar e `cargo bench`) com 8 cenários; números em
+  [`docs/desempenho`](desempenho/README.md) e tabela "Metas x medido" em
+  [13](13-laboratorio-e-desempenho.md). Windows x86_64 (Ryzen 5 4600G, release): ocioso 3,35 %
+  de um núcleo (meta < 1 %, **não atingida**), IoT 22,2x com 4,5 %, 100 % de CPU 1,84x (meta
+  0,5x), 16,4 MB por ESP32, boot 12 ms, 1000 comandos em 1,8 ms.
+- L3 fechada; L1 parcialmente resolvida; L2, L22 e L24 medidas em release (Windows).
 
 Falta:
 
-- Placa `devkit-v1` (`--placa`), flash persistente em arquivo, tamanho de flash/PSRAM por placa.
-- Firmware em ELF; boot direto no app do S3 (experimental, o hello_world do S3 entra em pânico).
-- Testes de ouro Blink (trace de GPIO2) e WiFiClient: falta firmware com licença livre.
-- CI Windows/Linux/arm64, benchmarks, medição em release (L2, L22).
-- Ligar ao laboratório e ao MCP (`firmware_carregar`, `serial_ler`, `gpio_*`).
+- **O `ci.yml` nunca rodou no GitHub** (só validado como YAML); `sha256sum`/`tar` no bash do
+  Windows e o runner arm64 não foram verificados.
+- Linux x86_64 e arm64 **sem medição** (perfis `ci-*` da linha de base vazios; depois da primeira
+  execução, baixar os 3 artefatos e rodar `desempenho adotar`). Até lá a trava de 10 % só publica.
+- UART1/2 sem saída (esp32sim só captura a UART0; L27), pinos nomeados da placa (LED GPIO2, botão
+  BOOT; L28), ELF com partições próprias (L29).
+- S3: boot direto no app, ELF e as outras placas só têm teste unitário de tamanho de flash/PSRAM.
+- Teste de ouro WiFiClient (HTTP 200) e benchmarks de 20 e 100 ESP32 IoT (o esp32sim ainda não
+  tem Wi-Fi/MQTT); perfilamento (perf, ETW).
+- Ligar o `nucleo` ao laboratório e ao MCP (`firmware_carregar`, `serial_ler`, `gpio_*`).
 
 ## Fase 2 — Bancada (interface) e instaladores
 
@@ -76,6 +94,35 @@ Falta:
 - Interface em pt-BR [A6].
 - **Instaladores:** Windows `.exe`/`.msi`/`.zip` portátil; Linux AppImage/`.deb`/`.rpm` [A3]
   ([11](11-plataformas-windows-linux.md)).
+
+**Estado (03/12/2026) — parcial, só motores sem tela (merges `7dfc621` elétrica e `86f9fe6` compilar).**
+
+Pronto:
+
+- `eletrica` (`7dfc621`, D6): análise nodal com Gauss (pivô parcial) e iteração de estados para
+  LED, NPN e MOSFET-N; resistor, fio, fonte, pino do MCU (alta impedância, entrada, pull-up,
+  pull-down, push-pull, dreno aberto), botão com rebote determinístico, potenciômetro, LDR, NTC,
+  `adc(no, bits, vref)`; 7 avisos; `resolver_com` avisa só os pinos cujo nível mudou. 10k
+  recálculos em 54,5 ms (5,45 µs cada). Matriz densa O(n³): serve para dezenas de nós.
+- `compilar` (`86f9fe6`): arduino-cli 1.6.0 e mklittlefs 4.1.0 baixados sob demanda com versão e
+  SHA-256 fixados; núcleo **por projeto** (arduino:avr 1.8.8, esp32:esp32 3.3.13, rp2040:rp2040
+  6.4.0; `--nucleo-versao`); devolve `.hex/.bin/.elf/.map/.uf2` e uso de flash/RAM; dicas em
+  pt-BR (migração ESP32 2.x→3.x, caixa em `#include`, biblioteca faltando, flash/RAM estourada);
+  imagem LittleFS de `data/`; `emulador-mcu compilar <pasta> [--fqbn ...]`.
+
+Falta:
+
+- Tauri, bancada na tela, editor Monaco, plotter, aba Lógica, instaladores, exportar PNG/SVG e
+  lista de materiais, interface em pt-BR.
+- **`eletrica` não está ligado ao `laboratorio`**: traduzir `placa:*`/`pb:*` em nós, peças em
+  elementos, chamar `resolver_com` a cada `EventoPino` e converter o `Nivel` próprio para o do
+  `nucleo`. Fora do escopo do modelo: PNP/MOSFET-P, capacitor, indutor, transitório, diodo
+  genérico/Zener.
+- `compilar`: o núcleo `esp32:esp32` (> 300 MB) **não foi baixado**, então compilar para ESP32 de
+  verdade não foi verificado (teste só com `EMULADOR_TESTE_ESP32=1`); RP2040 só resolve núcleo e
+  URL; Linux/macOS não foram exercitados; as saídas `esp32-3x-*` e `linux-*` de teste foram
+  escritas à mão. Falta o comando no laboratório/MCP e na interface.
+- Abrir/importar ESP-IDF e Rust; `projeto.json`/`.zip`.
 
 **Pronto quando:** o roteiro "5 minutos" da [visão](01-visao-e-objetivos.md) funciona num PC
 Windows limpo **e** num Ubuntu 22.04 limpo, instalando pelo pacote, sem Docker/Python/MSYS2.
@@ -109,6 +156,19 @@ do ESP32 emulado em modo Ponte; o modo Simulação mostra o MQTT passo a passo.
 - Scan com as redes Wi-Fi reais do PC; ponte BLE com o adaptador do PC [O14] [O15].
 - Importadores Wokwi (✅ adiantado 03/12/2026), Velxio, Fritzing e SimulIDE; exportar `diagram.json` e netlist KiCad (D19) [O12].
 
+**Estado (03/12/2026) — parcial (merges `5960455` peças e `f9009a4` importadores).**
+
+Pronto:
+
+- `pecas` (`5960455`): DHT22, HC-SR04, SSD1306 (I2C, conferido pixel a pixel), LCD 16x2/20x4 I2C, servo, NeoPixel, MPU6050, buzzer, relé, botão, potenciômetro, LDR, NTC e cartão SD, mais decodificadores I2C/SPI e o `Banco` de teste; 72 testes de ouro com os tempos do datasheet.
+- `importar` (`f9009a4`): Fritzing (`.fzz`/`.fz` de verdade), SimulIDE (`.sim1`/`.simu`, só o formato), Arduino IDE (pasta de sketch) e PlatformIO (`platformio.ini`); exportar `diagram.json` do Wokwi (ida e volta) e netlist KiCad `.net`; ferramentas MCP `laboratorio_importar` (5 formatos) e `laboratorio_exportar`.
+
+Falta:
+
+- **`pecas` não está ligado** ao núcleo, ao `eletrica` nem à interface; testado só no `Banco`. Tempos do datasheet, sem conferência com firmware real ou hardware. Divergências com o catálogo do laboratório: relé de 3 pinos (faltam NC, COM, NO), `endereco` texto × número no SSD1306, buzzer `tipo="passivo"` × `ativo=0/1`; faltam no catálogo ntc, lcd1602-i2c, lcd2004-i2c, neopixel, mpu6050 e sdcard.
+- Peças: UART e 1-Wire genéricos, rolagem por hardware do SSD1306, busy flag do HD44780, SD em SDIO; peças declarativas (JSON/SVG) e editor de pinos; L298N, motor DC, motor de passo, touch; BLE e rádio.
+- Importadores: Velxio (sem formato público documentado), ESP-IDF, KiCad e EasyEDA como origem; guardar o código dos sketches no projeto; trocar os arquivos de teste de Fritzing e SimulIDE por arquivos reais com licença livre; botão Importar/Exportar na interface.
+
 ## Fase 5 — Família ESP32 e desempenho
 
 - ESP32-S3, C3, C6 com suas DevKits (a base já emula; é adaptador + desenho da placa).
@@ -128,9 +188,29 @@ Windows e Linux com os mesmos testes passando.
 
 Port do avr8js para Rust em `mcus/avr`; compilar com `arduino-cli` + `arduino:avr`.
 
+**Estado (03/12/2026) — crate `mcu-avr` (merge `2d4ca31`, commit `0eec225`).** ATmega328P: CPU
+completa, GPIO, Timer0/1/2 (normal, CTC, PWM), USART, ADC, EEPROM, interrupções e carregador de
+HEX; 84 testes (ADD/ADC/SUB/SBC/CP/CPC/AND/OR/EOR em todos os 65.536 pares de operandos contra
+fórmulas independentes, pisca PB5 com período exato em ciclos, USART a 9600 e 115200, Timer1 em
+CTC, PWM de servo). Dois bugs achados e corrigidos (BCLR agia como BSET; TOV em modo normal).
+
+Falta: SPI, TWI/I2C, comparador analógico, watchdog e captura de entrada; ADC só em rodar livre;
+modos de sono não param os timers; só 16 MHz conferido; sem HEX real do avr-gcc (não comparado com
+o avr8js nem com hardware); ATmega2560 (Mega); **adaptador para o trait `Microcontrolador`** do
+`nucleo` (a API é própria, `Atmega328p`).
+
 ## Fase 8 — RP2040 (Pico / Pico W)
 
 Port do rp2040js em `mcus/rp2040`.
+
+**Estado (03/12/2026) — crate `mcu-rp2040` (merge `b5fe5a8`, commit `eb0da44`).** Cortex-M0+
+(Thumb completo), NVIC/SysTick, SIO (divisor e interpoladores), GPIO, UART, TIMER, relógios/PLL,
+watchdog; `.bin` e `.uf2`; boot sem bootrom (pula o boot2); 32 testes de ouro (pisca GPIO25 por
+`.bin` e `.uf2`, UART "Ola", SysTick com WFI, alarme do TIMER).
+
+Falta: segundo núcleo e FIFO do SIO; PIO, DMA, PWM, ADC, I2C, SPI, RTC e USB (blocos ignorados);
+bootrom real nunca baixada nem executada; nenhum firmware real (SDK C ou Rust) testado, só Thumb
+montado à mão; Pico W (CYW43/Wi-Fi); adaptador para o trait `Microcontrolador`.
 
 ~~Fase 9 — Navegador (WebAssembly)~~ — removida em 03/12/2026 (D18: sem WebAssembly, tudo local).
 

@@ -15,8 +15,8 @@ na tela e cada ação acontece na hora. Fluxo típico: (1) laboratorio_estado e 
 dispositivo_adicionar (esp32-devkit-v1, roteador-wifi, broker-mqtt…) e rede_conectar para dar IP; \
 (3) na bancada de cada ESP32, peca_adicionar com 'encaixe' nos furos da protoboard e fio_ligar entre \
 placa:<pino>, protoboard:<furo> e <peça>:<pino>; (4) circuito_verificar e corrija os avisos. Use \
-'dizer' para narrar em frases curtas o que vai fazer. Projeto do Wokwi (diagram.json ou pasta) entra \
-como um ESP32 novo com laboratorio_importar. Tudo pode ser desfeito com 'desfazer'. A \
+'dizer' para narrar em frases curtas o que vai fazer. Projeto do Wokwi, Fritzing, SimulIDE, Arduino IDE ou PlatformIO entra \
+como um ESP32 novo com laboratorio_importar; laboratorio_exportar gera diagram.json ou netlist KiCad. Tudo pode ser desfeito com 'desfazer'. A \
 execução do firmware ainda não está disponível (chega na fase 1 do roteiro).";
 
 /// Para onde as ferramentas mandam os comandos.
