@@ -20,43 +20,94 @@ Crate `mcu-esp32`. Roda firmware real de ESP32 sobre o núcleo do
 | ESP32 (clássico, 2× LX6) | *early* | boot pela ROM; hello_world igual à saída de ouro |
 | ESP32-S3 (2× LX7) | *mature* | boot pela ROM; hello_world roda. Boot direto no app é experimental |
 
-Placa: módulo puro (`esp32dev`). Flash de 4 MB no clássico; 8 MB + 2 MB de PSRAM no S3.
+Modelo de placa no esp32sim: módulo puro (`esp32dev`).
+
+## Placas
+
+`--placa` escolhe o chip e o tamanho da flash e da PSRAM (`src/placa.rs`, tabela `PLACAS`).
+
+| `--placa` | Chip | Flash | PSRAM |
+|---|---|---|---|
+| `devkit-v1` (padrão do ESP32) | ESP32 | 4 MB | — |
+| `esp32-wrover` | ESP32 | 4 MB | 4 MB |
+| `s3-devkitc-1` (padrão do S3) | ESP32-S3 | 8 MB | 2 MB |
+| `s3-devkitc-1-n16r8` | ESP32-S3 | 16 MB | 8 MB |
+
+Placa nova = uma linha em `PLACAS` e o teste `placas_tem_flash_e_psram_proprias` já a confere.
+Pinos dedicados da placa (LED, botão BOOT) entram na bancada (fase 2, L28 no docs/06).
 
 ## Uso
 
-```rust
-use mcu_esp32::{rom, Chip, Esp32, Estado};
-use std::time::Duration;
+Pelo trait `nucleo::Microcontrolador` (o que o laboratório usa):
 
-let mut mcu = Esp32::novo(Chip::Esp32);
-let caminho = rom::localizar(Chip::Esp32).expect("ROM");
-mcu.carregar_rom(&rom::ler_verificada(Chip::Esp32, &caminho)?)?;
-mcu.carregar_partes(&bootloader, &particoes, &app)?;   // ou carregar_firmware(&imagem_flash)
-assert_eq!(mcu.rodar_por(Duration::from_secs(3)), Estado::Rodando);
-print!("{}", String::from_utf8_lossy(&mcu.uart_saida()));
+```rust
+use mcu_esp32::{rom, Esp32, Placa};
+use nucleo::{Firmware, Instante, Microcontrolador, Nivel, PinoId};
+
+let mut mcu = Esp32::da_placa(Placa::buscar("devkit-v1").unwrap());
+mcu.carregar_rom(&rom::ler_verificada(chip, &rom::localizar(chip).unwrap())?)?;
+mcu.carregar(Firmware::Arquivo(&imagem_flash))?;     // imagem, app ou ELF; ou Firmware::Partes
+mcu.observar_pinos(true);                            // liga o trace de GPIO
+mcu.executar_ate(Instante::de_ms(3000));             // relógio emulado único (D13)
+print!("{}", String::from_utf8_lossy(&mcu.uart_ler(0)?));
+for e in mcu.eventos_pino() { println!("{} {} {:?}", e.t, e.pino, e.nivel); }
+mcu.pino_definir(PinoId(0), Nivel::Baixo)?;          // botão apertado
+mcu.persistir()?;                                    // flash → arquivo
 ```
 
-| Função | O que faz |
+| Trait `Microcontrolador` | O que faz |
 |---|---|
-| `Esp32::novo(chip)` / `com_mac(chip, mac)` | chip novo, flash apagada |
-| `carregar_rom(&elf)` | ROM de máscara (precisa para boot pela ROM) |
-| `carregar_firmware(&bytes)` | imagem inteira da flash (`esptool merge_bin`) ou só o app (S3) |
-| `carregar_partes(boot, particoes, app)` | os três arquivos do build, como o `esptool write_flash` |
-| `rodar_ciclos(n)` / `rodar_por(duracao)` | anda o relógio emulado (240 MHz de referência); reinício do firmware volta pela ROM |
-| `uart_saida()` / `uart_escrever(&bytes)` | UART0 |
-| `gpio_ler(pino)` | nível do pino (saída do chip ou entrada de fora); `None` se o pino não existe |
-| `gpio_definir(pino, nivel)` / `gpio_soltar(pino)` | força um nível de fora / solta |
-| `tempo_emulado()`, `instrucoes()`, `reinicios()` | contadores |
+| `carregar(Firmware)` | grava o firmware (imagem da flash, app, ELF, ou bootloader+partições+app) |
+| `reset()` | volta ao início do boot com a mesma flash; o relógio não volta a zero |
+| `agora()` / `executar_ate(t)` | relógio emulado (240 MHz de referência); `Estado::Rodando` ou `Parado(motivo)` |
+| `uart_ler(porta)` / `uart_escrever(porta, bytes)` | UART0 sai e entra; UART1/2 só entram (L27) |
+| `pino_ler` / `pino_definir` / `pino_soltar` | nível do pino (saída do chip ou entrada de fora) |
+| `observar_pinos(bool)` / `eventos_pino()` | trace de GPIO com instante emulado de cada borda |
+| `analogico_definir(pino, mV)` / `analogico_ler(pino)` | ADC: tensão aplicada e contagem da última conversão |
+| `persistir()` | grava no arquivo da flash o que mudou (setores de 4 KiB) |
+
+A fachada `Esp32` também tem `novo(chip)`, `da_placa(placa)`, `carregar_firmware`,
+`carregar_partes`, `carregar_elf`, `usar_flash_em_arquivo(caminho)`, `rodar_por(duracao)`,
+`uart_saida()` e `gpio_*`, usadas pelos testes e pelo `rodar`.
+
+### Firmware em ELF
+
+`carregar` detecta o ELF pelo conteúdo (`src/elf.rs`, leitor próprio de ELF32 Xtensa):
+
+- **Só segmentos de RAM** (IRAM/DRAM): copiados para a RAM, a CPU 0 começa no ponto de entrada;
+  não precisa de bootloader.
+- **Com segmentos mapeados da flash** (IROM/DROM): vira imagem de app (como o `esptool
+  elf2image`: cabeçalho, segmentos alinhados a 64 KiB, soma e SHA-256) gravada em 0x10000.
+  No ESP32 clássico usa o bootloader e as partições que já estão na flash ou, se não houver, os
+  embutidos (`dados/classico/`, ESP-IDF 5.5.4); no S3 dá boot direto no app.
+
+### Flash persistente
+
+`--flash arquivo.bin` (ou `usar_flash_em_arquivo`) liga a flash a um arquivo do tamanho da placa:
+
+- arquivo novo ou vazio: a flash começa apagada e o arquivo nasce no primeiro `persistir`;
+- arquivo com conteúdo: vira a flash (completado com `0xFF`). Com bootloader, partições e app, o
+  chip dá boot só por ele, sem passar firmware. Um firmware passado depois grava por cima e
+  preserva o resto (NVS, SPIFFS);
+- arquivo maior que a flash da placa é recusado (nada é cortado em silêncio);
+- `persistir` compara setor a setor (hash de 8 bytes por setor) e grava só o que mudou.
 
 ## Linha de comando
 
 ```
-emulador-mcu rodar firmware.factory.bin --chip esp32 --segundos 5
+emulador-mcu rodar firmware.factory.bin --placa devkit-v1 --segundos 5
 emulador-mcu rodar app.bin --bootloader bootloader.bin --particoes partitions.bin
+emulador-mcu rodar programa.elf --flash minha-flash.bin
+emulador-mcu rodar blink.elf --segundos 0.001 --trace-gpio            # trace no stderr
+emulador-mcu rodar blink.elf --trace-gpio=eventos.txt                 # trace em arquivo
+emulador-mcu rodar --flash minha-flash.bin                            # boot só pelo arquivo
 ```
 
-A UART0 vai para o stdout; o resumo (tempo emulado × real, instruções) vai para o stderr.
-Código de saída 0 se andou o tempo todo; diferente de 0 se o emulador parou.
+`--chip esp32|esp32s3` continua valendo e escolhe a placa padrão do chip; se pedir um chip
+diferente do da placa, dá erro. O trace tem uma linha por borda:
+`[gpio] 0.000004800 s GPIO2 baixo`. A UART0 vai para o stdout; o resumo (tempo emulado × real,
+instruções) vai para o stderr. Código de saída 0 se andou o tempo todo; diferente de 0 se o
+emulador parou.
 
 ## ROMs (D10)
 
@@ -74,20 +125,31 @@ pacote e de cada ROM. Ordem de busca:
 
 `testes/ouro.rs` (`cargo test -p mcu-esp32`):
 
-- `hello_world_classico`: ROM → bootloader → app, 3 s emulados; a UART0 tem de ser igual byte a
-  byte a `testes/hello-classico/esperado-uart0.txt`. Depois confere que a contagem segue.
+- `hello_world_classico`: ROM → bootloader → app na placa `devkit-v1`, 3 s emulados; a UART0 tem
+  de ser igual byte a byte a `testes/hello-classico/esperado-uart0.txt`. Depois confere que a
+  contagem segue.
 - `hello_world_classico_imagem_flash`: o mesmo firmware montado como imagem inteira da flash.
+- `hello_world_classico_flash_persistente`: roda 1 s com `--flash`, grava o arquivo (4 MB) e
+  dá boot de novo só por ele.
+- `blink_gpio_eventos_datados`: firmware de amostra que pisca o GPIO2 (montado à mão em
+  `src/amostras.rs`, sem ROM); os 40 primeiros eventos datados têm de ser iguais a
+  `testes/blink-gpio/esperado-eventos.txt`. `EMULADOR_REGERAR_OURO=1` reescreve o arquivo (no
+  WSL com o cargo do Windows, exporte também `WSLENV=EMULADOR_REGERAR_OURO`).
+- `blink_elf_guardado_confere`: `testes/blink-gpio/blink.elf` (para rodar na linha de comando) é
+  o que `amostras` gera.
 
-Firmware e saída esperada vêm do esp32sim (licenças em `testes/hello-classico/NOTICE.txt` e no
-[docs/07](../../docs/07-referencias-e-licencas.md)). Sem ROM, os testes avisam `PULADO` no stderr
-e passam; com `EMULADOR_EXIGIR_ROM=1` (CI) eles falham.
+Firmware e saída do hello_world vêm do esp32sim (licenças em
+`testes/hello-classico/NOTICE.txt` e no [docs/07](../../docs/07-referencias-e-licencas.md)). O
+esp32sim não traz firmware de GPIO pré-compilado com licença livre (só hello_world; os testes de
+GPIO dele montam o hardware em Rust), então o blink é código nosso. Sem ROM, os testes de
+hello_world avisam `PULADO` no stderr e passam; com `EMULADOR_EXIGIR_ROM=1` (CI) eles falham.
 
 ## Limites conhecidos
 
-- Firmware em ELF ainda não é aceito (use o `.bin`).
 - ESP32 clássico só dá boot pela ROM (o esp32sim não tem boot direto no app para ele).
 - Boot direto no app do S3: o hello_world do esp32sim entra em pânico (*Unhandled debug
   exception*). Use a imagem inteira ou os três arquivos.
-- Só UART0 sai pela fachada. UART1/2, Wi-Fi, BLE, placas com tela e trace de GPIO existem no
-  esp32sim e entram quando o laboratório precisar.
-- Flash só em memória (não persiste em arquivo ainda).
+- Só a saída da UART0 sai pela fachada (L27). Wi-Fi, BLE e placas com tela existem no esp32sim e
+  entram quando o laboratório precisar.
+- Pinos nomeados da placa (LED, BOOT) ainda não existem (L28).
+- O ELF do ESP32 clássico com segmentos de flash usa as partições padrão embutidas (L29).

@@ -46,6 +46,14 @@ Vêm do esp32sim (web/wasm/fw/public/classic-hello-*). Fonte do exemplo: CC0-1.0
 runtime do GCC (GPLv3 com a GCC Runtime Library Exception 3.1). Os textos das
 licenças estão em mcus/esp32/testes/hello-classico/NOTICE.txt.
 
+Bootloader e tabela de partições embutidos no executável (ESP32 clássico)
+-------------------------------------------------------------------------
+
+Arquivos: mcus/esp32/dados/classico/bootloader.bin e particoes.bin (cópias dos de
+hello-classico). Usados quando o firmware é um ELF com segmentos de flash e a
+flash ainda não tem bootloader. Mesma origem e mesmas licenças do item acima;
+textos em mcus/esp32/dados/classico/NOTICE.txt.
+
 
 ROMs de máscara da Espressif (esp-rom-elfs, Apache-2.0)
 -------------------------------------------------------

@@ -3,8 +3,9 @@
 //! - `emulador-mcu abrir [arquivo.json]` — abre o laboratório na interface (navegador local).
 //! - `emulador-mcu mcp` — servidor MCP por stdio para agentes de IA. Se o app já estiver aberto,
 //!   comanda esse app (o usuário vê o agente ao vivo); senão, abre um e mostra a interface.
-//! - `emulador-mcu rodar <firmware> [--chip esp32|esp32s3] [--segundos N]` — executa um firmware
-//!   de ESP32 sem tela e mostra a UART0 no terminal (fase 1).
+//! - `emulador-mcu rodar <firmware> [--placa devkit-v1] [--flash arquivo.bin] [--trace-gpio]` —
+//!   executa um firmware de ESP32 (imagem da flash, app `.bin` ou ELF) sem tela e mostra a UART0
+//!   no terminal (fase 1).
 
 use anyhow::{Context, Result};
 use clap::{Parser, Subcommand};
@@ -25,6 +26,8 @@ struct Cli {
     comando: Cmd,
 }
 
+// Só vive um instante, no parse da linha de comando: o tamanho da variante não importa.
+#[allow(clippy::large_enum_variant)]
 #[derive(Subcommand)]
 enum Cmd {
     /// Abre o laboratório na interface.
@@ -50,12 +53,26 @@ enum Cmd {
     },
     /// Executa um firmware de ESP32 sem tela e mostra a UART0 no terminal.
     Rodar {
-        /// Imagem inteira da flash (esptool merge_bin) ou o app (.bin). Com --bootloader e
-        /// --particoes, é o app do build.
-        firmware: PathBuf,
-        /// Chip: esp32 ou esp32s3.
-        #[arg(long, default_value = "esp32")]
-        chip: String,
+        /// Imagem inteira da flash (esptool merge_bin), app (.bin) ou ELF. Com --bootloader e
+        /// --particoes, é o app do build. Pode faltar se --flash apontar para um arquivo que já
+        /// tem o firmware.
+        #[arg(required_unless_present = "flash")]
+        firmware: Option<PathBuf>,
+        /// Placa (define o chip e o tamanho da flash e da PSRAM): devkit-v1, esp32-wrover,
+        /// s3-devkitc-1 ou s3-devkitc-1-n16r8. Padrão: devkit-v1.
+        #[arg(long)]
+        placa: Option<String>,
+        /// Chip: esp32 ou esp32s3. Sem --placa, escolhe a placa padrão do chip.
+        #[arg(long)]
+        chip: Option<String>,
+        /// Arquivo que guarda a flash entre execuções: o que o firmware grava (NVS, SPIFFS)
+        /// volta para ele. Se já tiver conteúdo, vira a flash da placa.
+        #[arg(long)]
+        flash: Option<PathBuf>,
+        /// Mostra as mudanças de nível dos pinos, datadas no relógio emulado. Sem valor, vai
+        /// para o stderr; com `--trace-gpio=arquivo.txt`, para esse arquivo.
+        #[arg(long, num_args = 0..=1, require_equals = true, default_missing_value = "-", value_name = "ARQUIVO")]
+        trace_gpio: Option<PathBuf>,
         /// Tempo emulado, em segundos.
         #[arg(long, default_value_t = 5.0)]
         segundos: f64,
@@ -113,8 +130,11 @@ async fn carregar(arquivo: &Option<PathBuf>) -> Result<laboratorio::Laboratorio>
 
 /// Opções de `emulador-mcu rodar`.
 struct OpcoesRodar {
-    firmware: PathBuf,
-    chip: String,
+    firmware: Option<PathBuf>,
+    placa: Option<String>,
+    chip: Option<String>,
+    flash: Option<PathBuf>,
+    trace_gpio: Option<PathBuf>,
     segundos: f64,
     bootloader: Option<PathBuf>,
     particoes: Option<PathBuf>,
@@ -148,33 +168,79 @@ fn achar_rom(chip: mcu_esp32::Chip, sem_baixar: bool) -> Result<PathBuf> {
     Ok(pasta.join(chip.arquivo_rom()))
 }
 
+/// Escolhe a placa pelos pedidos `--placa` e `--chip`.
+fn escolher_placa(
+    placa: &Option<String>,
+    chip: &Option<String>,
+) -> Result<&'static mcu_esp32::Placa> {
+    use mcu_esp32::{Chip, Placa};
+    let chip: Option<Chip> = chip
+        .as_deref()
+        .map(str::parse)
+        .transpose()
+        .map_err(anyhow::Error::msg)?;
+    let escolhida = match placa {
+        Some(id) => Placa::buscar(id)
+            .with_context(|| format!("placa desconhecida: {id} (use {})", Placa::ids()))?,
+        None => Placa::padrao(chip.unwrap_or(Chip::Esp32)),
+    };
+    if let Some(c) = chip {
+        if c != escolhida.chip {
+            anyhow::bail!(
+                "a placa {} é {}, mas --chip pediu {c}",
+                escolhida.id,
+                escolhida.chip
+            );
+        }
+    }
+    Ok(escolhida)
+}
+
 fn rodar(o: OpcoesRodar) -> Result<()> {
-    use mcu_esp32::{Esp32, Estado};
+    use mcu_esp32::{Esp32, Estado, FormatoFirmware};
+    use nucleo::{Instante, Microcontrolador};
     use std::io::Write;
     use std::time::{Duration, Instant};
 
-    let chip: mcu_esp32::Chip = o.chip.parse().map_err(anyhow::Error::msg)?;
     if !(o.segundos.is_finite() && o.segundos > 0.0) {
         anyhow::bail!("--segundos precisa ser um número maior que zero");
     }
-    let mut mcu = Esp32::novo(chip);
-    let firmware = ler(&o.firmware)?;
-    let mut precisa_rom = true;
-    match (&o.bootloader, &o.particoes) {
-        (Some(b), Some(p)) => mcu
-            .carregar_partes(&ler(b)?, &ler(p)?, &firmware)
-            .map_err(anyhow::Error::msg)?,
-        _ => {
-            let formato = mcu
-                .carregar_firmware(&firmware)
-                .map_err(anyhow::Error::msg)?;
-            precisa_rom = formato == mcu_esp32::FormatoFirmware::ImagemFlash;
+    let placa = escolher_placa(&o.placa, &o.chip)?;
+    let chip = placa.chip;
+    let mut mcu = Esp32::da_placa(placa);
+    eprintln!("[emulador] placa: {}", placa.nome);
+    if let Some(f) = &o.flash {
+        let tinha = mcu.usar_flash_em_arquivo(f).map_err(anyhow::Error::msg)?;
+        eprintln!(
+            "[emulador] flash em {} ({})",
+            f.display(),
+            if tinha {
+                "conteúdo existente"
+            } else {
+                "arquivo novo"
+            }
+        );
+    }
+    if let Some(caminho) = &o.firmware {
+        let firmware = ler(caminho)?;
+        match (&o.bootloader, &o.particoes) {
+            (Some(b), Some(p)) => mcu
+                .carregar_partes(&ler(b)?, &ler(p)?, &firmware)
+                .map_err(anyhow::Error::msg)?,
+            _ => {
+                let formato = mcu
+                    .carregar_firmware(&firmware)
+                    .map_err(anyhow::Error::msg)?;
+                if formato == FormatoFirmware::Elf {
+                    eprintln!("[emulador] firmware ELF carregado");
+                }
+            }
         }
     }
-    // Boot direto no app (S3) usa a ROM se houver: o app chama funções dela.
+    // Boot direto no app (S3) ou ELF só de RAM usa a ROM se houver: o app chama funções dela.
     let caminho_rom = match o.rom.clone() {
         Some(p) => Some(p),
-        None if precisa_rom => Some(achar_rom(chip, o.sem_baixar)?),
+        None if mcu.precisa_rom() => Some(achar_rom(chip, o.sem_baixar)?),
         None => mcu_esp32::rom::localizar(chip),
     };
     if let Some(p) = &caminho_rom {
@@ -187,22 +253,51 @@ fn rodar(o: OpcoesRodar) -> Result<()> {
         eprintln!("[emulador] ROM: {}", p.display());
     }
 
+    // O trace vai para o stderr (`-`) ou para um arquivo.
+    let mut trace: Option<Box<dyn Write>> = match &o.trace_gpio {
+        None => None,
+        Some(p) if p.as_os_str() == "-" => Some(Box::new(std::io::stderr())),
+        Some(p) => Some(Box::new(std::io::BufWriter::new(
+            std::fs::File::create(p)
+                .with_context(|| format!("não consegui criar {}", p.display()))?,
+        ))),
+    };
+    mcu.observar_pinos(trace.is_some());
+
     let inicio = Instant::now();
-    let total = Duration::from_secs_f64(o.segundos);
+    let alvo = Instante::de_segundos(o.segundos);
     let fatia = Duration::from_millis(50);
+    let mut ultimo_salvar = Instant::now();
     let mut stdout = std::io::stdout().lock();
     let mut estado = Estado::Rodando;
-    while mcu.tempo_emulado() < total {
-        let falta = total.saturating_sub(mcu.tempo_emulado());
-        estado = mcu.rodar_por(falta.min(fatia));
-        stdout.write_all(&mcu.uart_saida())?;
+    while mcu.agora() < alvo {
+        estado = mcu.executar_ate((mcu.agora() + fatia).min(alvo));
+        stdout.write_all(&mcu.uart_ler(0).map_err(|e| anyhow::anyhow!("{e}"))?)?;
         stdout.flush()?;
+        if let Some(t) = trace.as_mut() {
+            for e in mcu.eventos_pino() {
+                let nivel = if e.nivel == nucleo::Nivel::Alto {
+                    "alto"
+                } else {
+                    "baixo"
+                };
+                writeln!(t, "[gpio] {} {} {nivel}", e.t, e.pino)?;
+            }
+        }
+        if o.flash.is_some() && ultimo_salvar.elapsed() >= Duration::from_secs(1) {
+            mcu.persistir().map_err(|e| anyhow::anyhow!("{e}"))?;
+            ultimo_salvar = Instant::now();
+        }
         if estado != Estado::Rodando {
             break;
         }
     }
+    if let Some(t) = trace.as_mut() {
+        t.flush()?;
+    }
+    mcu.persistir().map_err(|e| anyhow::anyhow!("{e}"))?;
     let real = inicio.elapsed().as_secs_f64();
-    let emulado = mcu.tempo_emulado().as_secs_f64();
+    let emulado = mcu.agora().segundos();
     eprintln!(
         "\n[emulador] {}: {emulado:.3} s emulados em {real:.2} s reais ({:.2}x), {} instruções, {} reinícios",
         match &estado {
@@ -225,7 +320,10 @@ async fn main() -> Result<()> {
     match cli.comando {
         Cmd::Rodar {
             firmware,
+            placa,
             chip,
+            flash,
+            trace_gpio,
             segundos,
             bootloader,
             particoes,
@@ -235,7 +333,10 @@ async fn main() -> Result<()> {
             // Emulação é trabalho de CPU, síncrono: sai da thread do runtime.
             let opcoes = OpcoesRodar {
                 firmware,
+                placa,
                 chip,
+                flash,
+                trace_gpio,
                 segundos,
                 bootloader,
                 particoes,

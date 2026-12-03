@@ -1,0 +1,3 @@
+# Saídas de ouro são bytes exatos da UART (com \r\n): o git não mexe nelas.
+*.txt -text
+*.bin binary
