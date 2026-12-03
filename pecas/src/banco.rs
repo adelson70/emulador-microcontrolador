@@ -7,6 +7,10 @@
 //!
 //! O banco cuida da ordem dos eventos: processa, em ordem de tempo, as ações do MCU, os
 //! eventos que as peças geram e os temporizadores internos das peças (`proximo_evento`).
+//!
+//! Contatos internos (`EventoPeca::Chave`: botão, relé, teclado matricial) **juntam** as redes
+//! dos dois pinos enquanto estão fechados: o nível sai de todos os drivers das redes unidas
+//! (pull-up se alguma delas tiver).
 
 use crate::tipos::*;
 use std::cmp::Reverse;
@@ -19,12 +23,25 @@ enum Fonte {
 }
 
 #[derive(PartialEq, Eq, PartialOrd, Ord)]
+enum Acao {
+    Dirigir {
+        rede: usize,
+        fonte: Fonte,
+        saida: Saida,
+    },
+    Chave {
+        peca: usize,
+        a: usize,
+        b: usize,
+        fechada: bool,
+    },
+}
+
+#[derive(PartialEq, Eq, PartialOrd, Ord)]
 struct Pendente {
     t: Ns,
     seq: u64,
-    rede: usize,
-    fonte: Fonte,
-    saida: Saida,
+    acao: Acao,
 }
 
 struct Rede {
@@ -36,17 +53,19 @@ struct Rede {
 }
 
 impl Rede {
-    fn resolver(&self) -> Nivel {
+    /// `Some(Baixo)` se alguém dirige baixo; `Some(Alto)` se alguém dirige alto; `None` se
+    /// todos estão soltos.
+    fn dirigido(&self) -> Option<Nivel> {
         let todos = std::iter::once(self.mcu).chain(self.pecas.iter().map(|p| p.2));
         let mut alto = false;
         for s in todos {
             match s {
-                Saida::Baixo => return Nivel::Baixo,
+                Saida::Baixo => return Some(Nivel::Baixo),
                 Saida::Alto => alto = true,
                 Saida::Solto => {}
             }
         }
-        Nivel::from(alto || self.pull_up)
+        alto.then_some(Nivel::Alto)
     }
 }
 
@@ -67,6 +86,8 @@ pub struct Banco {
     fila: BinaryHeap<Reverse<Pendente>>,
     seq: u64,
     chaves: Vec<MudancaChave>,
+    /// Contatos fechados agora: (peça, pino a, pino b).
+    fechados: Vec<(usize, usize, usize)>,
 }
 
 impl Default for Banco {
@@ -84,6 +105,7 @@ impl Banco {
             fila: BinaryHeap::new(),
             seq: 0,
             chaves: vec![],
+            fechados: vec![],
         }
     }
 
@@ -104,6 +126,20 @@ impl Banco {
     /// A peça `i` como o tipo concreto `T` (None se for de outro tipo).
     pub fn peca_como<T: 'static>(&self, i: usize) -> Option<&T> {
         self.pecas[i].como_any().downcast_ref::<T>()
+    }
+
+    /// A peça `i` como o tipo concreto `T`, mutável (para chamar métodos como
+    /// `Uart::enviar`). Os eventos gerados devem ser entregues com `entregar`.
+    pub fn peca_como_mut<T: 'static>(&mut self, i: usize) -> Option<&mut T> {
+        self.pecas[i].como_any_mut()?.downcast_mut::<T>()
+    }
+
+    /// Entrega ao banco eventos que uma peça gerou fora do fluxo normal (por um método do
+    /// tipo concreto) e processa o que vencer agora.
+    pub fn entregar(&mut self, peca: usize, saidas: Vec<EventoPeca>) {
+        self.absorver(peca, saidas);
+        let t = self.t;
+        self.rodar_ate(t);
     }
 
     /// Nova rede; `pull_up` = resistor de pull-up (I2C, DHT22…).
@@ -129,7 +165,14 @@ impl Banco {
 
     /// O "MCU" passa a dirigir a rede, agora.
     pub fn mcu_dirigir(&mut self, rede: usize, saida: Saida) {
-        self.empurrar(self.t, rede, Fonte::Mcu, saida);
+        self.empurrar(
+            self.t,
+            Acao::Dirigir {
+                rede,
+                fonte: Fonte::Mcu,
+                saida,
+            },
+        );
         self.rodar_ate(self.t);
     }
 
@@ -219,62 +262,160 @@ impl Banco {
         self.t = self.t.max(fim);
     }
 
-    fn empurrar(&mut self, t: Ns, rede: usize, fonte: Fonte, saida: Saida) {
+    fn empurrar(&mut self, t: Ns, acao: Acao) {
         self.seq += 1;
         self.fila.push(Reverse(Pendente {
             t,
             seq: self.seq,
-            rede,
-            fonte,
-            saida,
+            acao,
         }));
     }
 
-    /// Recebe o que uma peça gerou: pinos viram eventos na fila; chaves vão para o registro.
+    /// Rede onde está ligado o pino `pino` da peça `peca`.
+    fn rede_do_pino(&self, peca: usize, pino: usize) -> Option<usize> {
+        self.redes
+            .iter()
+            .position(|r| r.pecas.iter().any(|p| p.0 == peca && p.1 == pino))
+    }
+
+    /// Recebe o que uma peça gerou: pinos e contatos viram eventos na fila.
     fn absorver(&mut self, peca: usize, saidas: Vec<EventoPeca>) {
         for e in saidas {
             match e {
                 EventoPeca::Pino { t, pino, saida } => {
-                    let rede = self
-                        .redes
-                        .iter()
-                        .position(|r| r.pecas.iter().any(|p| p.0 == peca && p.1 == pino));
-                    if let Some(rede) = rede {
-                        self.empurrar(t.max(self.t), rede, Fonte::Peca(peca, pino), saida);
+                    if let Some(rede) = self.rede_do_pino(peca, pino) {
+                        let fonte = Fonte::Peca(peca, pino);
+                        self.empurrar(t.max(self.t), Acao::Dirigir { rede, fonte, saida });
                     }
                 }
-                EventoPeca::Chave { t, a, b, fechada } => self.chaves.push(MudancaChave {
-                    t,
-                    peca,
-                    a,
-                    b,
-                    fechada,
-                }),
+                EventoPeca::Chave { t, a, b, fechada } => self.empurrar(
+                    t.max(self.t),
+                    Acao::Chave {
+                        peca,
+                        a,
+                        b,
+                        fechada,
+                    },
+                ),
             }
         }
     }
 
     fn aplicar(&mut self, p: Pendente) {
-        let r = &mut self.redes[p.rede];
-        match p.fonte {
-            Fonte::Mcu => r.mcu = p.saida,
-            Fonte::Peca(i, pino) => {
-                if let Some(x) = r.pecas.iter_mut().find(|x| x.0 == i && x.1 == pino) {
-                    x.2 = p.saida;
+        let t = p.t;
+        match p.acao {
+            Acao::Dirigir { rede, fonte, saida } => {
+                let r = &mut self.redes[rede];
+                match fonte {
+                    Fonte::Mcu => r.mcu = saida,
+                    Fonte::Peca(i, pino) => {
+                        if let Some(x) = r.pecas.iter_mut().find(|x| x.0 == i && x.1 == pino) {
+                            x.2 = saida;
+                        }
+                    }
+                }
+                self.reavaliar(t, &[rede]);
+            }
+            Acao::Chave {
+                peca,
+                a,
+                b,
+                fechada,
+            } => {
+                self.chaves.push(MudancaChave {
+                    t,
+                    peca,
+                    a,
+                    b,
+                    fechada,
+                });
+                let par = (peca, a.min(b), a.max(b));
+                let ja = self.fechados.contains(&par);
+                if fechada == ja {
+                    return;
+                }
+                if fechada {
+                    self.fechados.push(par);
+                } else {
+                    self.fechados.retain(|x| *x != par);
+                }
+                let afetadas: Vec<usize> = [a, b]
+                    .iter()
+                    .filter_map(|&pino| self.rede_do_pino(peca, pino))
+                    .collect();
+                self.reavaliar(t, &afetadas);
+            }
+        }
+    }
+
+    /// Redes unidas a `inicio` por contatos fechados (inclui `inicio`).
+    fn grupo(&self, inicio: usize) -> Vec<usize> {
+        let mut grupo = vec![inicio];
+        let mut i = 0;
+        while i < grupo.len() {
+            let r = grupo[i];
+            for &(peca, a, b) in &self.fechados {
+                let (ra, rb) = (self.rede_do_pino(peca, a), self.rede_do_pino(peca, b));
+                for (x, y) in [(ra, rb), (rb, ra)] {
+                    if x == Some(r) {
+                        if let Some(y) = y {
+                            if !grupo.contains(&y) {
+                                grupo.push(y);
+                            }
+                        }
+                    }
+                }
+            }
+            i += 1;
+        }
+        grupo
+    }
+
+    /// Recalcula o nível das redes (e das unidas a elas) e avisa as peças do que mudou.
+    fn reavaliar(&mut self, t: Ns, redes: &[usize]) {
+        let mut mudaram = vec![];
+        let mut vistas: Vec<usize> = vec![];
+        for &r in redes {
+            if vistas.contains(&r) {
+                continue;
+            }
+            let grupo = if self.fechados.is_empty() {
+                vec![r]
+            } else {
+                self.grupo(r)
+            };
+            vistas.extend(&grupo);
+            let mut nivel = None;
+            for &g in &grupo {
+                match self.redes[g].dirigido() {
+                    Some(Nivel::Baixo) => {
+                        nivel = Some(Nivel::Baixo);
+                        break;
+                    }
+                    Some(Nivel::Alto) => nivel = Some(Nivel::Alto),
+                    None => {}
+                }
+            }
+            let pull_up = grupo.iter().any(|&g| self.redes[g].pull_up);
+            let novo = nivel.unwrap_or(Nivel::from(pull_up));
+            for g in grupo {
+                let rede = &mut self.redes[g];
+                if rede.nivel != novo {
+                    rede.nivel = novo;
+                    rede.historico.push((t, novo));
+                    mudaram.push(g);
                 }
             }
         }
-        let novo = r.resolver();
-        if novo == r.nivel {
-            return;
-        }
-        r.nivel = novo;
-        r.historico.push((p.t, novo));
-        let ligados: Vec<(usize, usize)> = r.pecas.iter().map(|x| (x.0, x.1)).collect();
-        for (i, pino) in ligados {
-            let mut saidas = vec![];
-            self.pecas[i].ao_mudar_pino(p.t, pino, novo, &mut saidas);
-            self.absorver(i, saidas);
+        for g in mudaram {
+            let novo = self.redes[g].nivel;
+            let ligados: Vec<(usize, usize)> =
+                self.redes[g].pecas.iter().map(|x| (x.0, x.1)).collect();
+            for (i, pino) in ligados {
+                let mut saidas = vec![];
+                self.pecas[i].ao_mudar_pino(t, pino, novo, &mut saidas);
+                self.absorver(i, saidas);
+            }
         }
     }
 }

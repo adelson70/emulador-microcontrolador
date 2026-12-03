@@ -78,6 +78,8 @@ pub enum Analogico {
     Ohms(f64),
     /// Divisor: tensão do pino de saída ÷ (VCC − GND), de 0.0 a 1.0 (potenciômetro).
     Razao(f64),
+    /// Capacitância do pino ao terra, em pF (eletrodo de toque do ESP32).
+    Picofarads(f64),
 }
 
 /// O que a interface deve desenhar.
@@ -191,6 +193,12 @@ pub trait Peca {
 
     /// Para os testes e a interface acessarem o tipo concreto (framebuffer, cartão SD…).
     fn como_any(&self) -> &dyn Any;
+
+    /// Acesso mutável ao tipo concreto (mandar bytes por uma UART, por exemplo). Quem usa
+    /// `como_any!()` já ganha esta; o padrão devolve `None`.
+    fn como_any_mut(&mut self) -> Option<&mut dyn Any> {
+        None
+    }
 }
 
 /// Implementa `como_any` dentro de um `impl Peca for X`.
@@ -199,6 +207,9 @@ macro_rules! como_any {
     () => {
         fn como_any(&self) -> &dyn ::std::any::Any {
             self
+        }
+        fn como_any_mut(&mut self) -> Option<&mut dyn ::std::any::Any> {
+            Some(self)
         }
     };
 }

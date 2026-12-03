@@ -1,0 +1,20 @@
+{
+  "formato": 1,
+  "id": "exemplo-chave-alavanca",
+  "nome": "Chave de alavanca (exemplo declarativo)",
+  "descricao": "Liga e desliga o contato entre 1 e 2. Nasce desligada.",
+  "desenho": "chave-alavanca.svg",
+  "largura": 30,
+  "altura": 30,
+  "pinos": [
+    { "nome": "1", "x": 8, "y": 30 },
+    { "nome": "2", "x": 22, "y": 30 }
+  ],
+  "comportamento": {
+    "tipo": "chave",
+    "a": "1",
+    "b": "2",
+    "elemento": "alavanca-ligada",
+    "inicial": false
+  }
+}

@@ -1,0 +1,30 @@
+{
+  "formato": 1,
+  "id": "exemplo-digito-grande",
+  "nome": "Dígito de 7 segmentos de 1,8\" (exemplo declarativo)",
+  "descricao": "Cátodo comum. Segmento acende com o pino em alto e COM em baixo.",
+  "desenho": "digito-grande.svg",
+  "largura": 60,
+  "altura": 100,
+  "pinos": [
+    { "nome": "A", "x": 5, "y": 100 },
+    { "nome": "B", "x": 11, "y": 100 },
+    { "nome": "C", "x": 17, "y": 100 },
+    { "nome": "D", "x": 23, "y": 100 },
+    { "nome": "E", "x": 29, "y": 100 },
+    { "nome": "F", "x": 35, "y": 100 },
+    { "nome": "G", "x": 41, "y": 100 },
+    { "nome": "DP", "x": 47, "y": 100 },
+    { "nome": "COM", "x": 55, "y": 100 }
+  ],
+  "comportamento": {
+    "tipo": "display-segmentos",
+    "segmentos": { "a": "A", "b": "B", "c": "C", "d": "D", "e": "E", "f": "F", "g": "G", "dp": "DP" },
+    "comum": "COM",
+    "anodo_comum": false,
+    "elementos": {
+      "a": "seg-a", "b": "seg-b", "c": "seg-c", "d": "seg-d",
+      "e": "seg-e", "f": "seg-f", "g": "seg-g", "dp": "seg-dp"
+    }
+  }
+}
