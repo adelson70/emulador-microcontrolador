@@ -14,9 +14,11 @@ emulador-microcontrolador/
 ├── laboratorio/          modelo (Laboratorio, Dispositivo, Peca, Fio, Link), catálogo, comandos,
 │                         rede (DHCP/sub-redes/MAC), circuito (netlist + avisos) — sem E/S
 ├── servidor/             app local: estado + desfazer + salvar, rotas HTTP, WebSocket, espera da
-│                         animação do agente, proteção de Host/Origin; embute app/ui;
+│                         animação do agente, proteção de Host/Origin e segredo por sessão
+│                         (sessao.rs: chave, cookie/Bearer, pasta privada do usuário);
+│                         embute app/ui;
 │                         exec.rs: sessões de execução por dispositivo, mensagem WS `execucao`,
-│                         esboço do editor gravado em <temp>/emulador-mcu/esbocos/;
+│                         esboço do editor gravado em <pasta privada>/esbocos/;
 │                         rede_lab.rs: ações rede_estado/rede_wifi/rede_publicar/eventos/
 │                         simulacao, mensagem WS `rede` (100 ms), tarefa que anda a rede;
 │                         App::novo bloqueia a própria porta na rede do lab (EMU-SA-01);

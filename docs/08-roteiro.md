@@ -342,14 +342,15 @@ Pronto:
   própria porta. Teste de ataque em `servidor/testes/seguranca_rede.rs`.
 - **EMU-SA-03 (baixa), corrigido:** teto de 256 remetentes por porta UDP publicada.
 - Npcap carregado só de `%SystemRoot%\System32` (feature `ponte`).
+- **EMU-SA-02 (média), corrigido em 03/12/2026 (ramo `fase/seguranca`):** segredo por sessão
+  (`?chave=` → cookie `HttpOnly; SameSite=Strict`; `/api/*` e `/ws` com cookie ou Bearer; MCP
+  Remoto lê o segredo de arquivo só do usuário). Resolve também o resíduo do EMU-SA-01.
+- **EMU-SA-04, corrigido em 03/12/2026:** esboço do editor na pasta privada do usuário (0700,
+  sem link simbólico, dono conferido), não mais em `/tmp`.
 
 Falta:
 
-- **EMU-SA-02 (média), pendente de ok do dono:** a API local não tem segredo; em computador com
-  vários usuários, outro usuário comanda o app. Proposta: segredo por sessão (`?chave=` → cookie
-  `HttpOnly; SameSite=Strict`; MCP Remoto lê o segredo de arquivo 0600). Muda CLI, interface, MCP e
-  os roteiros do Obscura. Resolve também o resíduo do EMU-SA-01 (segundo emulador em outra porta).
-- **EMU-SA-04:** validar no Linux com dois usuários (esboço em `/tmp/emulador-mcu`, pasta comum).
+- Rodar os testes só de Linux do `servidor` (pasta 0700, link simbólico) num Linux de verdade.
 - Adiados: bloqueio da Publicada em rede pública (prometido no [12](12-rede.md), não está no
   código); limites de corpo/WebSocket do axum; injeção de prompt indireta pela serial no MCP.
 - Perfil quick: núcleos de CPU, peças, solver e laboratório não auditados; verificação não
@@ -391,7 +392,7 @@ Pendente, por fase (detalhes nas seções acima):
 - **Fase 5:** C3 e C6 no laboratório (`criar_chip`), ADC por placa, LED RGB das DevKits, PR no
   esp32sim.
 - **Fases 7 e 8:** TWI/SPI do AVR, Mega; PIO/DMA/ADC/I2C/SPI e segundo núcleo do RP2040, Pico W.
-- **Segurança:** EMU-SA-02 e EMU-SA-04 (acima).
+- **Segurança:** testes só de Linux do EMU-SA-04 e os adiados da auditoria (acima).
 
 ## Próximos — fora desta rodada por decisão do dono (economia, 03/12/2026)
 

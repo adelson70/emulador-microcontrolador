@@ -213,7 +213,7 @@ firmware_carregar ─► (pausado) ─► executar ─► rodando ─► pausar 
 Comandos que existem hoje (`emulador-mcu --help`):
 
 ```
-emulador-mcu abrir [lab.json] [--porta 4810] [--sem-navegador]
+emulador-mcu abrir [lab.json] [--porta 4810] [--sem-navegador]   # abre /?chave=<segredo da sessão>
 emulador-mcu mcp [--porta 4810] [--sem-navegador] [--arquivo lab.json]
 emulador-mcu rodar <firmware> [--chip esp32|esp32s3|esp32c3|esp32c6|atmega328p|rp2040]
     [--placa devkit-v1|esp32-wrover|s3-devkitc-1|s3-devkitc-1-n16r8] [--segundos 5]

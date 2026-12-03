@@ -114,9 +114,16 @@ struct Origem {
 /// Maior sketch aceito pelo editor da interface.
 const MAXIMO_CODIGO: usize = 1024 * 1024;
 
-/// Grava o código do editor em `<temp>/emulador-mcu/esbocos/esboco_<disp>/esboco_<disp>.ino` e
+/// Grava o código do editor em `<pasta do usuário>/esbocos/esboco_<disp>/esboco_<disp>.ino` e
 /// devolve a pasta. O nome só tem letras, números e `_` (regra de nome de sketch do Arduino).
+///
+/// A pasta do usuário é privada (EMU-SA-04): no Linux, o `/tmp` é de todos e outro usuário
+/// poderia plantar um link simbólico ou trocar o `.ino` antes da compilação.
 fn gravar_esboco(disp: &str, codigo: &str) -> Result<String, String> {
+    gravar_esboco_em(&crate::sessao::pasta_do_usuario()?, disp, codigo)
+}
+
+fn gravar_esboco_em(base: &std::path::Path, disp: &str, codigo: &str) -> Result<String, String> {
     if codigo.len() > MAXIMO_CODIGO {
         return Err("código grande demais (máximo 1 MB)".into());
     }
@@ -126,10 +133,8 @@ fn gravar_esboco(disp: &str, codigo: &str) -> Result<String, String> {
         .take(40)
         .collect();
     let nome = format!("esboco_{limpo}");
-    let pasta = std::env::temp_dir()
-        .join("emulador-mcu")
-        .join("esbocos")
-        .join(&nome);
+    crate::sessao::garantir_pasta_privada(base)?;
+    let pasta = base.join("esbocos").join(&nome);
     std::fs::create_dir_all(&pasta)
         .map_err(|e| format!("não consegui criar {}: {e}", pasta.display()))?;
     let arquivo = pasta.join(format!("{nome}.ino"));
@@ -141,6 +146,15 @@ fn gravar_esboco(disp: &str, codigo: &str) -> Result<String, String> {
 #[cfg(test)]
 pub(crate) fn gravar_esboco_teste(disp: &str, codigo: &str) -> String {
     gravar_esboco(disp, codigo).unwrap()
+}
+
+#[cfg(test)]
+pub(crate) fn gravar_esboco_em_teste(
+    base: &std::path::Path,
+    disp: &str,
+    codigo: &str,
+) -> Result<String, String> {
+    gravar_esboco_em(base, disp, codigo)
 }
 
 pub(crate) async fn bloqueante<T: Send + 'static>(

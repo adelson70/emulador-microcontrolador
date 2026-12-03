@@ -28,27 +28,36 @@ catalogo lista os pinos. Pino LED no circuito: placa:<pino> → resistor → LED
 pub enum Executor {
     /// App neste mesmo processo.
     Local(Arc<App>),
-    /// App já aberto em outro processo (`emulador-mcu abrir`), na porta dada.
-    Remoto { porta: u16 },
+    /// App já aberto em outro processo (`emulador-mcu abrir`), na porta dada. O segredo da
+    /// sessão vem do arquivo só do usuário (`servidor::sessao`), lido a cada chamada; `pasta`
+    /// `None` = pasta padrão.
+    Remoto {
+        porta: u16,
+        pasta: Option<std::path::PathBuf>,
+    },
 }
 
 impl Executor {
     pub async fn executar(&self, comando: Value) -> Result<Value, String> {
         match self {
             Executor::Local(app) => app.executar(Ator::Agente, comando).await,
-            Executor::Remoto { porta } => post_comando(*porta, comando).await,
+            Executor::Remoto { porta, pasta } => {
+                let chave = servidor::sessao::ler_chave(pasta.as_deref(), *porta)?;
+                post_comando(*porta, &chave, comando).await
+            }
         }
     }
 }
 
-/// POST /api/comando no app local (HTTP/1.1 mínimo, sem dependências).
-async fn post_comando(porta: u16, comando: Value) -> Result<Value, String> {
+/// POST /api/comando no app local (HTTP/1.1 mínimo, sem dependências), com o segredo da sessão
+/// no `Authorization: Bearer` (EMU-SA-02).
+async fn post_comando(porta: u16, chave: &str, comando: Value) -> Result<Value, String> {
     let corpo = json!({ "ator": "agente", "comando": comando }).to_string();
     let mut s = tokio::net::TcpStream::connect(("127.0.0.1", porta))
         .await
         .map_err(|e| format!("o emulador não está aberto na porta {porta}: {e}"))?;
     let req = format!(
-        "POST /api/comando HTTP/1.1\r\nHost: 127.0.0.1:{porta}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{corpo}",
+        "POST /api/comando HTTP/1.1\r\nHost: 127.0.0.1:{porta}\r\nAuthorization: Bearer {chave}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{corpo}",
         corpo.len()
     );
     s.write_all(req.as_bytes())
@@ -57,7 +66,17 @@ async fn post_comando(porta: u16, comando: Value) -> Result<Value, String> {
     let mut resp = Vec::new();
     s.read_to_end(&mut resp).await.map_err(|e| e.to_string())?;
     let txt = String::from_utf8_lossy(&resp);
-    let (_, corpo) = txt.split_once("\r\n\r\n").ok_or("resposta HTTP inválida")?;
+    let (cabecalho, corpo) = txt.split_once("\r\n\r\n").ok_or("resposta HTTP inválida")?;
+    match cabecalho.split(' ').nth(1) {
+        Some("401") => {
+            return Err(format!(
+                "o app na porta {porta} recusou a chave da sessão (401). Feche e abra o emulador \
+                 de novo com `emulador-mcu abrir --porta {porta}`, com o mesmo usuário"
+            ))
+        }
+        Some("403") => return Err(format!("o app na porta {porta} recusou a origem (403)")),
+        _ => {}
+    }
     let v: Value =
         serde_json::from_str(corpo.trim()).map_err(|e| format!("resposta inválida do app: {e}"))?;
     if v["ok"].as_bool() == Some(true) {
@@ -197,6 +216,53 @@ mod testes {
             .contains("esp32-1"));
         let r = tratar(&ex, json!({"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"peca_adicionar","arguments":{"dispositivo":"esp32-1","tipo":"nada"}}})).await.unwrap();
         assert_eq!(r["result"]["isError"], true);
+    }
+
+    /// EMU-SA-02: o MCP Remoto lê a chave do arquivo do usuário e passa; sem arquivo, erro
+    /// claro; chave velha, 401 explicado.
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn remoto_le_a_chave_do_arquivo() {
+        let listener = tokio::net::TcpListener::bind(("127.0.0.1", 0))
+            .await
+            .unwrap();
+        let porta = listener.local_addr().unwrap().port();
+        let app = App::novo(laboratorio::Laboratorio::novo("remoto"), None, porta);
+        let chave = app.chave().to_string();
+        let pasta =
+            std::env::temp_dir().join(format!("emu-mcp-remoto-{}-{porta}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&pasta);
+        let ex = Executor::Remoto {
+            porta,
+            pasta: Some(pasta.clone()),
+        };
+        // Mesmo roteamento do app, sem gravar a chave na pasta real do usuário.
+        tokio::spawn(servidor::servir_sem_arquivo(app, listener));
+        let chamar = json!({"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"laboratorio_estado","arguments":{}}});
+
+        // Sem o arquivo: erro que diz o que fazer.
+        let r = tratar(&ex, chamar.clone()).await.unwrap();
+        assert_eq!(r["result"]["isError"], true, "{r}");
+        let texto = r["result"]["content"][0]["text"].as_str().unwrap();
+        assert!(texto.contains("chave da sessão"), "{texto}");
+
+        // Chave de outra sessão: 401 explicado.
+        servidor::sessao::gravar_chave(&pasta, porta, &servidor::sessao::gerar().unwrap()).unwrap();
+        let r = tratar(&ex, chamar.clone()).await.unwrap();
+        assert_eq!(r["result"]["isError"], true, "{r}");
+        assert!(r["result"]["content"][0]["text"]
+            .as_str()
+            .unwrap()
+            .contains("401"));
+
+        // Chave desta sessão no arquivo: funciona.
+        servidor::sessao::gravar_chave(&pasta, porta, &chave).unwrap();
+        let r = tratar(&ex, chamar).await.unwrap();
+        assert_eq!(r["result"]["isError"], false, "{r}");
+        assert!(r["result"]["content"][0]["text"]
+            .as_str()
+            .unwrap()
+            .contains("remoto"));
+        let _ = std::fs::remove_dir_all(&pasta);
     }
 
     #[tokio::test]

@@ -131,9 +131,10 @@ live over MCP. Docs are in Brazilian Portuguese for now.*
   baixado).
 - Importar Velxio, ESP-IDF e KiCad; importar projeto de Uno/Pico/S3 (o importador recusa).
 - Desempenho: um ESP32 ocioso gasta ~3 % de um núcleo (meta < 1 %); 20 e 100 ESP32 não medidos.
-- Segurança: a API local ainda não tem segredo por sessão (EMU-SA-02). Num computador com
-  vários usuários, outro usuário pode comandar o app aberto. Use em máquina de um usuário só até
-  isso ser corrigido. Resultado da auditoria em [docs/seguranca](docs/seguranca/auditoria-03-12-2026.md).
+- Segurança: a API local exige um segredo por sessão (EMU-SA-02, corrigido em 03/12/2026). Abra a
+  interface pelo `emulador-mcu abrir` (ele já põe a chave na URL); com `--sem-navegador`, use o
+  endereço que ele mostra no terminal. Detalhes em [docs/14](docs/14-mcp-e-agente.md#segurança) e
+  na [auditoria](docs/seguranca/auditoria-03-12-2026.md).
 - Fora desta rodada (próximos): ESP8266, app desktop Tauri e instaladores, JIT/desempenho do
   núcleo, gravar sessão e modo aula, rádio LoRa/nRF24/BLE.
 

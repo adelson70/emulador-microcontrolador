@@ -17,6 +17,7 @@ nucleo = { path = "../../nucleo" }
 mcu-esp32 = { path = "../../mcus/esp32" }
 compilar = { path = "../../compilar" }
 execucao = { path = "../../execucao" }
-tokio.workspace = true
+# signal: Ctrl+C encerra o servidor e apaga o arquivo da chave da sessão (EMU-SA-02).
+tokio = { workspace = true, features = ["signal"] }
 clap.workspace = true
 anyhow.workspace = true

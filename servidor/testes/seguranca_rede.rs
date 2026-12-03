@@ -22,14 +22,16 @@ fn ate(rede: &mut Rede, limite_ms: u64, mut cond: impl FnMut(&mut Rede) -> bool)
 }
 
 /// Um "firmware" (estação da rede virtual) manda `POST /api/comando` ao app pelo IP do roteador,
-/// pedindo `laboratorio_salvar` num arquivo do PC. Devolve se o arquivo apareceu.
+/// pedindo `laboratorio_salvar` num arquivo do PC. Devolve se o arquivo apareceu. O pedido leva
+/// o segredo da sessão (pior caso: o firmware o conhece), para testar só o bloqueio do NAT.
 async fn firmware_tenta_gravar_no_pc(bloquear_porta_do_app: bool) -> bool {
     let listener = tokio::net::TcpListener::bind(("127.0.0.1", 0))
         .await
         .unwrap();
     let porta = listener.local_addr().unwrap().port();
     let app = servidor::App::novo(Laboratorio::novo("alvo"), None, porta);
-    tokio::spawn(servidor::servir(app, listener));
+    let chave = app.chave().to_string();
+    tokio::spawn(servidor::servir_sem_arquivo(app, listener));
 
     let destino = std::env::temp_dir().join(format!(
         "emu-sa01-{}-{}-{}.json",
@@ -44,7 +46,7 @@ async fn firmware_tenta_gravar_no_pc(bloquear_porta_do_app: bool) -> bool {
     })
     .to_string();
     let req = format!(
-        "POST /api/comando HTTP/1.1\r\nHost: 127.0.0.1:{porta}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{corpo}",
+        "POST /api/comando HTTP/1.1\r\nHost: 127.0.0.1:{porta}\r\nAuthorization: Bearer {chave}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{corpo}",
         corpo.len()
     );
 

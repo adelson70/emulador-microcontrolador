@@ -4,8 +4,9 @@
 //! trabalhar em tempo real.
 
 use axum::extract::ws::{Message, WebSocket, WebSocketUpgrade};
-use axum::extract::State;
+use axum::extract::{Query, Request, State};
 use axum::http::{header, HeaderMap, StatusCode};
+use axum::middleware::{self, Next};
 use axum::response::{Html, IntoResponse, Response};
 use axum::routing::{get, post};
 use axum::{Json, Router};
@@ -21,6 +22,7 @@ use tokio::sync::{broadcast, mpsc, oneshot, Mutex};
 
 mod exec;
 mod rede_lab;
+pub mod sessao;
 
 const INDEX: &str = include_str!("../../app/ui/index.html");
 const APP_JS: &str = include_str!("../../app/ui/app.js");
@@ -62,6 +64,8 @@ pub struct App {
     clientes: AtomicUsize,
     seq: AtomicU64,
     porta: u16,
+    /// Segredo desta sessão (EMU-SA-02): exigido em `/api/*` e `/ws`.
+    chave: String,
 }
 
 /// Lê um laboratório de um arquivo JSON.
@@ -98,6 +102,8 @@ impl App {
         // O firmware chega ao 127.0.0.1 do PC pelo IP do roteador (como no QEMU), mas não à
         // API deste app: ela grava e lê arquivos do PC (EMU-SA-01, docs/seguranca).
         sessoes.rede.bloquear_porta_do_pc(porta);
+        // Sem gerador aleatório do sistema não há como proteger a API: melhor não abrir.
+        let chave = sessao::gerar().expect("segredo da sessão");
         Arc::new(App {
             interno: Mutex::new(Interno {
                 lab,
@@ -110,6 +116,7 @@ impl App {
             clientes: AtomicUsize::new(0),
             seq: AtomicU64::new(1),
             porta,
+            chave,
         })
     }
 
@@ -119,6 +126,20 @@ impl App {
 
     pub fn url(&self) -> String {
         format!("http://127.0.0.1:{}/", self.porta)
+    }
+
+    /// Segredo desta sessão. Quem o tem comanda o app: não registre nem mostre a terceiros.
+    pub fn chave(&self) -> &str {
+        &self.chave
+    }
+
+    /// URL que abre a interface já com a chave (o servidor troca por cookie e tira da URL).
+    pub fn url_com_chave(&self) -> String {
+        url_com_chave(self.porta, &self.chave)
+    }
+
+    fn cookie(&self) -> String {
+        nome_cookie(self.porta)
     }
 
     pub fn clientes(&self) -> usize {
@@ -387,9 +408,114 @@ fn proibido() -> Response {
     (StatusCode::FORBIDDEN, "origem não permitida").into_response()
 }
 
+/// URL da interface com a chave da sessão.
+pub fn url_com_chave(porta: u16, chave: &str) -> String {
+    format!("http://127.0.0.1:{porta}/?chave={chave}")
+}
+
+/// Nome do cookie da sessão. Leva a porta porque cookie não separa portas: dois emuladores
+/// abertos no mesmo PC não se atropelam.
+fn nome_cookie(porta: u16) -> String {
+    format!("emu_sessao_{porta}")
+}
+
+/// A requisição traz o segredo da sessão: cookie da interface ou `Authorization: Bearer`.
+fn autorizado(headers: &HeaderMap, app: &App) -> bool {
+    let bearer = headers
+        .get_all(header::AUTHORIZATION)
+        .iter()
+        .filter_map(|v| v.to_str().ok())
+        .filter_map(|v| v.strip_prefix("Bearer "))
+        .any(|c| sessao::iguais(c.trim(), &app.chave));
+    if bearer {
+        return true;
+    }
+    let nome = app.cookie();
+    headers
+        .get_all(header::COOKIE)
+        .iter()
+        .filter_map(|v| v.to_str().ok())
+        .flat_map(|v| v.split(';'))
+        .filter_map(|par| par.trim().split_once('='))
+        .any(|(n, valor)| n == nome && sessao::iguais(valor, &app.chave))
+}
+
+fn sem_chave() -> Response {
+    (
+        StatusCode::UNAUTHORIZED,
+        [(header::CACHE_CONTROL, "no-store")],
+        "sem a chave da sessão (abra pelo `emulador-mcu abrir`)",
+    )
+        .into_response()
+}
+
+/// Página de quem chega sem chave nem cookie válido.
+const PAGINA_SEM_CHAVE: &str = "<!DOCTYPE html><html lang=\"pt-BR\"><head><meta charset=\"utf-8\">\
+<title>Emulador de microcontroladores</title></head><body style=\"font-family:sans-serif;\
+max-width:40em;margin:4em auto;line-height:1.5\"><h1>Abra pelo emulador</h1><p>Esta página \
+precisa da chave da sessão. Abra o emulador com <code>emulador-mcu abrir</code>: ele abre o \
+navegador já com a chave. Com <code>--sem-navegador</code>, use o endereço que ele mostra no \
+terminal.</p></body></html>";
+
+/// Protege `/api/*` e `/ws`: Host/Origin locais e o segredo da sessão.
+async fn exigir_chave(State(app): State<Arc<App>>, req: Request, next: Next) -> Response {
+    if !origem_local(req.headers(), app.porta) {
+        return proibido();
+    }
+    if !autorizado(req.headers(), &app) {
+        return sem_chave();
+    }
+    next.run(req).await
+}
+
+/// `/`: troca `?chave=` válida por cookie e tira a chave da URL; com cookie válido, a interface.
+async fn raiz(
+    State(app): State<Arc<App>>,
+    Query(q): Query<HashMap<String, String>>,
+    headers: HeaderMap,
+) -> Response {
+    if !origem_local(&headers, app.porta) {
+        return proibido();
+    }
+    if let Some(c) = q.get("chave") {
+        if !sessao::iguais(c, &app.chave) {
+            return (StatusCode::UNAUTHORIZED, Html(PAGINA_SEM_CHAVE)).into_response();
+        }
+        let cookie = format!(
+            "{}={}; HttpOnly; SameSite=Strict; Path=/",
+            app.cookie(),
+            app.chave
+        );
+        return (
+            StatusCode::SEE_OTHER,
+            [
+                (header::SET_COOKIE, cookie),
+                (header::LOCATION, "/".to_string()),
+                (header::CACHE_CONTROL, "no-store".to_string()),
+                (header::REFERRER_POLICY, "no-referrer".to_string()),
+            ],
+        )
+            .into_response();
+    }
+    if autorizado(&headers, &app) {
+        ([(header::CACHE_CONTROL, "no-store")], Html(INDEX)).into_response()
+    } else {
+        (StatusCode::UNAUTHORIZED, Html(PAGINA_SEM_CHAVE)).into_response()
+    }
+}
+
 pub fn rotas(app: Arc<App>) -> Router {
+    let protegidas = Router::new()
+        .route("/api/estado", get(api_estado))
+        .route(
+            "/api/catalogo",
+            get(|| async { Json(laboratorio::catalogo::catalogo_json()) }),
+        )
+        .route("/api/comando", post(api_comando))
+        .route("/ws", get(api_ws))
+        .route_layer(middleware::from_fn_with_state(app.clone(), exigir_chave));
     Router::new()
-        .route("/", get(|| async { Html(INDEX) }))
+        .route("/", get(raiz))
         .route(
             "/app.js",
             get(|| async {
@@ -430,37 +556,41 @@ pub fn rotas(app: Arc<App>) -> Router {
             "/estilo.css",
             get(|| async { ([(header::CONTENT_TYPE, "text/css; charset=utf-8")], ESTILO) }),
         )
-        .route("/api/estado", get(api_estado))
-        .route(
-            "/api/catalogo",
-            get(|| async { Json(laboratorio::catalogo::catalogo_json()) }),
-        )
-        .route("/api/comando", post(api_comando))
-        .route("/ws", get(api_ws))
+        .merge(protegidas)
         .with_state(app)
 }
 
-/// Serve o app no listener dado (normalmente 127.0.0.1:4810).
+/// Serve o app no listener dado (normalmente 127.0.0.1:4810). Antes, grava o segredo da sessão
+/// no arquivo só do usuário (para o MCP Remoto); o arquivo é apagado quando este futuro termina
+/// ou é descartado.
 pub async fn servir(app: Arc<App>, listener: tokio::net::TcpListener) -> std::io::Result<()> {
+    let porta = listener.local_addr()?.port();
+    let _arquivo = match sessao::pasta_do_usuario()
+        .and_then(|p| sessao::ArquivoChave::gravar(&p, porta, &app.chave))
+    {
+        Ok(a) => Some(a),
+        Err(e) => {
+            eprintln!("aviso: o MCP Remoto não vai achar a chave da sessão: {e}");
+            None
+        }
+    };
+    servir_sem_arquivo(app, listener).await
+}
+
+/// Serve o app sem gravar o arquivo da chave (testes e quem passa a chave por outro meio).
+pub async fn servir_sem_arquivo(
+    app: Arc<App>,
+    listener: tokio::net::TcpListener,
+) -> std::io::Result<()> {
     axum::serve(listener, rotas(app)).await
 }
 
-async fn api_estado(State(app): State<Arc<App>>, headers: HeaderMap) -> Response {
-    if !origem_local(&headers, app.porta) {
-        return proibido();
-    }
+async fn api_estado(State(app): State<Arc<App>>) -> Response {
     Json(app.estado().await).into_response()
 }
 
 /// Corpo: `{"ator": "agente"|"usuario", "comando": {"acao": ..., ...}}`.
-async fn api_comando(
-    State(app): State<Arc<App>>,
-    headers: HeaderMap,
-    Json(corpo): Json<Value>,
-) -> Response {
-    if !origem_local(&headers, app.porta) {
-        return proibido();
-    }
+async fn api_comando(State(app): State<Arc<App>>, Json(corpo): Json<Value>) -> Response {
     let ator = if corpo.get("ator").and_then(Value::as_str) == Some("usuario") {
         Ator::Usuario
     } else {
@@ -473,10 +603,7 @@ async fn api_comando(
     }
 }
 
-async fn api_ws(State(app): State<Arc<App>>, headers: HeaderMap, ws: WebSocketUpgrade) -> Response {
-    if !origem_local(&headers, app.porta) {
-        return proibido();
-    }
+async fn api_ws(State(app): State<Arc<App>>, ws: WebSocketUpgrade) -> Response {
     ws.on_upgrade(move |s| cliente(s, app))
 }
 
@@ -790,6 +917,211 @@ mod testes {
         let p = std::path::Path::new(&pasta);
         assert!(p.ends_with("esboco_arduino_1"));
         assert!(p.join("esboco_arduino_1.ino").is_file());
+        // EMU-SA-04: fica na pasta privada do usuário, não no temporário comum.
+        assert!(p.starts_with(sessao::pasta_do_usuario().unwrap()));
+        if std::env::var_os("EMULADOR_SESSAO_DIR").is_none() {
+            assert!(!p.starts_with(std::env::temp_dir()), "{}", p.display());
+        }
+    }
+
+    /// EMU-SA-04: a pasta base do esboço é criada privada (0700 no Linux) e link simbólico no
+    /// lugar dela é recusado.
+    #[test]
+    fn esboco_vai_para_pasta_privada_e_recusa_link() {
+        let raiz = std::env::temp_dir().join(format!(
+            "emu-sa04-{}-{}",
+            std::process::id(),
+            &sessao::gerar().unwrap()[..8]
+        ));
+        let base = raiz.join("emulador-mcu");
+        let pasta = exec::gravar_esboco_em_teste(&base, "esp32-1", "void setup(){}").unwrap();
+        assert!(std::path::Path::new(&pasta)
+            .join("esboco_esp32_1.ino")
+            .is_file());
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let modo = std::fs::metadata(&base).unwrap().permissions().mode() & 0o777;
+            assert_eq!(modo, 0o700);
+            // Outro usuário trocou a pasta por um link: recusa sem gravar.
+            let link = raiz.join("link");
+            std::os::unix::fs::symlink(&base, &link).unwrap();
+            let e = exec::gravar_esboco_em_teste(&link, "esp32-1", "x").unwrap_err();
+            assert!(e.contains("link simbólico"), "{e}");
+        }
+        let _ = std::fs::remove_dir_all(&raiz);
+    }
+
+    /// Requisição HTTP crua (como o curl). Devolve cabeçalhos e corpo, até `Connection: close`
+    /// ou o fim dos cabeçalhos (no caso do 101 do WebSocket).
+    async fn http(porta: u16, req: String) -> String {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        let mut s = tokio::net::TcpStream::connect(("127.0.0.1", porta))
+            .await
+            .unwrap();
+        s.write_all(req.as_bytes()).await.unwrap();
+        let mut r = Vec::new();
+        let mut buf = [0u8; 4096];
+        loop {
+            let n = tokio::time::timeout(Duration::from_secs(10), s.read(&mut buf))
+                .await
+                .unwrap()
+                .unwrap();
+            if n == 0 {
+                break;
+            }
+            r.extend_from_slice(&buf[..n]);
+            // Fim dos cabeçalhos: 101 para aí; o resto para no Content-Length (a conexão do
+            // pedido de upgrade recusado fica aberta).
+            let txt = String::from_utf8_lossy(&r).into_owned();
+            if let Some((cab, corpo)) = txt.split_once("\r\n\r\n") {
+                if cab.starts_with("HTTP/1.1 101") {
+                    break;
+                }
+                let tamanho = cab.lines().find_map(|l| {
+                    let (n, v) = l.split_once(':')?;
+                    n.eq_ignore_ascii_case("content-length")
+                        .then(|| v.trim().parse::<usize>().ok())?
+                });
+                if tamanho.is_some_and(|t| corpo.len() >= t) {
+                    break;
+                }
+            }
+        }
+        String::from_utf8_lossy(&r).into_owned()
+    }
+
+    fn get(porta: u16, caminho: &str, extra: &str) -> String {
+        format!(
+            "GET {caminho} HTTP/1.1\r\nHost: 127.0.0.1:{porta}\r\nConnection: close\r\n{extra}\r\n"
+        )
+    }
+
+    fn upgrade_ws(porta: u16, extra: &str) -> String {
+        format!(
+            "GET /ws HTTP/1.1\r\nHost: 127.0.0.1:{porta}\r\nOrigin: http://127.0.0.1:{porta}\r\n\
+             Connection: Upgrade\r\nUpgrade: websocket\r\nSec-WebSocket-Version: 13\r\n\
+             Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\n{extra}\r\n"
+        )
+    }
+
+    fn status(resp: &str) -> &str {
+        resp.split(' ').nth(1).unwrap_or("")
+    }
+
+    /// EMU-SA-02: `/api/*` e `/ws` exigem o segredo da sessão (cookie ou Bearer); `/` troca a
+    /// chave da URL por cookie.
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn api_exige_o_segredo_da_sessao() {
+        let listener = tokio::net::TcpListener::bind(("127.0.0.1", 0))
+            .await
+            .unwrap();
+        let porta = listener.local_addr().unwrap().port();
+        let app = App::novo(Laboratorio::novo("t"), None, porta);
+        let chave = app.chave().to_string();
+        tokio::spawn(servir_sem_arquivo(app, listener));
+        let errada = sessao::gerar().unwrap();
+        let cookie = |c: &str| format!("Cookie: outro=1; emu_sessao_{porta}={c}\r\n");
+        let bearer = |c: &str| format!("Authorization: Bearer {c}\r\n");
+
+        // Sem segredo: 401 em toda a API e no WebSocket.
+        for caminho in ["/api/estado", "/api/catalogo"] {
+            assert_eq!(status(&http(porta, get(porta, caminho, "")).await), "401");
+        }
+        let corpo = r#"{"ator":"agente","comando":{"acao":"laboratorio_estado"}}"#;
+        let post = |extra: &str| {
+            format!(
+                "POST /api/comando HTTP/1.1\r\nHost: 127.0.0.1:{porta}\r\nContent-Type: application/json\r\n\
+                 Content-Length: {}\r\nConnection: close\r\n{extra}\r\n{corpo}",
+                corpo.len()
+            )
+        };
+        assert_eq!(status(&http(porta, post("")).await), "401");
+        assert_eq!(status(&http(porta, upgrade_ws(porta, "")).await), "401");
+
+        // Chave errada: 401 (cookie, Bearer e na URL).
+        let r = http(porta, get(porta, "/api/estado", &cookie(&errada))).await;
+        assert_eq!(status(&r), "401");
+        let r = http(porta, get(porta, "/api/estado", &bearer(&errada))).await;
+        assert_eq!(status(&r), "401");
+        let r = http(porta, upgrade_ws(porta, &cookie(&errada))).await;
+        assert_eq!(status(&r), "401");
+        let r = http(porta, get(porta, &format!("/?chave={errada}"), "")).await;
+        assert_eq!(status(&r), "401");
+        assert!(!r.to_ascii_lowercase().contains("set-cookie"));
+
+        // Com cookie: 200 e o WebSocket abre (101).
+        let r = http(porta, get(porta, "/api/estado", &cookie(&chave))).await;
+        assert_eq!(status(&r), "200", "{r}");
+        assert!(r.contains("\"dispositivos\""));
+        let r = http(porta, upgrade_ws(porta, &cookie(&chave))).await;
+        assert_eq!(status(&r), "101", "{r}");
+        // Com Bearer: 200 (é o caminho do MCP Remoto).
+        let r = http(porta, get(porta, "/api/catalogo", &bearer(&chave))).await;
+        assert_eq!(status(&r), "200", "{r}");
+        let r = http(porta, post(&bearer(&chave))).await;
+        assert_eq!(status(&r), "200", "{r}");
+        assert!(r.contains("\"ok\":true"), "{r}");
+        // A chave não dispensa Host/Origin locais.
+        let r = http(
+            porta,
+            format!(
+                "GET /api/estado HTTP/1.1\r\nHost: evil.com:{porta}\r\nConnection: close\r\n{}\r\n",
+                bearer(&chave)
+            ),
+        )
+        .await;
+        assert_eq!(status(&r), "403");
+
+        // `/` sem chave nem cookie: página que manda abrir pelo CLI.
+        let r = http(porta, get(porta, "/", "")).await;
+        assert_eq!(status(&r), "401");
+        assert!(r.contains("emulador-mcu abrir"));
+        // `/?chave=` válida: cookie HttpOnly + SameSite=Strict e volta para `/` sem a chave.
+        let r = http(porta, get(porta, &format!("/?chave={chave}"), "")).await;
+        assert_eq!(status(&r), "303", "{r}");
+        let minusculo = r.to_ascii_lowercase();
+        assert!(minusculo.contains("location: /\r\n"), "{r}");
+        let linha = r
+            .lines()
+            .find(|l| l.to_ascii_lowercase().starts_with("set-cookie:"))
+            .expect("Set-Cookie");
+        assert!(
+            linha.contains(&format!("emu_sessao_{porta}={chave}")),
+            "{linha}"
+        );
+        for atributo in ["HttpOnly", "SameSite=Strict", "Path=/"] {
+            assert!(linha.contains(atributo), "{linha}");
+        }
+        // Com o cookie, `/` entrega a interface.
+        let r = http(porta, get(porta, "/", &cookie(&chave))).await;
+        assert_eq!(status(&r), "200");
+        assert!(r.contains("app.js"));
+    }
+
+    /// `servir` grava a chave no arquivo do usuário e apaga ao terminar.
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn servir_grava_a_chave_e_apaga_ao_sair() {
+        let listener = tokio::net::TcpListener::bind(("127.0.0.1", 0))
+            .await
+            .unwrap();
+        let porta = listener.local_addr().unwrap().port();
+        let app = App::novo(Laboratorio::novo("t"), None, porta);
+        let chave = app.chave().to_string();
+        let tarefa = tokio::spawn(servir(app, listener));
+        let arq = sessao::arquivo_chave(&sessao::pasta_do_usuario().unwrap(), porta);
+        let mut lida = None;
+        for _ in 0..200 {
+            if let Ok(c) = sessao::ler_chave(None, porta) {
+                lida = Some(c);
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+        assert_eq!(lida.as_deref(), Some(chave.as_str()));
+        tarefa.abort();
+        let _ = tarefa.await;
+        assert!(!arq.exists(), "{}", arq.display());
     }
 
     /// GET de verdade (como o curl) numa porta do PC.

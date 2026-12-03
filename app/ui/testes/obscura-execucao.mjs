@@ -14,6 +14,10 @@ import path from 'node:path';
 const [pwDir, portaApp, portaCdp, saida, pastaHello] = process.argv.slice(2);
 const { chromium } = (await import(pathToFileURL(path.join(pwDir, 'index.js')).href)).default;
 const BASE = `http://127.0.0.1:${portaApp}`;
+// Chave da sessão (EMU-SA-02, docs/14): o app grava num arquivo só do usuário.
+const pastaSessao = process.env.EMULADOR_SESSAO_DIR || path.join(process.env.LOCALAPPDATA || process.env.XDG_RUNTIME_DIR || path.join(process.env.HOME || '', '.local', 'share'), 'emulador-mcu');
+const chaveDaSessao = (p) => fs.readFileSync(path.join(pastaSessao, `sessao-${p}.chave`), 'utf8').trim();
+const CHAVE = chaveDaSessao(portaApp);
 fs.mkdirSync(saida, { recursive: true });
 
 const resultados = [];
@@ -21,7 +25,7 @@ const ok = (nome, cond, extra = '') => { resultados.push({ nome, ok: !!cond, ext
 const dormir = (ms) => new Promise((r) => setTimeout(r, ms));
 
 async function agente(acao, args = {}) {
-  const r = await fetch(`${BASE}/api/comando`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ator: 'agente', comando: { acao, ...args } }) });
+  const r = await fetch(`${BASE}/api/comando`, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${CHAVE}` }, body: JSON.stringify({ ator: 'agente', comando: { acao, ...args } }) });
   const j = await r.json();
   if (!j.ok) throw new Error(`${acao}: ${j.erro}`);
   return j.resultado.dados;
@@ -51,14 +55,14 @@ async function foto(nome) {
 }
 
 for (let tentativa = 1; ; tentativa++) {
-  await page.goto(BASE + '/');
+  await page.goto(`${BASE}/?chave=${CHAVE}`);
   const pronto = await page.waitForFunction(() => typeof catalogo !== 'undefined' && catalogo && estado, null, { timeout: 15000 }).then(() => true, () => false);
   if (pronto) break;
   if (tentativa >= 3) throw new Error(`a página não carregou: ${errosConsole.join(' || ')}`);
 }
 
 // Ponte do WebSocket (o do Obscura não entrega mensagens recebidas).
-const ws = new WebSocket(`ws://127.0.0.1:${portaApp}/ws`);
+const ws = new WebSocket(`ws://127.0.0.1:${portaApp}/ws`, { headers: { Authorization: `Bearer ${CHAVE}` } });
 let filaPonte = Promise.resolve();
 ws.onmessage = (m) => {
   const d = JSON.parse(m.data);
