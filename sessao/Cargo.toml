@@ -1,0 +1,22 @@
+[package]
+name = "sessao"
+description = "Gravar e reproduzir sessões do laboratório com o relógio emulado (O5) e modo aula com correção automática (O8)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+nucleo = { path = "../nucleo" }
+laboratorio = { path = "../laboratorio" }
+execucao = { path = "../execucao" }
+serde.workspace = true
+serde_json.workspace = true
+
+# Testes ficam em testes/ (padrão do projeto), não em tests/.
+[[test]]
+name = "gravar_reproduzir"
+path = "testes/gravar_reproduzir.rs"
+
+[[test]]
+name = "aula"
+path = "testes/aula.rs"
