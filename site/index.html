@@ -3,13 +3,13 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>emulador-microcontrolador — ESP32 com protoboard, rede e IA, tudo no seu PC</title>
-  <meta name="description" content="Emulador de microcontroladores open source em Rust. Um executável para Windows e Linux: laboratório com vários ESP32, protoboard, peças, rede com IP próprio e um agente de IA montando tudo ao vivo pelo MCP.">
+  <title>emulador-microcontrolador — ESP32, Arduino e Pico com protoboard, rede e IA, no seu PC</title>
+  <meta name="description" content="Emulador de microcontroladores open source em Rust. Um executável para Windows e Linux: ESP32, Arduino Uno e Raspberry Pi Pico rodando firmware de verdade, protoboard, peças, rede virtual e um agente de IA montando tudo ao vivo pelo MCP.">
   <link rel="icon" href="img/logo.svg" type="image/svg+xml">
   <link rel="stylesheet" href="estilo.css">
   <meta property="og:title" content="emulador-microcontrolador">
-  <meta property="og:description" content="ESP32 com protoboard, rede e IA, tudo no seu PC. Open source, Windows e Linux.">
-  <meta property="og:image" content="https://adelson70.github.io/emulador-microcontrolador/img/bancada-agente-1010.webp">
+  <meta property="og:description" content="ESP32, Arduino e Pico com protoboard, rede e IA, tudo no seu PC. Open source, Windows e Linux.">
+  <meta property="og:image" content="https://adelson70.github.io/emulador-microcontrolador/img/bancada-uno-1600.webp">
 </head>
 <body>
   <header class="topo">
@@ -17,7 +17,7 @@
     <nav>
       <a href="#o-que-faz">O que faz</a>
       <a href="#ia">Com IA</a>
-      <a href="#baixar">Baixar</a>
+      <a href="#usar">Usar</a>
       <a href="https://github.com/adelson70/emulador-microcontrolador">GitHub</a>
     </nav>
   </header>
@@ -25,130 +25,158 @@
   <main>
     <section class="hero">
       <div class="hero-texto">
-        <p class="selo">Open source · Windows e Linux · v0.1 prévia</p>
-        <h1>Monte um laboratório de ESP32 inteiro no seu PC.</h1>
-        <p class="sub">Vários microcontroladores, protoboard, peças e uma rede com IP de verdade —
-          num único executável, sem nuvem e sem assinatura. E um agente de IA que monta tudo
-          na sua frente, com o cursor dele na tela.</p>
+        <p class="selo">Open source · Windows e Linux · prévia</p>
+        <h1>Monte um laboratório de microcontroladores no seu PC.</h1>
+        <p class="sub">ESP32, Arduino Uno e Raspberry Pi Pico rodando o firmware de verdade, numa
+          protoboard com peças que reagem aos pinos e numa rede virtual com IP. Num único
+          executável, sem nuvem e sem assinatura. E um agente de IA que monta e roda tudo na sua
+          frente, com o cursor dele na tela.</p>
         <div class="botoes">
-          <a class="botao principal" href="#baixar">Baixar</a>
+          <a class="botao principal" href="#usar">Como usar</a>
           <a class="botao" href="https://github.com/adelson70/emulador-microcontrolador">Ver o código</a>
         </div>
       </div>
       <figure class="hero-img">
-        <img src="img/bancada-agente-1010.webp" srcset="img/bancada-agente-505.webp 505w, img/bancada-agente-1010.webp 1010w"
-             sizes="(max-width: 900px) 100vw, 60vw" width="1010" height="430"
-             alt="Bancada com placa ESP32, protoboard, LED, resistor e sensor DHT22; o cursor laranja do agente de IA está desenhando um fio azul.">
-        <figcaption>O cursor laranja é o agente de IA ligando um fio, ao vivo.</figcaption>
+        <img src="img/bancada-uno-800.webp" srcset="img/bancada-uno-800.webp 800w, img/bancada-uno-1600.webp 1600w"
+             sizes="(max-width: 900px) 100vw, 60vw" width="1600" height="1000" fetchpriority="high"
+             alt="Bancada de um Arduino Uno com LED aceso no D13 e um servo no D9; a serial mostra os ângulos e o cursor laranja do agente de IA clica no botão Executar.">
+        <figcaption>Sketch compilado no app e rodando no Uno emulado. O cursor laranja é o agente de IA clicando em Executar.</figcaption>
       </figure>
     </section>
 
     <section id="o-que-faz" class="bloco">
-      <h2>O que já faz</h2>
+      <h2>O que já funciona</h2>
       <div class="grade">
         <article>
-          <h3>Mapa do laboratório</h3>
-          <p>Coloque ESP32, roteador Wi-Fi, switch, broker MQTT, servidor HTTP, PC, celular e a
-            Internet. Ligue por Wi-Fi ou cabo: cada roteador tem sua sub-rede e entrega IP por DHCP.
-            Clone um ESP32 dez vezes e cada cópia ganha MAC e IP próprios.</p>
+          <h3>Firmware na bancada</h3>
+          <p>O ESP32 (DevKit V1 e S3), o Arduino Uno e o Raspberry Pi Pico rodam o mesmo
+            <code>.bin</code>, <code>.hex</code> ou <code>.uf2</code> que iriam para a placa. O LED
+            acende pelo nível do pino, o servo gira, o botão aperta com o mouse. O ESP32 dá boot pela
+            ROM da Espressif.</p>
         </article>
         <article>
-          <h3>Bancada de verdade</h3>
-          <p>Placa ESP32 DevKit V1 de 30 pinos e protoboard de 830 furos. As peças encaixam nos
-            furos como na vida real: LED, resistor, botão, potenciômetro, buzzer, LED RGB, DHT22,
-            display OLED, sensor ultrassônico, servo, relé e LDR.</p>
+          <h3>Serial, Plotter e Lógica</h3>
+          <p>A UART0 aparece no painel Serial, com envio de texto. O Plotter desenha os números da
+            serial, como no Arduino IDE. A aba Lógica mostra os pinos no tempo e exporta VCD.</p>
+        </article>
+        <article>
+          <h3>Compilar no app</h3>
+          <p>Editor de código próprio e botão Compilar. O <code>arduino-cli</code> é baixado na
+            primeira vez, com a versão do núcleo fixada por projeto e dicas de erro em português.
+            Conferido com o Uno; ESP32 e Pico ainda não.</p>
+        </article>
+        <article>
+          <h3>Rede virtual com firmware real</h3>
+          <p>No Mapa, cada roteador tem sua sub-rede e DHCP. Um ESP32 com firmware real associa ao
+            Wi-Fi, pega IP e pinga o roteador. Broker MQTT, servidor HTTP e PC virtual entram na
+            mesma rede. Uma porta do PC pode ser publicada para um dispositivo.</p>
+        </article>
+        <article>
+          <h3>Modo Simulação</h3>
+          <p>Como no Packet Tracer: os pacotes param no switch e andam um passo por vez, animados no
+            Mapa. Filtre por protocolo (DHCP, ICMP, HTTP, MQTT…) e clique para ver o detalhe.</p>
         </article>
         <article>
           <h3>Avisa antes de queimar</h3>
-          <p>LED sem resistor, curto entre 3V3 e GND, GPIO12 que impede o boot, saída em pino só
-            de entrada, ADC2 usado com Wi-Fi, ECHO de 5 V direto no GPIO, pino solto. O aviso aponta
-            a peça.</p>
+          <p>LED sem resistor, curto entre 3V3 e GND, pino de strapping no nível errado, saída em
+            pino só de entrada, ADC2 com Wi-Fi, ECHO de 5 V direto no GPIO. O aviso aponta a peça.</p>
         </article>
         <article>
-          <h3>Roda firmware de verdade</h3>
-          <p>O ESP32 dá boot pela ROM da Espressif, passa pelo bootloader e roda o seu app — o mesmo
-            <code>.bin</code> que você gravaria na placa. A serial aparece no terminal:</p>
-          <pre><code>$ emulador-mcu rodar app.bin --bootloader bootloader.bin --particoes particoes.bin
-ets Jul 29 2019 12:21:46
-rst:0x1 (POWERON_RESET),boot:0x13 (SPI_FAST_FLASH_BOOT)
-…
-Hello world!</code></pre>
-        </article>
-        <article>
-          <h3>Traz seu projeto do Wokwi</h3>
-          <p>Importe o <code>diagram.json</code> de um projeto do Wokwi: placa, peças, encaixes na
-            protoboard e fios entram na bancada. O que não tem equivalente é listado, nunca some em
-            silêncio. Fritzing, SimulIDE, Arduino IDE e PlatformIO vêm a seguir.</p>
+          <h3>Importa e exporta</h3>
+          <p>Traz o circuito do Wokwi, Fritzing e SimulIDE e o código do Arduino IDE e do
+            PlatformIO. Exporta <code>diagram.json</code> do Wokwi e netlist do KiCad. O que não
+            tem equivalente é listado, nunca some em silêncio.</p>
         </article>
         <article>
           <h3>Tudo local</h3>
-          <p>Um executável para Windows e Linux. Nada de conta, nuvem ou internet para funcionar.
-            O laboratório é um arquivo <code>.json</code> que você versiona no Git e compartilha.</p>
+          <p>A interface vem de dentro do executável, em <code>127.0.0.1</code>. Nada de conta,
+            CDN ou WebAssembly. O laboratório é um arquivo <code>.json</code> que você versiona no
+            Git.</p>
         </article>
       </div>
-      <figure class="largo">
-        <img src="img/mapa-1600.webp" srcset="img/mapa-800.webp 800w, img/mapa-1600.webp 1600w" sizes="(max-width: 1100px) 100vw, 1060px"
-             width="1600" height="900" loading="lazy"
-             alt="Mapa com quatro ESP32 ligados por Wi-Fi a um roteador, que está ligado à Internet e a um broker MQTT; cada ESP32 mostra seu IP 10.0.2.x.">
-        <figcaption>Mapa: quatro ESP32 com IP próprio, roteador, broker MQTT e Internet.</figcaption>
-      </figure>
+      <div class="figuras">
+        <figure class="largo">
+          <img src="img/simulacao-dhcp-800.webp" srcset="img/simulacao-dhcp-800.webp 800w, img/simulacao-dhcp-1600.webp 1600w"
+               sizes="(max-width: 1100px) 100vw, 1060px" width="1600" height="1000" loading="lazy" decoding="async"
+               alt="Mapa com roteador, ESP32, PC virtual, servidor HTTP e Internet; o painel Simulação lista DHCP Discover, Offer, Request e Ack.">
+          <figcaption>Modo Simulação: o DHCP do ESP32 com firmware real, um pacote por passo.</figcaption>
+        </figure>
+        <figure>
+          <img src="img/logica-uno-800.webp" srcset="img/logica-uno-800.webp 800w, img/logica-uno-1600.webp 1600w"
+               sizes="(max-width: 900px) 100vw, 530px" width="1600" height="1000" loading="lazy" decoding="async"
+               alt="Aba Lógica com os traços do D13 piscando e dos pulsos do servo no D9, numa janela de 5 segundos.">
+          <figcaption>Aba Lógica: D13 piscando e os pulsos do servo no D9.</figcaption>
+        </figure>
+        <figure>
+          <img src="img/esp32-serial-800.webp" srcset="img/esp32-serial-800.webp 800w, img/esp32-serial-1600.webp 1600w"
+               sizes="(max-width: 900px) 100vw, 530px" width="1600" height="1000" loading="lazy" decoding="async"
+               alt="Bancada do ESP32 DevKit V1 com LED e resistor no GPIO2; a serial mostra o boot da ROM da Espressif.">
+          <figcaption>ESP32 DevKit V1: o boot pela ROM da Espressif na Serial.</figcaption>
+        </figure>
+      </div>
     </section>
 
     <section id="ia" class="bloco destaque">
       <h2>Peça para a IA montar. E assista.</h2>
-      <p>O emulador tem um servidor <strong>MCP</strong>. Ligue no Claude Code, Codex, Cursor ou outro
-        cliente MCP e peça, por exemplo: <em>“monte 3 ESP32 num roteador com broker MQTT, cada um com
-        um LED no GPIO2 e um DHT22 no GPIO4”</em>. O cursor do agente aparece na tela, vai até cada
-        lugar, encaixa as peças, desenha os fios e explica o que está fazendo. Tudo pode ser
-        desfeito com Ctrl+Z.</p>
+      <p>O emulador tem um servidor <strong>MCP</strong> com 42 ferramentas. Ligue no Claude Code,
+        Codex, Cursor ou outro cliente MCP e peça, por exemplo: <em>“monte um Arduino Uno com um LED
+        no D13 e um servo no D9, compile um pisca-pisca e rode”</em>. O cursor do agente aparece na
+        tela, encaixa as peças, desenha os fios e clica em Compilar e Executar, nos mesmos botões que
+        você usa. Depois ele lê a serial e o estado dos pinos para conferir. Tudo pode ser desfeito
+        com Ctrl+Z.</p>
       <pre><code>claude mcp add emulador -- C:\caminho\emulador-mcu.exe mcp</code></pre>
-      <figure class="largo">
-        <img src="img/agente-fala-1600.webp" srcset="img/agente-fala-800.webp 800w, img/agente-fala-1600.webp 1600w" sizes="(max-width: 1100px) 100vw, 1060px"
-             width="1600" height="900" loading="lazy"
-             alt="O agente de IA mostra um balão dizendo que vai ligar um botão no GPIO15; o painel de atividade lista o que a IA fez.">
-        <figcaption>O agente narra o que vai fazer; o painel “Atividade” mostra o que foi da IA e o que foi seu.</figcaption>
-      </figure>
     </section>
 
-    <section id="baixar" class="bloco">
-      <h2>Baixar</h2>
-      <p class="aviso"><strong>Prévia.</strong> Esta versão monta o laboratório (Mapa, bancada, rede,
-        avisos), importa do Wokwi, funciona com IA pelo MCP e já roda firmware do ESP32 com a serial no
-        terminal. <strong>Ligar o firmware às peças e à tela ainda está em construção</strong> — acompanhe no <a href="https://github.com/adelson70/emulador-microcontrolador/blob/main/docs/08-roteiro.md">roteiro</a>.</p>
+    <section id="usar" class="bloco">
+      <h2>Como usar</h2>
+      <p class="aviso"><strong>Prévia.</strong> O arquivo para baixar ainda é a <code>v0.1.0</code>,
+        anterior ao firmware na bancada, à interface de execução e à rede com firmware. Para ter o
+        que esta página mostra, compile do código até a próxima versão sair.</p>
+      <h3>Compilar do código</h3>
+      <p>Precisa do Rust estável (<code>rustup</code>). Sem Docker, Python ou MSYS2.</p>
+      <pre><code>git clone https://github.com/adelson70/emulador-microcontrolador
+cd emulador-microcontrolador
+cargo build --release -p emulador-mcu</code></pre>
+      <h3>Quatro comandos</h3>
+      <ol class="passos">
+        <li><strong>Abrir</strong> o laboratório no navegador (em <code>127.0.0.1</code>, nada sai do PC):
+          <code>emulador-mcu abrir exemplos/uno-pisca-servo/laboratorio.json</code></li>
+        <li><strong>Rodar</strong> um firmware sem tela, com a serial no terminal:
+          <code>emulador-mcu rodar pisca.hex --chip atmega328p --trace-gpio</code>
+          (ESP32: <code>rodar app.bin --bootloader bootloader.bin --particoes particoes.bin</code>;
+          Pico: <code>--chip rp2040</code>). Na primeira vez o ESP32 baixa as ROMs da Espressif
+          (~5 MB) e confere o SHA-256.</li>
+        <li><strong>Compilar</strong> um sketch Arduino:
+          <code>emulador-mcu compilar meu-sketch --fqbn arduino:avr:uno</code></li>
+        <li><strong>Ligar na IA</strong>: <code>claude mcp add emulador -- /caminho/emulador-mcu mcp</code>
+          e peça o que quiser montar.</li>
+      </ol>
       <div class="downloads">
         <a class="download" href="https://github.com/adelson70/emulador-microcontrolador/releases/latest/download/emulador-mcu-windows-x86_64.zip">
-          <strong>Windows</strong><span>64 bits · .zip</span>
+          <strong>Windows</strong><span>v0.1.0 · 64 bits · .zip</span>
         </a>
         <a class="download" href="https://github.com/adelson70/emulador-microcontrolador/releases/latest/download/emulador-mcu-linux-x86_64.tar.gz">
-          <strong>Linux</strong><span>x86_64 · .tar.gz</span>
+          <strong>Linux</strong><span>v0.1.0 · x86_64 · .tar.gz</span>
         </a>
         <a class="download secundario" href="https://github.com/adelson70/emulador-microcontrolador/releases">
           <strong>Todas as versões</strong><span>notas e arquivos</span>
         </a>
       </div>
-      <h3>Como usar</h3>
-      <ol class="passos">
-        <li>Descompacte e rode <code>emulador-mcu abrir</code> (no Windows, <code>emulador-mcu.exe abrir</code>). O laboratório abre no seu navegador, em <code>127.0.0.1</code> — nada sai do seu PC.</li>
-        <li>Para começar com um exemplo: <code>emulador-mcu abrir exemplos/laboratorio-iot.json</code>.</li>
-        <li>Para rodar um firmware: <code>emulador-mcu rodar app.bin --bootloader bootloader.bin --particoes particoes.bin</code>. Na primeira vez ele baixa as ROMs da Espressif (~5 MB) e confere o SHA-256.</li>
-        <li>Para usar com IA: <code>claude mcp add emulador -- /caminho/emulador-mcu mcp</code> e peça o que quiser montar.</li>
-      </ol>
-      <h3>Compilar do código</h3>
-      <pre><code>git clone https://github.com/adelson70/emulador-microcontrolador
-cd emulador-microcontrolador
-cargo run --release -p emulador-mcu -- abrir exemplos/laboratorio-iot.json</code></pre>
     </section>
 
-    <section class="bloco">
-      <h2>Para onde vai</h2>
-      <ol class="roteiro">
-        <li><strong>Firmware na bancada:</strong> o código roda dentro do laboratório e as peças reagem — LED acende, display mostra, sensor mede.</li>
-        <li><strong>Monitor serial e depuração</strong> na tela, e a IA lendo a serial pelo MCP.</li>
-        <li><strong>Rede de verdade:</strong> o ESP32 emulado fala com a internet e com placas físicas, e quem está na sua rede pode acessá-lo.</li>
-        <li><strong>Importar</strong> também do Fritzing, SimulIDE, Arduino IDE e PlatformIO.</li>
-        <li><strong>Mais microcontroladores:</strong> ESP32-S3/C3, Arduino (AVR), Raspberry Pi Pico.</li>
-      </ol>
-      <p>O projeto é aberto para contribuição. Leia o <a href="https://github.com/adelson70/emulador-microcontrolador/blob/main/CONTRIBUTING.md">CONTRIBUTING</a>
+    <section id="limites" class="bloco">
+      <h2>O que ainda não funciona</h2>
+      <ul class="roteiro">
+        <li>Instaladores (<code>.msi</code>, AppImage, <code>.deb</code>).</li>
+        <li>Ponte com a placa de rede do PC e acesso à internet a partir do firmware (não testados).</li>
+        <li>ESP32-C3 e C6 na bancada (rodam só pela linha de comando); ESP8266, Arduino Mega, Pico W.</li>
+        <li>I2C e SPI de hardware do ESP32 e do AVR não saem nos pinos: displays I2C só por software.</li>
+        <li>ESP-NOW entre ESP32 com firmware real, BLE, mDNS e captura pcap.</li>
+        <li>Importar Velxio, ESP-IDF e KiCad; importar projeto de Uno, Pico ou S3.</li>
+      </ul>
+      <p>Tudo está no <a href="https://github.com/adelson70/emulador-microcontrolador/blob/main/docs/08-roteiro.md">roteiro</a>,
+        com o que foi verificado e o que falta. O projeto é aberto para contribuição: leia o
+        <a href="https://github.com/adelson70/emulador-microcontrolador/blob/main/CONTRIBUTING.md">CONTRIBUTING</a>
         e as <a href="https://github.com/adelson70/emulador-microcontrolador/tree/main/docs">docs</a>.</p>
     </section>
   </main>
