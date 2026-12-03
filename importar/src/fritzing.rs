@@ -11,9 +11,13 @@
 //!   protoboard. Trilhas de alimentação são `W`/`X` (topo) e `Y`/`Z` (base): a polaridade vem de
 //!   para onde a trilha é ligada (GND → `-`, 3V3/VIN → `+`); sem pista, é assumida e avisada.
 //!   Protoboard de mais de 30 colunas é deslocada como no Wokwi.
-//! - ESP32 = peça cujo módulo/título cita "esp32". Os nomes dos pinos vêm do `.fzp` dentro do
-//!   `.fzz` (`<connector id name>`); placa ligada na protoboard vira fios placa → furo (a nossa
-//!   placa fica fora da protoboard).
+//! - Placa = peça cujo módulo/título cita "esp32" (S3/C3/C6 viram as DevKits deles, o resto a
+//!   DevKit V1), "arduino" (Uno; Mega e Nano → Mega e Uno) ou "pico" (Raspberry Pi Pico). Os nomes
+//!   dos pinos vêm do `.fzp` dentro do `.fzz` (`<connector id name>`); placa ligada na protoboard
+//!   vira fios placa → furo (a nossa placa fica fora da protoboard). As placas do **núcleo** do
+//!   Fritzing (o Arduino Uno da biblioteca, por exemplo) não levam o `.fzp` no `.fzz`: sem os
+//!   nomes, as ligações da placa ficam de fora com aviso (a tabela de pinos do fritzing-parts é
+//!   CC-BY-SA e não entra no projeto).
 //! - Peças do núcleo (LED, resistor, botão, potenciômetro, LDR, buzzer) usam ids de conector
 //!   fixos; as de terceiros (DHT22, HC-SR04, SSD1306, servo, relé, LED RGB) usam o nome do pino
 //!   do `.fzp`.
@@ -23,7 +27,7 @@
 //! polaridade das trilhas vêm do que se sabe do formato e estão marcados como suposição nos
 //! avisos. Os testes usam `.fz` escritos pelo projeto.
 
-use crate::construtor::{avisar, criar_esp, criar_peca, ligar};
+use crate::construtor::{avisar, criar_peca, criar_placa, ligar};
 use crate::wokwi::{cor_fio, cor_led, numero_json, ohms};
 use crate::{PecaImportada, Relatorio};
 use laboratorio::catalogo::{normalizar_pino_placa, COLUNAS_PROTOBOARD};
@@ -346,6 +350,61 @@ fn pino_esp(nome: &str) -> Option<&'static str> {
     None
 }
 
+/// Placa do catálogo pelo módulo/título (já em minúsculas): `(tipo, aviso)`.
+fn placa_fz(chave: &str) -> Option<(&'static str, Option<&'static str>)> {
+    if chave.contains("esp32") {
+        let junto: String = chave.chars().filter(|c| c.is_alphanumeric()).collect();
+        let tipo = if junto.contains("esp32s3") {
+            "esp32-s3-devkitc-1"
+        } else if junto.contains("esp32c3") {
+            "esp32-c3-devkitm-1"
+        } else if junto.contains("esp32c6") {
+            "esp32-c6-devkitc-1"
+        } else {
+            "esp32-devkit-v1"
+        };
+        return Some((tipo, None));
+    }
+    if chave.contains("arduino") {
+        if chave.contains("shield") {
+            return None;
+        }
+        if chave.contains("mega") {
+            return Some(("arduino-mega", None));
+        }
+        if chave.contains("leonardo") || chave.contains("micro") || chave.contains("yun") {
+            return None;
+        }
+        if chave.contains("nano") {
+            return Some((
+                "arduino-uno",
+                Some("Arduino Nano importado como Arduino Uno (mesmo ATmega328P; A6/A7 não existem no Uno)"),
+            ));
+        }
+        return Some(("arduino-uno", None));
+    }
+    if chave.contains("raspberry pi pico") || chave.contains("rp2040") || chave.contains("pico") {
+        return Some(("raspberry-pi-pico", None));
+    }
+    None
+}
+
+/// Nome do pino no `.fzp` → pino da placa `tipo`. Tenta o nome inteiro e cada pedaço
+/// (`D13/SCK` → `D13`).
+fn pino_placa(tipo: &str, nome: &str) -> Option<&'static str> {
+    if tipo == "esp32-devkit-v1" {
+        return pino_esp(nome);
+    }
+    let placa = laboratorio::catalogo::placa_de(tipo)?;
+    let inteiro = nome.trim().replace("3.3V", "3V3");
+    placa.normalizar(&inteiro).or_else(|| {
+        inteiro
+            .split(|c: char| !(c.is_alphanumeric() || c == '_'))
+            .filter(|t| !t.is_empty())
+            .find_map(|t| placa.normalizar(t))
+    })
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 enum Bb {
     Terminal { coluna: u32, linha: char },
@@ -410,6 +469,8 @@ pub fn importar(
     let mut nao_importadas = vec![];
     let mut papeis: Vec<Papel> = vec![];
     let (mut tem_placa, mut tem_bb) = (false, false);
+    let mut tipo_placa = "esp32-devkit-v1";
+    let mut placa_sem_fzp = false;
     let titulo_fzp = |i: &Inst| fzp.get(&i.modulo).map(|f| f.0.clone()).unwrap_or_default();
     for i in &insts {
         let rotulo = if i.titulo.is_empty() {
@@ -430,12 +491,17 @@ pub fn importar(
                     tem_bb = true;
                     Papel::Protoboard
                 }
-            } else if chave.contains("esp32") {
+            } else if let Some((tipo, aviso)) = placa_fz(&chave) {
                 if tem_placa {
                     nao_importadas.push(format!("{rotulo}, segunda placa"));
-                    Papel::Ignorada("só a primeira placa vira o ESP32 importado".into())
+                    Papel::Ignorada("só a primeira placa vira o microcontrolador importado".into())
                 } else {
                     tem_placa = true;
+                    tipo_placa = tipo;
+                    placa_sem_fzp = tf.is_empty();
+                    if let Some(a) = aviso {
+                        avisar(&mut avisos, format!("{}: {a}", i.titulo));
+                    }
                     Papel::Placa
                 }
             } else if let Some(t) = tipo_fz(&i.modulo, if tf.is_empty() { &i.titulo } else { &tf })
@@ -451,7 +517,15 @@ pub fn importar(
     if !tem_placa {
         avisar(
             &mut avisos,
-            "o projeto não tem um ESP32 (peça com 'esp32' no nome); foi criado um ESP32 DevKit V1 vazio".into(),
+            "o projeto não tem placa conhecida (ESP32, Arduino Uno/Nano/Mega ou Raspberry Pi Pico no nome); foi criado um ESP32 DevKit V1 vazio".into(),
+        );
+    }
+    let nome_placa =
+        laboratorio::catalogo::tipo_dispositivo(tipo_placa).map_or(tipo_placa, |t| t.nome);
+    if tem_placa && placa_sem_fzp && tipo_placa != "esp32-devkit-v1" {
+        avisar(
+            &mut avisos,
+            format!("o {nome_placa} é da biblioteca do Fritzing e o .fzz não traz os nomes dos pinos dele: as ligações da placa ficam de fora; refaça-as na bancada"),
         );
     }
 
@@ -476,10 +550,10 @@ pub fn importar(
                     .and_then(|f| f.1.get(conector))
                     .map(String::as_str)
                     .unwrap_or(conector);
-                match pino_esp(nome) {
+                match pino_placa(tipo_placa, nome) {
                     Some(p) => Alvo::Ponto(Ponto::Placa(p)),
                     None => {
-                        avisar(avisos, format!("{}: pino '{nome}' ({conector}) não existe no ESP32 DevKit V1; ligação ignorada", i.titulo));
+                        avisar(avisos, format!("{}: pino '{nome}' ({conector}) não existe no {nome_placa}; ligação ignorada", i.titulo));
                         Alvo::Nada
                     }
                 }
@@ -720,8 +794,8 @@ pub fn importar(
         }
     }
 
-    // 8. Cria o ESP32, as peças e os fios.
-    let disp = criar_esp(lab, nome)?;
+    // 8. Cria a placa, as peças e os fios.
+    let disp = criar_placa(lab, tipo_placa, nome)?;
     let mut ids: HashMap<usize, String> = HashMap::new();
     let mut pecas = vec![];
     let mut n_encaixes = 0;
@@ -931,7 +1005,11 @@ mod testes {
         );
         assert_eq!(r.fios, 3);
         // Peça desconhecida listada; fio só da vista esquemática não conta.
-        assert_eq!(r.nao_importadas, vec!["Arduino Uno (ArduinoUnoModuleID)"]);
+        // O Arduino Uno é uma segunda placa: fica de fora.
+        assert_eq!(
+            r.nao_importadas,
+            vec!["Arduino Uno (ArduinoUnoModuleID), segunda placa"]
+        );
         assert_eq!(lab.dispositivo("esp32-1").unwrap().nome, "pisca");
     }
 
@@ -951,6 +1029,98 @@ mod testes {
             .fios
             .iter()
             .any(|f| f.de == "placa:GPIO2" || f.para == "placa:GPIO2"));
+    }
+
+    /// `.fz` com uma placa (módulo/título dados) e um LED ligado por fio do `conector` da placa
+    /// ao ânodo.
+    fn fz_placa(modulo: &str, titulo: &str, conector: &str) -> String {
+        format!(
+            r##"<module><instances>
+  <instance moduleIdRef="{modulo}" modelIndex="20"><title>{titulo}</title>
+   <views><breadboardView><connectors>
+     <connector connectorId="{conector}"><connects><connect connectorId="connector0" modelIndex="30"/></connects></connector>
+   </connectors></breadboardView></views></instance>
+  <instance moduleIdRef="5mmColorLEDModuleID" modelIndex="11"><title>LED1</title>
+   <views><breadboardView><connectors>
+     <connector connectorId="connector1"><connects><connect connectorId="connector1" modelIndex="30"/></connects></connector>
+   </connectors></breadboardView></views></instance>
+  <instance moduleIdRef="WireModuleID" modelIndex="30"><title>Wire1</title>
+   <views><breadboardView><connectors>
+     <connector connectorId="connector0"><connects><connect connectorId="{conector}" modelIndex="20"/></connects></connector>
+     <connector connectorId="connector1"><connects><connect connectorId="connector1" modelIndex="11"/></connects></connector>
+   </connectors></breadboardView></views></instance>
+</instances></module>"##
+        )
+    }
+
+    #[test]
+    fn arduino_mega_com_fzp_e_uno_do_nucleo() {
+        let fzp = r#"<module moduleId="MegaTerceiro"><title>Arduino Mega 2560</title>
+<connectors><connector id="connector57" name="D13 PWM/LED"/></connectors></module>"#;
+        let mut lab = Laboratorio::novo("t");
+        let r = importar(
+            &mut lab,
+            &fz_placa("MegaTerceiro", "Mega", "connector57"),
+            &[fzp.to_string()],
+            None,
+        )
+        .unwrap();
+        assert_eq!(
+            lab.dispositivo(&r.dispositivo).unwrap().tipo,
+            "arduino-mega"
+        );
+        assert!(
+            lab.fios
+                .iter()
+                .any(|f| f.de == "placa:D13" && f.para.ends_with(":A")),
+            "{:?} {:?}",
+            lab.fios,
+            r.avisos
+        );
+        // Uno da biblioteca do Fritzing: sem .fzp, a placa vem certa e as ligações dela não.
+        let mut lab = Laboratorio::novo("t");
+        let r = importar(
+            &mut lab,
+            &fz_placa("arduino_Uno_Rev3(fix)", "Arduino Uno (Rev3)", "connector61"),
+            &[],
+            None,
+        )
+        .unwrap();
+        assert_eq!(lab.dispositivo(&r.dispositivo).unwrap().tipo, "arduino-uno");
+        assert!(lab.fios.is_empty());
+        assert!(
+            r.avisos
+                .iter()
+                .any(|a| a.contains("biblioteca do Fritzing")),
+            "{:?}",
+            r.avisos
+        );
+    }
+
+    #[test]
+    fn placas_pelo_nome() {
+        assert_eq!(
+            placa_fz("esp32-s3-devkitc-1 esp32-s3").unwrap().0,
+            "esp32-s3-devkitc-1"
+        );
+        assert_eq!(
+            placa_fz("esp32 c3 supermini").unwrap().0,
+            "esp32-c3-devkitm-1"
+        );
+        assert_eq!(
+            placa_fz("esp32-devkitc-fz esp32 devkitc").unwrap().0,
+            "esp32-devkit-v1"
+        );
+        assert_eq!(placa_fz("arduino nano (rev3.0)").unwrap().0, "arduino-uno");
+        assert!(placa_fz("arduino nano (rev3.0)").unwrap().1.is_some());
+        assert_eq!(
+            placa_fz("raspberry pi pico").unwrap().0,
+            "raspberry-pi-pico"
+        );
+        assert!(placa_fz("arduino leonardo").is_none());
+        assert!(placa_fz("arduino uno shield").is_none());
+        assert_eq!(pino_placa("arduino-uno", "D13/SCK"), Some("D13"));
+        assert_eq!(pino_placa("raspberry-pi-pico", "GP25"), Some("GP25"));
     }
 
     #[test]

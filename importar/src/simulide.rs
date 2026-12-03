@@ -3,13 +3,15 @@
 //! nenhum código do SimulIDE é usado.
 //!
 //! Limites desta versão (D19):
-//! - O SimulIDE não tem ESP32: o circuito entra num ESP32 vazio e as ligações a microcontroladores
-//!   do SimulIDE (Arduino, AVR, PIC) são listadas em `nao_importadas`/`avisos`.
+//! - Placa: Arduino Uno/Nano/Mega (ou ATmega328P/2560 soltos) viram `arduino-uno`/`arduino-mega`,
+//!   com os pinos pelo nome (`D13`, `A0`, `PB5`); ESP32 vira DevKit V1. Sem placa conhecida (o
+//!   SimulIDE não tem ESP32), o circuito entra num ESP32 vazio; PIC e outros MCUs são listados em
+//!   `nao_importadas`/`avisos`.
 //! - Pinos são lidos pelo nome (`lPin`, `rPin`, `sPin`…); o que não for reconhecido recebe o
 //!   próximo pino livre da peça, na ordem em que aparece, com aviso.
 //! - Sem arquivo real do SimulIDE à mão, os testes usam arquivos escritos pelo projeto.
 
-use crate::construtor::{avisar, criar_esp, criar_peca, ligar};
+use crate::construtor::{avisar, criar_peca, criar_placa, ligar};
 use crate::wokwi::{cor_led, numero_json, ohms};
 use crate::{PecaImportada, Relatorio};
 use laboratorio::Laboratorio;
@@ -135,6 +137,47 @@ fn propriedades(i: &Item, nosso: &str, avisos: &mut Vec<String>) -> Map<String, 
     p
 }
 
+/// Placa do catálogo para um item do SimulIDE: `(tipo, aviso)`. Olha o `itemtype`, o id e os
+/// atributos (o modelo do Arduino/MCU pode vir em qualquer um).
+fn placa_simulide(it: &Item) -> Option<(&'static str, Option<String>)> {
+    let tipo = it.tipo.to_lowercase();
+    let tudo = std::iter::once(it.tipo.as_str())
+        .chain(std::iter::once(it.id.as_str()))
+        .chain(it.attrs.values().map(String::as_str))
+        .collect::<Vec<_>>()
+        .join(" ")
+        .to_lowercase();
+    if tipo.contains("esp32") {
+        return Some(("esp32-devkit-v1", None));
+    }
+    let avr = tipo.contains("arduino") || tipo.contains("mcu") || tipo.contains("avr");
+    if !avr {
+        return None;
+    }
+    if tudo.contains("mega") && !tudo.contains("mega328") && !tudo.contains("mega168") {
+        if tudo.contains("2560") || tudo.contains("arduino") {
+            return Some(("arduino-mega", None));
+        }
+        return None;
+    }
+    if tudo.contains("leonardo") || tudo.contains("32u4") {
+        return None;
+    }
+    if tudo.contains("nano") {
+        return Some((
+            "arduino-uno",
+            Some(format!(
+                "{}: Arduino Nano importado como Arduino Uno (mesmo ATmega328P; A6/A7 não existem no Uno)",
+                it.id
+            )),
+        ));
+    }
+    if tipo.contains("arduino") || tudo.contains("328") {
+        return Some(("arduino-uno", None));
+    }
+    None
+}
+
 fn eh_mcu(t: &str) -> bool {
     let b = t.to_lowercase();
     ["mcu", "arduino", "avr", "pic", "esp32", "stm", "rp2040"]
@@ -204,6 +247,7 @@ pub fn importar(lab: &mut Laboratorio, xml: &str, nome: Option<&str>) -> Result<
     }
     let mut papeis: Vec<(usize, Papel)> = vec![];
     let mut tem_placa = false;
+    let mut tipo_placa = "esp32-devkit-v1";
     for (i, it) in itens.iter().enumerate() {
         let b = it.tipo.to_lowercase();
         let papel = if b == "ground" {
@@ -223,13 +267,20 @@ pub fn importar(lab: &mut Laboratorio, xml: &str, nome: Option<&str>) -> Result<
                     Papel::Ignorada
                 }
             }
-        } else if b.contains("esp32") {
+        } else if let Some((tipo, aviso)) = placa_simulide(it) {
             if tem_placa {
                 nao_importadas.push(format!("{} ({}, segunda placa)", it.id, it.tipo));
-                ignoradas.insert(it.id.clone(), "só a primeira placa vira o ESP32".into());
+                ignoradas.insert(
+                    it.id.clone(),
+                    "só a primeira placa vira o microcontrolador importado".into(),
+                );
                 Papel::Ignorada
             } else {
                 tem_placa = true;
+                tipo_placa = tipo;
+                if let Some(a) = aviso {
+                    avisar(&mut avisos, a);
+                }
                 Papel::Placa
             }
         } else if let Some(t) = tipo_de(&it.tipo) {
@@ -273,7 +324,8 @@ pub fn importar(lab: &mut Laboratorio, xml: &str, nome: Option<&str>) -> Result<
     let normaliza = |pino: &str| -> String {
         match dono(pino) {
             Some((i, _)) => match papeis[i].1 {
-                Papel::No | Papel::Terra | Papel::Fonte(_) | Papel::Placa => {
+                // Nó, terra e fonte são um ponto só; os pinos da placa ficam separados.
+                Papel::No | Papel::Terra | Papel::Fonte(_) => {
                     format!("item:{}", itens[i].id)
                 }
                 _ => pino.to_string(),
@@ -292,12 +344,15 @@ pub fn importar(lab: &mut Laboratorio, xml: &str, nome: Option<&str>) -> Result<
         pai[ra] = rb;
     }
 
-    // Cria o ESP32 e as peças.
-    let disp = criar_esp(lab, nome)?;
+    // Cria a placa e as peças.
+    let disp = criar_placa(lab, tipo_placa, nome)?;
+    let placa = laboratorio::catalogo::placa_de(tipo_placa);
+    let nome_placa =
+        laboratorio::catalogo::tipo_dispositivo(tipo_placa).map_or(tipo_placa, |t| t.nome);
     if !tem_placa {
         avisar(
             &mut avisos,
-            "o SimulIDE não tem ESP32: o circuito foi para um ESP32 DevKit V1 vazio; ligue os fios dele aos pinos que quiser".into(),
+            "sem placa conhecida no circuito (Arduino Uno/Nano/Mega ou ATmega328P/2560; o SimulIDE não tem ESP32): foi para um ESP32 DevKit V1 vazio; ligue os fios dele aos pinos que quiser".into(),
         );
     }
     let mut ids: HashMap<usize, String> = HashMap::new();
@@ -373,10 +428,10 @@ pub fn importar(lab: &mut Laboratorio, xml: &str, nome: Option<&str>) -> Result<
                     usados.entry(i).or_default().push(nosso);
                     Some(Termo::Peca(ids.get(&i)?.clone(), nosso))
                 }
-                Papel::Placa => match laboratorio::catalogo::normalizar_pino_placa(&nome_pino) {
+                Papel::Placa => match placa.and_then(|p| p.normalizar(&nome_pino)) {
                     Some(p) => Some(Termo::Placa(p)),
                     None => {
-                        avisar(avisos, format!("o ESP32 DevKit V1 não tem o pino '{nome_pino}' ({chave}); ligação ignorada"));
+                        avisar(avisos, format!("o {nome_placa} não tem o pino '{nome_pino}' ({chave}); ligação ignorada"));
                         None
                     }
                 },
@@ -423,15 +478,20 @@ pub fn importar(lab: &mut Laboratorio, xml: &str, nome: Option<&str>) -> Result<
             }
         }
     }
-    for it in &itens {
+    for (i, it) in itens.iter().enumerate() {
         if let Some(prog) = attr(it, "Program").or_else(|| attr(it, "Firmware")) {
-            avisar(
-                &mut avisos,
+            let texto = if matches!(papeis[i].1, Papel::Placa) {
+                format!(
+                    "{} aponta para o firmware '{prog}' (não importado: carregue o .hex com firmware_carregar ou compile o código no editor)",
+                    it.id
+                )
+            } else {
                 format!(
                     "{} aponta para o firmware '{prog}' (não importado: é de outro chip)",
                     it.id
-                ),
-            );
+                )
+            };
+            avisar(&mut avisos, texto);
         }
     }
 
@@ -495,27 +555,66 @@ mod testes {
                     || (b == "led-1:K" && a == "placa:GND")),
             "{fios:?}"
         );
-        assert_eq!(r.fios, 2);
+        // o Arduino vira arduino-uno e o D13 vai ao resistor
+        assert_eq!(lab.dispositivo(&r.dispositivo).unwrap().tipo, "arduino-uno");
         assert!(
-            r.nao_importadas.iter().any(|n| n.contains("Arduino-5")),
-            "{:?}",
-            r.nao_importadas
+            fios.iter()
+                .any(|(a, b)| (a == "placa:D13" && b == "resistor-1:1")
+                    || (b == "placa:D13" && a == "resistor-1:1")),
+            "{fios:?}"
         );
-        assert!(r.nao_importadas.iter().any(|n| n.contains("Osc-6")));
+        assert_eq!(r.fios, 3);
+        assert_eq!(r.nao_importadas.len(), 1, "{:?}", r.nao_importadas);
+        assert!(r.nao_importadas[0].contains("Osc-6"));
         assert!(
-            r.avisos.iter().any(|a| a.contains("ligações de Arduino-5")),
+            r.avisos
+                .iter()
+                .any(|a| a.contains("blink.hex") && a.contains("firmware_carregar")),
             "{:?}",
             r.avisos
         );
-        assert!(
-            r.avisos.iter().any(|a| a.contains("blink.hex")),
-            "{:?}",
-            r.avisos
+        assert!(!r.avisos.iter().any(|a| a.contains("não tem ESP32")));
+    }
+
+    #[test]
+    fn mega_nano_e_atmega_solto() {
+        let um = |item: &str, pino: &str| {
+            let xml = format!(
+                r#"<circuit><item itemtype="Resistor" CircId="R-1" />{item}
+<item itemtype="Connector" startpinid="R-1-lPin" endpinid="{pino}" /></circuit>"#
+            );
+            let mut lab = Laboratorio::novo("t");
+            let r = importar(&mut lab, &xml, None).unwrap();
+            let tipo = lab.dispositivo(&r.dispositivo).unwrap().tipo.clone();
+            let de = lab.fios.first().map(|f| format!("{} {}", f.de, f.para));
+            (tipo, de, r.avisos)
+        };
+        let (t, f, _) = um(
+            r#"<item itemtype="Arduino" CircId="Arduino-2" Board="Mega" />"#,
+            "Arduino-2-D13",
         );
+        assert_eq!(t, "arduino-mega");
+        assert!(f.unwrap().contains("placa:D13"));
+        let (t, _, avisos) = um(
+            r#"<item itemtype="Arduino" CircId="Nano-2" />"#,
+            "Nano-2-D2",
+        );
+        assert_eq!(t, "arduino-uno");
+        assert!(avisos.iter().any(|a| a.contains("Nano")), "{avisos:?}");
+        let (t, f, _) = um(
+            r#"<item itemtype="MCU" CircId="mcu-2" name="atmega328" />"#,
+            "mcu-2-PB5",
+        );
+        assert_eq!(t, "arduino-uno");
+        assert!(f.unwrap().contains("placa:D13"));
+        let (t, _, avisos) = um(
+            r#"<item itemtype="MCU" CircId="pic-2" name="pic16f628" />"#,
+            "pic-2-RB0",
+        );
+        assert_eq!(t, "esp32-devkit-v1");
         assert!(
-            r.avisos.iter().any(|a| a.contains("não tem ESP32")),
-            "{:?}",
-            r.avisos
+            avisos.iter().any(|a| a.contains("não tem ESP32")),
+            "{avisos:?}"
         );
     }
 

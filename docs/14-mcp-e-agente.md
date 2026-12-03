@@ -287,7 +287,8 @@ PlatformIO; sketch só com `formato: arduino`).
 - **Adiciona, não substitui.** Cria um microcontrolador novo (nome = pasta ou arquivo do projeto)
   com a bancada importada. A placa segue o projeto: ESP32 DevKit V1, ESP32-S3/C3/C6, Arduino
   Uno (Nano vira Uno), Mega ou Pi Pico (Pico W vira Pico); no Wokwi, `GND.1` = `GND`, `GND.2` =
-  `GND2` (o N-ésimo, se a placa tiver); Fritzing e SimulIDE continuam criando ESP32 DevKit V1.
+  `GND2` (o N-ésimo, se a placa tiver). Fritzing e SimulIDE também escolhem a placa pelo nome
+  (ver abaixo); sem placa conhecida, criam um ESP32 DevKit V1 vazio.
   Placa sem equivalente (ESP8266, S2/H2/P4, Leonardo) é recusada; o que já existe fica. Entra no desfazer como uma ação só. Se der erro no meio,
   o laboratório não muda.
 - Tudo é criado por `peca_adicionar` e `fio_ligar` (`laboratorio::aplicar`): a validação é a mesma
@@ -324,8 +325,12 @@ PlatformIO; sketch só com `formato: arduino`).
 - `moduleIdRef` → catálogo: LED, resistor (`resistance`), botão, potenciômetro, LDR, buzzer pelos
   ids de conector do núcleo; LED RGB, DHT22, HC-SR04, SSD1306, servo e relé (peças de terceiros)
   pelo **nome do pino** no `.fzp` de dentro do `.fzz`.
-- ESP32 = peça cujo módulo ou título cita "esp32"; o nome do pino (`IO2`, `GND`…) vem do `.fzp`.
-  Sem o `.fzp`, o pino sem nome vira aviso.
+- Placa = peça cujo módulo ou título cita "esp32" (`esp32-s3`/`c3`/`c6` → as DevKits deles; o
+  resto → DevKit V1), "arduino" (Mega → Mega; Nano → Uno, com aviso; Leonardo/Micro/shield ficam de
+  fora) ou "pico"/"rp2040" (Pi Pico). O nome do pino (`IO2`, `D13/SCK`, `GP25`…) vem do `.fzp`.
+  Sem o `.fzp`, o pino sem nome vira aviso. As placas da **biblioteca do Fritzing** (o Arduino Uno
+  do núcleo) não levam `.fzp` no `.fzz`: a placa vem certa, mas as ligações dela ficam de fora,
+  com aviso (a tabela de pinos do fritzing-parts é CC-BY-SA e não entra no projeto).
 - Protoboard do Fritzing (`pin12E`) → furo (`e12`); perna ligada direto a furo vira **encaixe**.
   Trilhas `W`/`X` (topo) e `Y`/`Z` (base): a polaridade vem de onde a trilha é ligada (GND → `-`,
   3V3/VIN → `+`); sem pista, é assumida e avisada.
@@ -339,9 +344,13 @@ PlatformIO; sketch só com `formato: arduino`).
 **SimulIDE** (`.sim1`/`.simu`, XML; só o formato, nenhum código do SimulIDE): componentes `Resistor`
 (`Resistance` + `Unit`), `Led` (`Color`), `Ground`, `Node`, fontes de tensão e `Connector`
 (`startpinid`/`endpinid`). Terra e nós viram as redes; cada rede vira fios entre os pontos reais
-(`placa:GND`, `placa:3V3`, pinos de peça). O SimulIDE não tem ESP32: o circuito entra num ESP32
-vazio; ligações a Arduino/AVR/PIC e instrumentos (osciloscópio) vão para `nao_importadas` e
-`avisos`, e o firmware (`Program`) é só citado. Pino não reconhecido recebe o próximo pino livre da
+(`placa:GND`, `placa:3V3`, pinos de peça). Placa: `Arduino` (Uno; Mega e Nano pelo nome ou pelos
+atributos; Nano → Uno com aviso) e `MCU` ATmega328P/2560 viram `arduino-uno`/`arduino-mega`, com o
+pino pelo nome do SimulIDE (`Arduino-5-D13` → `D13`, `PB5` → `D13`); o SimulIDE não tem ESP32,
+então sem placa conhecida o circuito entra num ESP32 vazio. PIC, outros MCUs e instrumentos
+(osciloscópio) vão para `nao_importadas` e `avisos`; o firmware (`Program`) é só citado (carregue o
+`.hex` com `firmware_carregar`). Até 03/12/2026 as ligações aos pinos da placa se perdiam (todos os
+pinos viravam um nó só); corrigido junto. Pino não reconhecido recebe o próximo pino livre da
 peça, com aviso. Também sem arquivo real à mão: os nomes de atributo e de pino são o que se sabe
 do formato.
 

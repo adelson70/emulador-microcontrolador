@@ -17,11 +17,6 @@ pub fn avisar(avisos: &mut Vec<String>, m: String) {
     }
 }
 
-/// Cria um ESP32 DevKit V1 novo e devolve o id.
-pub fn criar_esp(lab: &mut Laboratorio, nome: Option<&str>) -> Result<String, String> {
-    criar_placa(lab, "esp32-devkit-v1", nome)
-}
-
 /// Cria um microcontrolador do catálogo (`arduino-uno`, `esp32-s3-devkitc-1`…) e devolve o id.
 pub fn criar_placa(
     lab: &mut Laboratorio,

@@ -289,7 +289,7 @@ Falta:
 
 - ~~`pecas` não está ligado ao núcleo~~ — ligado em 03/12/2026 (`81ef4ea`) pela `Bancada` do crate `execucao`; ~~sem interface~~ desenhadas ao vivo desde a integração 3 (`9630934`). Tempos do datasheet, sem conferência com hardware; com firmware real só ESP32/AVR/Pico piscando LED e botão (DHT22 e SSD1306 por roteiro). As divergências de catálogo foram resolvidas: relé com 6 pinos, peças que faltavam entraram, `endereco` em texto e buzzer `tipo` são traduzidos na bancada.
 - Peças: UART e 1-Wire genéricos, rolagem por hardware do SSD1306, busy flag do HD44780, SD em SDIO; peças declarativas (JSON/SVG) e editor de pinos; L298N, motor DC, motor de passo, touch; BLE e rádio.
-- Importadores: Velxio (sem formato público documentado), ESP-IDF, KiCad e EasyEDA como origem; guardar o código dos sketches no projeto; trocar os arquivos de teste de Fritzing e SimulIDE por arquivos reais com licença livre. ~~Botão Importar/Exportar na interface~~ — feito na integração 3 (`9630934`).
+- Importadores: Velxio (sem formato público documentado), ESP-IDF, KiCad e EasyEDA como origem; guardar o código dos sketches no projeto; trocar os arquivos de teste de Fritzing e SimulIDE por arquivos reais com licença livre. ~~Fritzing e SimulIDE só criam DevKit V1~~ — escolhem Uno/Mega/Pico/S3/C3/C6 pelo nome (integração 3; Arduino do núcleo do Fritzing vem sem pinos). ~~Botão Importar/Exportar na interface~~ — feito na integração 3 (`9630934`).
 
 ## Fase 5 — Família ESP32 e desempenho
 

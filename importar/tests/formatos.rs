@@ -58,7 +58,9 @@ fn simulide_sim1() {
     let r = importar_arquivo("auto", "simulide/led-resistor.sim1", &mut lab).unwrap();
     assert_eq!(r.formato, "SimulIDE");
     assert_eq!(r.pecas.len(), 2);
-    assert_eq!(r.fios, 2);
+    // LED → resistor, LED → GND e o D13 do Arduino (agora um arduino-uno) → resistor
+    assert_eq!(r.fios, 3);
+    assert_eq!(lab.dispositivo(&r.dispositivo).unwrap().tipo, "arduino-uno");
 }
 
 #[test]
