@@ -2,7 +2,8 @@
 
 Ramo `fase/f2-desktop`. Crate novo `app/desktop` (pacote e executável `emulador-mcu-desktop`),
 membro do workspace. Só mexe em `app/desktop/`, `Cargo.toml` (membro), `Cargo.lock`,
-`.github/workflows/release.yml`, `docs/03` (D3), `docs/11` e este arquivo.
+`.github/workflows/release.yml`, `docs/03` (D3), `docs/11` e este arquivo. Na segunda rodada,
+a pedido do validador, também em `.github/workflows/ci.yml` (dependências do Tauri no Linux).
 
 ## O que foi feito
 
@@ -38,13 +39,23 @@ membro do workspace. Só mexe em `app/desktop/`, `Cargo.toml` (membro), `Cargo.l
   `.rpm`) com `cargo tauri build`, nomes `emulador-mcu-desktop-<versão>-<so>-x86_64.*`. O job
   `build` (CLI `.zip`/`.tar.gz`) continua igual, só ganhou a instalação do WebKitGTK no Linux
   porque `cargo test --workspace` agora compila o `app/desktop`.
-- Docs: D3 em `docs/03` ("Como ficou"), seção "App com janela" em `docs/11`.
+- **`ci.yml`**: os jobs `teste` no Linux (`ubuntu-22.04` e `ubuntu-24.04-arm`) instalam o
+  WebKitGTK 4.1 e as outras bibliotecas do Tauri antes do `cargo`. Sem isso, `clippy`/`test
+  --workspace` quebram no Linux, porque o workspace agora compila o `app/desktop`. O job
+  `desempenho` só compila `-p desempenho` e ficou igual.
+- **Testes do `app/desktop`**: `ler_opcoes` recebe os argumentos por parâmetro (o `main` passa
+  `std::env::args_os().skip(1)`). Testes em `main.rs` (`mod testes`): sem argumentos, arquivo e
+  `--porta` em qualquer ordem, porta inválida, ausente, `0` ou acima de 65535, opção
+  desconhecida, `--help`/`-h` e dois arquivos. `--porta 0` agora é recusada (a mensagem já dizia
+  "de 1 a 65535").
+- Docs: D3 em `docs/03` ("Como ficou"), seção "App com janela" e nota no "CI" em `docs/11`.
 
 ## Como testar
 
 ```
 cargo check -p emulador-mcu-desktop
 cargo clippy -p emulador-mcu-desktop --all-targets -- -D warnings
+cargo test -p emulador-mcu-desktop
 cargo build -p emulador-mcu-desktop
 target/debug/emulador-mcu-desktop exemplos/laboratorio-iot.json --porta 5002
 ```
@@ -76,6 +87,12 @@ Para os instaladores: `cargo install tauri-cli --version "^2"` e, em `app/deskto
   o arquivo da chave ficou e foi apagado à mão. Fechar pela janela não foi testado.
 - `cargo clippy --workspace` e `cargo test --workspace` inteiros: não rodados (disco abaixo de
   6 GB; ver abaixo). Nenhum outro crate mudou.
+- **Segunda rodada (03/12, 14h30–14h51): nada foi compilado.** O C: ficou entre 233 e 287 MB
+  livres o tempo todo (esperei 20 min). Por isso os testes novos de `ler_opcoes`, o `clippy` e o
+  `cargo test` do workspace não rodaram; só `cargo fmt --all -- --check` (limpo) e o `ci.yml`
+  carregado com PyYAML. O `tauri-build` 2.8 embute o manifesto do Windows em todos os alvos
+  (`compile_for_everything`), então o binário de teste deve achar o Common Controls v6, mas isso
+  também não foi conferido.
 - `cargo tauri build` (instaladores) não rodou localmente nem no CI: o `release.yml` só foi
   validado como YAML. Pontos de risco no primeiro uso: AppImage no `ubuntu-22.04`, idiomas do NSIS,
   `-- --locked` repassado ao cargo.
@@ -83,10 +100,6 @@ Para os instaladores: `cargo install tauri-cli --version "^2"` e, em `app/deskto
 
 ## O que falta
 
-- **`ci.yml`** (fora da minha fronteira): os jobs Linux (`ubuntu-22.04` e `ubuntu-24.04-arm`)
-  rodam `clippy`/`test --workspace` e agora precisam de
-  `sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev libssl-dev`
-  antes do cargo — ou `--exclude emulador-mcu-desktop`. Sem isso o CI Linux quebra.
 - **Assinatura de código** (L9): precisa de certificado. Instaladores saem sem assinatura.
 - `SHA256SUMS` dos instaladores (o `release.yml` atual também não gera para a CLI).
 - Juntar CLI e janela num executável só (D3, "Como ficou").

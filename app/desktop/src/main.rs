@@ -13,6 +13,7 @@
 mod menu;
 
 use servidor::App;
+use std::ffi::OsString;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use tauri::{Manager, RunEvent, WebviewUrl, WebviewWindowBuilder};
@@ -36,18 +37,20 @@ pub(crate) struct Estado {
     chave_em_arquivo: Mutex<Option<servidor::sessao::ArquivoChave>>,
 }
 
+#[derive(Debug, PartialEq)]
 struct Opcoes {
     arquivo: Option<PathBuf>,
     /// `None`: a padrão, ou qualquer porta livre se ela estiver ocupada.
     porta: Option<u16>,
 }
 
-fn ler_opcoes() -> Result<Opcoes, String> {
+/// Lê os argumentos (sem o nome do programa). Recebe-os por parâmetro para dar para testar.
+fn ler_opcoes(args: impl IntoIterator<Item = OsString>) -> Result<Opcoes, String> {
     let mut opcoes = Opcoes {
         arquivo: None,
         porta: None,
     };
-    let mut args = std::env::args_os().skip(1);
+    let mut args = args.into_iter();
     while let Some(a) = args.next() {
         match a.to_str() {
             Some("--porta") => {
@@ -55,6 +58,7 @@ fn ler_opcoes() -> Result<Opcoes, String> {
                 let p = v
                     .to_str()
                     .and_then(|s| s.parse::<u16>().ok())
+                    .filter(|&p| p != 0)
                     .ok_or("--porta precisa de um número de 1 a 65535")?;
                 opcoes.porta = Some(p);
             }
@@ -140,7 +144,7 @@ fn abrir_janela(handle: &tauri::AppHandle, estado: &Estado) -> tauri::Result<()>
 }
 
 fn main() {
-    let opcoes = match ler_opcoes() {
+    let opcoes = match ler_opcoes(std::env::args_os().skip(1)) {
         Ok(o) => o,
         Err(e) => {
             eprintln!("{e}");
@@ -183,4 +187,50 @@ fn main() {
             }
         }
     });
+}
+
+#[cfg(test)]
+mod testes {
+    use super::*;
+
+    fn ler(args: &[&str]) -> Result<Opcoes, String> {
+        ler_opcoes(args.iter().map(OsString::from))
+    }
+
+    #[test]
+    fn sem_argumentos_usa_padrao() {
+        assert_eq!(
+            ler(&[]),
+            Ok(Opcoes {
+                arquivo: None,
+                porta: None
+            })
+        );
+    }
+
+    #[test]
+    fn arquivo_e_porta_em_qualquer_ordem() {
+        let esperado = Ok(Opcoes {
+            arquivo: Some(PathBuf::from("lab.json")),
+            porta: Some(5002),
+        });
+        assert_eq!(ler(&["lab.json", "--porta", "5002"]), esperado);
+        assert_eq!(ler(&["--porta", "5002", "lab.json"]), esperado);
+    }
+
+    #[test]
+    fn porta_invalida_ou_ausente_e_erro() {
+        assert!(ler(&["--porta"]).is_err());
+        assert!(ler(&["--porta", "abc"]).is_err());
+        assert!(ler(&["--porta", "0"]).is_err());
+        assert!(ler(&["--porta", "70000"]).is_err());
+    }
+
+    #[test]
+    fn opcao_desconhecida_ajuda_e_dois_arquivos_sao_erro() {
+        assert!(ler(&["--janela"]).unwrap_err().contains("--janela"));
+        assert!(ler(&["--help"]).unwrap_err().starts_with("uso:"));
+        assert!(ler(&["-h"]).is_err());
+        assert!(ler(&["a.json", "b.json"]).is_err());
+    }
 }

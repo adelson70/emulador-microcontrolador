@@ -87,6 +87,12 @@ Workflow `.github/workflows/ci.yml` (em todo pull request e em todo push na `mai
 | `teste (windows-x86_64)` | `windows-latest` (x86_64) | `fmt`, `clippy -D warnings`, `cargo test --workspace` com `EMULADOR_EXIGIR_ROM=1` |
 | `teste (linux-x86_64)` | `ubuntu-22.04` (x86_64) | idem (baseline glibc 2.35) |
 | `teste (linux-arm64)` | `ubuntu-24.04-arm` | idem; valida o JIT AArch64 do esp32sim |
+
+Os jobs `teste` no Linux instalam antes o WebKitGTK 4.1 e o que o Tauri pede
+(`libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev libssl-dev`): o
+workspace inclui o `app/desktop`, e `clippy`/`test --workspace` compilam ele. O job `desempenho`
+só compila `-p desempenho` e não precisa disso.
+
 | `desempenho (...)` | os mesmos três | `desempenho medir` em release; publica `resultado-desempenho.json` como artefato e falha se algum cenário piorar mais de 10% contra o perfil `ci-<so>-<arquitetura>` de [`desempenho/linha-de-base.json`](desempenho/linha-de-base.json) ([13](13-laboratorio-e-desempenho.md), seção 6) |
 | `release` | os três acima + `windows-11-arm` | pacotes da tabela acima, `SHA256SUMS`, rascunho de release (`release.yml`) |
 | `interface` | `ubuntu-22.04` | teste da interface pelo **Obscura** via CDP (nunca Chrome headless); a fazer |
