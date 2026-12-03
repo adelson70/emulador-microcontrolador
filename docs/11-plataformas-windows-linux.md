@@ -152,6 +152,10 @@ a janela já com a chave da sessão. Nada passa por navegador externo nem pela l
   mão). Mudou o logo, rode de novo.
 - Assinatura de código (Authenticode no Windows, GPG no Linux) ainda não: precisa de certificado
   (L9 de [06](06-lacunas-e-pendencias.md)). Sem ela, o SmartScreen avisa na primeira execução.
+  Decisão do dono em 03/12/2026: publicar sem assinatura até ter certificado.
+- Os pacotes só saem no CI do GitHub (repo público: runners padrão sem custo de minutos), nunca na
+  máquina de quem desenvolve. Para conferir o build sem publicar: `gh workflow run release.yml -f
+  tag=vX.Y.Z -f publicar=false` — os pacotes ficam como artefato do CI por 7 dias, sem release nem tag.
 
 ## Como desenvolvemos no dia a dia
 

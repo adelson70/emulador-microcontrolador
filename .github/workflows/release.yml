@@ -3,6 +3,8 @@
 # - job `desktop`: o app com janela (Tauri 2, app/desktop) pelo bundler do Tauri:
 #   Windows .msi e .exe (NSIS); Linux AppImage, .deb e .rpm. Sem assinatura de código ainda.
 # Dispara ao enviar uma tag v* (ex.: git tag v0.1.0 && git push origin v0.1.0) ou manualmente.
+# Manual com publicar=false: só gera os pacotes e guarda como artefato do CI (7 dias), sem criar
+# release nem tag — serve para conferir o build do Tauri. Repo público: runners padrão não gastam minutos.
 name: release
 
 on:
@@ -13,6 +15,10 @@ on:
       tag:
         description: "Tag da release (ex.: v0.1.0)"
         required: true
+      publicar:
+        description: "Anexar à release (false = só artefato do CI, para testar o build)"
+        type: boolean
+        default: true
 
 permissions:
   contents: write
@@ -62,12 +68,20 @@ jobs:
             echo "ARQUIVO=$pasta.tar.gz" >> "$GITHUB_ENV"
           fi
       - name: Anexar à release
+        if: github.event_name == 'push' || inputs.publicar
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release view "$TAG" > /dev/null 2>&1 || gh release create "$TAG" --title "$TAG" --notes-file .github/notas-release.md --latest || true
           gh release upload "$TAG" "$ARQUIVO" --clobber
+      - name: Guardar como artefato (teste)
+        if: github.event_name == 'workflow_dispatch' && !inputs.publicar
+        uses: actions/upload-artifact@v4
+        with:
+          name: emulador-mcu-${{ matrix.nome }}
+          path: ${{ env.ARQUIVO }}
+          retention-days: 7
 
   desktop:
     strategy:
@@ -116,9 +130,17 @@ jobs:
           ls -l dist
           test -n "$(ls dist)"
       - name: Anexar à release
+        if: github.event_name == 'push' || inputs.publicar
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release view "$TAG" > /dev/null 2>&1 || gh release create "$TAG" --title "$TAG" --notes-file .github/notas-release.md --latest || true
           gh release upload "$TAG" dist/* --clobber
+      - name: Guardar como artefato (teste)
+        if: github.event_name == 'workflow_dispatch' && !inputs.publicar
+        uses: actions/upload-artifact@v4
+        with:
+          name: emulador-mcu-desktop-${{ matrix.nome }}
+          path: dist/*
+          retention-days: 7
