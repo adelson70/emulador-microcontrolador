@@ -9,7 +9,6 @@ decisão do dono do projeto). Ao fechar, mover para "Resolvidas" com data e resu
 |---|---|---|---|
 | L1 | **ESP32 clássico é *early* no esp32sim.** Não sabemos quais periféricos faltam para os exemplos comuns do DevKit V1 (ex.: RMT receive e watchdog não existem; ADC clássico?). | Fase 1: rodar a bateria de exemplos Arduino (Blink, AnalogRead, WiFiClient, WebServer, DHT, SSD1306) e listar o que falha. | medição |
 | L2 | **Desempenho no Windows x86_64.** O JIT do esp32sim gera código só para AArch64 (e wasm); em PC Intel/AMD roda o interpretador de blocos. Não sabemos se chega a tempo real. | Fase 1: medir hello_world e WiFiClient no PC (razão tempo emulado/tempo real). Se < 1×, avaliar backend x86_64 para o JIT (contribuição upstream). Parcial em 03/12/2026 (build **debug**, PC Windows x86_64): hello_world do ESP32 clássico a 0,9–1,0× e do ESP32-S3 a 1,7×. Em release (03/12/2026, Windows x86_64, Ryzen 5 4600G): 1,84× no teto de CPU e 22,2× no hello em laço; falta WiFiClient e Linux/arm64 ([13](13-laboratorio-e-desempenho.md)). | medição parcial |
-| L5 | **Bluetooth LE.** O esp32sim tem controlador BLE em nível de pacote; não sabemos o quanto cobre (Arduino BLE, NimBLE). | Fase 4. | medição |
 | L6 | **Modelo elétrico** (D6): tensão em ADC e brilho de LED com solver resistivo — precisão aceitável para quais circuitos? | Protótipo na fase 2 com 5 circuitos de referência. | medição |
 | L7 | **STM32 / Cortex-M:** usar crate existente de emulação ARM ou escrever núcleo próprio? | Pesquisa quando chegar a v2.x. | decisão |
 | L8 | **Nome e logo definitivos.** "emulador-microcontrolador" é o nome do repositório; o executável se chama `emulador-mcu`. | Dono do projeto. | decisão |
@@ -39,7 +38,9 @@ decisão do dono do projeto). Ao fechar, mover para "Resolvidas" com data e resu
 
 Registrados para responder "faz tudo que a placa real faz?" com honestidade:
 
-- O rádio é virtual: sem alcance, RSSI real, interferência, perda de pacote física.
+- O rádio é virtual: alcance, RSSI, colisão e perda são **modelados** pelo crate `radio`
+  (distância no Mapa, perda de percurso log-distância, sorteio), não medidos; sem multipercurso,
+  desvanecimento, ruído de outros aparelhos nem erro de bit.
 - Consumo de energia, deep sleep com corrente real, brownout por fonte fraca.
 - Ruído e não linearidade do ADC real; tolerância de componentes.
 - Temporização em nível de nanossegundo sob carga (o emulador é preciso em instruções, não em
@@ -54,3 +55,4 @@ Registrados para responder "faz tudo que a placa real faz?" com honestidade:
 | L3 | O esp32sim compila no Windows (MSVC, Rust 1.96) sem mudar nada: só os crates do chip, sem dependência externa nenhuma. Build debug do zero de `mcu-esp32` em 35 s com `-j 2`. Roda o hello_world do ESP32 clássico byte a byte igual à saída de ouro do esp32sim. | 03/12/2026 |
 | L4 | Peças `.wasm` saíram do projeto (D18); o formato de peças do esp-emulator deixa de importar. Peças de terceiros = declarativas (JSON/SVG) ou Rust. | 03/12/2026 |
 | L12 (parcial) | Interface com SVG: bancada com ~1.000 elementos (protoboard + placa + peças + fios) renderiza bem no navegador; medir com 50 peças/100 fios na fase 2. | 03/12/2026 |
+| L5 | O esp32sim emula o controlador BLE **no nível de pacote HCI, sem RF** (`esp_soc::ble::Controller`, atrás da VHCI no ESP32 clássico/S3/C3 e de um remendo do NimBLE no C6; no C3 há ainda um controlador experimental no nível de registrador, `--ble full`). Liga com `enable_ble(elf)` quando o ELF tem os símbolos do controlador; nossa fachada `mcus/esp32` ainda não chama. Só LE, um enlace ACL com o par virtual, MTU 23, sem pareamento nem criptografia de sessão; o esp32sim diz que isso basta para os exemplos Arduino (Bluedroid) — não verificado aqui com firmware. **HCI virtual entre dispositivos é viável** para anúncio/varredura: embrulhando o `Controller` (é `HciController`) dá para ler o que o firmware anuncia na fila `to_peer` do `Link` e entregar os vizinhos com `Session::set_nearby` (viram "LE Advertising Report" ADV_SCAN_IND + SCAN_RSP). Provado em `radio/testes/ble_esp32sim.rs` com dois controladores do esp32sim e o `Ar` decidindo pela distância. Conexão GATT entre dois ESP32 emulados **não** cabe hoje (o relato é "não conectável" e cada controlador só conecta ao par virtual); fica pendente. Ligação com a execução: Onda B ([progresso](progresso/f4-radio.md)). | 03/12/2026 |

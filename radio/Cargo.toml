@@ -1,0 +1,17 @@
+[package]
+name = "radio"
+description = "O \"ar\" compartilhado dos rádios virtuais (LoRa, nRF24, BLE): alcance pela distância no Mapa, perda configurável e colisão"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+# Sem dependências: o crate só trabalha com posições, canais e quadros datados em ns.
+
+[dev-dependencies]
+# Só no teste da ponte BLE: o controlador HCI virtual do esp32sim (o mesmo commit de mcus/esp32).
+esp-soc = { git = "https://github.com/mikroverk/esp32sim", rev = "8d018ca9831631fbd5aa3f0065084d013f851769", default-features = false }
+
+# Testes ficam em testes/ (padrão do projeto), não em tests/.
+[[test]]
+name = "radio"
+path = "testes/radio.rs"

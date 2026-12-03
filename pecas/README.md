@@ -1,6 +1,7 @@
 # pecas — comportamento das peças
 
-Crate sem dependências (só `laboratorio` nos testes). Cada peça reage a **eventos de pino datados
+Crate cuja única dependência é `radio` (o "ar" dos rádios, também sem dependências; `laboratorio`
+só nos testes). Cada peça reage a **eventos de pino datados
 em ns** e devolve o que passa a dirigir. Não conhece o núcleo (`Microcontrolador`): o integrador
 liga as peças ao circuito depois.
 
@@ -29,6 +30,17 @@ liga as peças ao circuito depois.
 
 Veja `docs/progresso/f4-pecas.md` (pinos e propriedades) ou rode
 `cargo run -p pecas --example catalogo`.
+
+## Rádio (`pecas::radio`)
+
+- `Sx1276` (`sx1276`): LoRa por SPI (registradores, FIFO de 256 bytes, TX, RX contínuo e único,
+  CAD sem detecção), DIO0, RSSI/SNR do pacote, RESET.
+- `Nrf24` (`nrf24l01`): SPI (comandos e registradores), FIFOs de 3, 6 pipes, auto-ack com
+  retransmissão (ARD/ARC), PID e duplicatas, carga dinâmica e carga no ACK, IRQ.
+- Trait `PecaRadio`: `tirar_eventos_ar()` (o que o chip fez no ar) e `receber(entrega)` (o que o
+  ar entregou). `BancadaRadio` junta chips e `radio::Ar` e serve de modelo de integração.
+
+Detalhes, limites e como ligar na execução: `docs/progresso/f4-radio.md`.
 
 ## Testar sem o núcleo
 
