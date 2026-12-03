@@ -111,6 +111,14 @@ pub struct Gravacao {
     pub estado_final: Value,
 }
 
+/// Teto do tempo emulado de uma gravação: 1 hora.
+pub const TEMPO_MAXIMO_NS: u64 = 3_600 * 1_000_000_000;
+/// Passo de observação aceito numa gravação lida de arquivo: 10 µs a 1 s.
+pub const PASSO_MINIMO_NS: u64 = 10_000;
+pub const PASSO_MAXIMO_NS: u64 = 1_000_000_000;
+/// Teto de passos do relógio ao reproduzir.
+pub const PASSOS_MAXIMOS: u64 = 10_000_000;
+
 impl Gravacao {
     /// Gravação vazia a partir de um laboratório. O servidor pode usar isto direto
     /// ([`registrar_comando`](Self::registrar_comando), [`registrar_evento`](Self::registrar_evento));
@@ -159,6 +167,23 @@ impl Gravacao {
                 "gravação na versão {} (este emulador lê até a {VERSAO_FORMATO})",
                 g.versao
             ));
+        }
+        // A gravação pode vir de outra pessoa e reproduzir anda passo a passo até o fim: tempo
+        // e passo têm teto (EMU-SA-07).
+        if !(PASSO_MINIMO_NS..=PASSO_MAXIMO_NS).contains(&g.passo_ns) {
+            return Err(format!(
+                "passo_ns vai de {PASSO_MINIMO_NS} a {PASSO_MAXIMO_NS} ns"
+            ));
+        }
+        let fim = g
+            .entradas
+            .iter()
+            .map(|e| e.t_ns)
+            .max()
+            .unwrap_or(0)
+            .max(g.fim_ns);
+        if fim > TEMPO_MAXIMO_NS || fim / g.passo_ns > PASSOS_MAXIMOS {
+            return Err("gravação longa demais (até 1 h de tempo emulado)".into());
         }
         Ok(g)
     }
@@ -225,5 +250,31 @@ pub fn eventos_iguais(a: &Evento, b: &Evento) -> bool {
     match (serde_json::to_value(a), serde_json::to_value(b)) {
         (Ok(x), Ok(y)) => valores_iguais(&x, &y),
         _ => false,
+    }
+}
+
+#[cfg(test)]
+mod testes_limites {
+    use super::*;
+
+    /// Auditoria run-2 (EMU-SA-07): a gravação vem de outra pessoa; tempo emulado e passo têm
+    /// teto (reproduzir anda passo a passo até `fim_ns`).
+    #[test]
+    fn gravacao_com_tempo_fora_do_teto_e_recusada() {
+        let g = Gravacao::nova(Laboratorio::novo("x"), 1_000_000);
+        let base: serde_json::Value = serde_json::from_str(&g.para_json()).unwrap();
+        assert!(Gravacao::de_json(&base.to_string()).is_ok());
+        let com = |campo: &str, v: serde_json::Value| {
+            let mut x = base.clone();
+            x[campo] = v;
+            Gravacao::de_json(&x.to_string())
+        };
+        assert!(com("fim_ns", 4_000_000_000_000_000_000u64.into()).is_err());
+        assert!(com("passo_ns", 1.into()).is_err(), "passo de 1 ns aceito");
+        assert!(com(
+            "entradas",
+            serde_json::json!([{"t_ns": 4_000_000_000_000_000_000u64, "comando": {}}])
+        )
+        .is_err());
     }
 }

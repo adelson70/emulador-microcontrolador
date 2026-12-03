@@ -289,8 +289,11 @@ fn preparar_sketch(pasta: &Path) -> Result<Preparado, String> {
             )
         });
     };
-    // Um .ino só, com outro nome: compila uma cópia com a pasta renomeada.
-    let raiz = std::env::temp_dir().join(format!("emulador-sketch-{}", std::process::id()));
+    // Um .ino só, com outro nome: compila uma cópia com a pasta renomeada. A cópia fica na pasta
+    // de dados do usuário, não no temporário comum a todos no Linux (EMU-SA-11).
+    let raiz = crate::dados::pasta_dados()?
+        .join("tmp")
+        .join(format!("sketch-{}", std::process::id()));
     let destino = raiz.join(principal);
     let _ = std::fs::remove_dir_all(&raiz);
     copiar_pasta(pasta, &destino, 0)?;

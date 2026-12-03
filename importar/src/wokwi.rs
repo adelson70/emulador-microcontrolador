@@ -456,7 +456,8 @@ fn ler_pino_bb(p: &str) -> Option<PinoBb> {
         });
     }
     let metade = antes.chars().last()?;
-    let coluna: u32 = antes[..antes.len() - 1].parse().ok()?;
+    // corta pelo tamanho do caractere: um nome de pino de arquivo pode terminar em multibyte
+    let coluna: u32 = antes[..antes.len() - metade.len_utf8()].parse().ok()?;
     let mut cs = depois.chars();
     let linha = cs.next()?;
     let ok = cs.next().is_none()
@@ -858,6 +859,15 @@ pub fn importar(
 
 #[cfg(test)]
 mod testes {
+    /// Auditoria run-2: nome de pino de arquivo terminado em caractere multibyte não derruba
+    /// a importação (fatiar por byte dava panic).
+    #[test]
+    fn pino_com_multibyte_nao_derruba() {
+        for p in ["pin12é", "3é", "é", "bb1:12é.a", "bb1:3é.a"] {
+            let _ = ler_pino_bb(p);
+        }
+    }
+
     use super::*;
 
     #[test]

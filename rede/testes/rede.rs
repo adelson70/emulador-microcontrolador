@@ -898,3 +898,34 @@ fn udp_publicado_limita_remetentes_distintos() {
     }
     assert_eq!(recebidos, MAX_REMETENTES_UDP + 1);
 }
+
+/// Auditoria run-2 (EMU-SA-09): a fila de quadros atrasados tem teto, e atraso/variação
+/// absurdos (de um laboratório de arquivo) não estouram a conta nem prendem quadros para sempre.
+#[test]
+fn fila_de_atrasados_tem_teto() {
+    let mut r = rede(Modo::Isolada);
+    let p = r.conectar(mac(1), TipoPorta::Wifi);
+    r.definir_falha(
+        p,
+        Some(rede::Falha {
+            perda: 0.0,
+            atraso_us: u64::MAX / 2,
+            variacao_us: u64::MAX,
+        }),
+    );
+    let mut q = vec![0xff; 6];
+    q.extend_from_slice(&mac(1));
+    q.extend_from_slice(&[0x08, 0x00]);
+    q.extend_from_slice(&[0u8; 46]);
+    for t in 0..10_000u64 {
+        r.enviar(p, &q, t);
+    }
+    assert!(
+        r.atrasados_pendentes() <= rede::ATRASADOS_MAX,
+        "{} quadros retidos",
+        r.atrasados_pendentes()
+    );
+    // com o teto de 10 s por parcela, tudo sai em até 20 s
+    r.avancar(21_000_000);
+    assert_eq!(r.atrasados_pendentes(), 0);
+}

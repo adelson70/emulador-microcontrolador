@@ -82,12 +82,16 @@ impl Resposta {
 
 type Tratador = Box<dyn FnMut(&Requisicao) -> Option<Resposta> + Send>;
 
+/// Quantas requisições o servidor guarda em `requisicoes` (as mais recentes). O cliente pode ser
+/// uma máquina da LAN numa porta publicada: o registro não pode crescer sem fim (EMU-SA-10).
+pub const REGISTRO_MAX: usize = 256;
+
 /// Servidor com rotas fixas e, opcionalmente, um tratador que decide primeiro.
 pub struct ServidorHttp {
     rotas: BTreeMap<String, Resposta>,
     tratador: Option<Tratador>,
     parciais: BTreeMap<u64, Vec<u8>>,
-    /// Tudo que chegou, para o teste ou o painel conferir.
+    /// As últimas [`REGISTRO_MAX`] requisições, para o teste ou o painel conferir.
     pub requisicoes: Vec<Requisicao>,
 }
 
@@ -208,6 +212,9 @@ impl AppTcp for ServidorHttp {
                 self.parciais.remove(&conexao);
                 let resp = self.responder(&req);
                 let head = req.metodo == "HEAD";
+                if self.requisicoes.len() >= REGISTRO_MAX {
+                    self.requisicoes.remove(0);
+                }
                 self.requisicoes.push(req);
                 vec![Saida {
                     conexao,
@@ -251,6 +258,21 @@ mod testes {
         let r = s.dados(2, b"GET /x HTTP/1.1\r\n\r\n");
         assert!(String::from_utf8_lossy(&r[0].bytes).starts_with("HTTP/1.1 404"));
         assert_eq!(s.requisicoes.len(), 2);
+    }
+
+    /// Auditoria run-2 (EMU-SA-10): o registro de requisições tem teto (o cliente pode ser uma
+    /// máquina da LAN numa porta publicada, ou o firmware).
+    #[test]
+    fn registro_de_requisicoes_tem_teto() {
+        let mut s = ServidorHttp::novo().rota("/", "text/plain", b"ola");
+        for c in 0..(REGISTRO_MAX as u64 + 100) {
+            s.dados(c, b"GET / HTTP/1.1\r\n\r\n");
+        }
+        assert!(
+            s.requisicoes.len() <= REGISTRO_MAX,
+            "{}",
+            s.requisicoes.len()
+        );
     }
 
     #[test]

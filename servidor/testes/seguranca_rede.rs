@@ -4,6 +4,8 @@
 
 use laboratorio::Laboratorio;
 use rede::{ConfigRede, Modo, Rede, TipoPorta};
+use serde_json::json;
+use servidor::{App, Ator};
 use std::time::Duration;
 
 const PASSO_US: u64 = 5_000;
@@ -90,4 +92,98 @@ async fn sem_bloqueio_o_firmware_alcanca_a_api_pelo_nat() {
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn porta_do_app_bloqueada_no_nat() {
     assert!(!firmware_tenta_gravar_no_pc(true).await);
+}
+
+async fn montar_http(app: &App) {
+    for t in ["roteador-wifi", "servidor-http"] {
+        app.executar(
+            Ator::Usuario,
+            json!({"acao":"dispositivo_adicionar","tipo":t}),
+        )
+        .await
+        .unwrap();
+    }
+    app.executar(
+        Ator::Usuario,
+        json!({"acao":"rede_conectar","a":"servidor-1","b":"roteador-1"}),
+    )
+    .await
+    .unwrap();
+}
+
+async fn publicacoes(app: &App) -> serde_json::Value {
+    app.executar(Ator::Usuario, json!({"acao":"rede_estado"}))
+        .await
+        .unwrap()["dados"]["publicacoes"]
+        .clone()
+}
+
+/// Auditoria run-2 (EMU-SA-05): publicar é consentimento do dono para o laboratório aberto.
+/// Abrir ou criar outro laboratório não reabre a publicação no dispositivo de mesmo id do
+/// arquivo novo (os ids padrão colidem: roteador-1, servidor-1).
+#[tokio::test]
+async fn trocar_de_laboratorio_nao_reabre_publicacao() {
+    let app = App::novo(Laboratorio::novo("a"), None, 4863);
+    montar_http(&app).await;
+    app.executar(
+        Ator::Usuario,
+        json!({"acao":"rede_publicar","dispositivo":"servidor-1","porta":80}),
+    )
+    .await
+    .unwrap();
+    assert_eq!(publicacoes(&app).await[0]["ativa"], true);
+    // outro laboratório, com os mesmos ids
+    app.executar(Ator::Usuario, json!({"acao":"laboratorio_novo","nome":"b"}))
+        .await
+        .unwrap();
+    montar_http(&app).await;
+    let depois = publicacoes(&app).await;
+    assert!(
+        depois.as_array().unwrap().is_empty(),
+        "publicação do laboratório anterior reaberta: {depois}"
+    );
+}
+
+/// Auditoria run-2 (EMU-SA-09): laboratório de arquivo (de outra pessoa) passa pelas mesmas
+/// regras dos comandos: falha de rede até 10 s e Wi-Fi sem vírgula (vai para o esp32sim).
+#[tokio::test]
+async fn laboratorio_de_arquivo_com_rede_invalida_e_recusado() {
+    let dir = std::env::temp_dir().join(format!("emu-sa09-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let mut lab = Laboratorio::novo("x");
+    laboratorio::aplicar(
+        &mut lab,
+        serde_json::from_value(json!({"acao":"dispositivo_adicionar","tipo":"pc-virtual"}))
+            .unwrap(),
+    )
+    .unwrap();
+    laboratorio::aplicar(
+        &mut lab,
+        serde_json::from_value(json!({"acao":"dispositivo_adicionar","tipo":"roteador-wifi"}))
+            .unwrap(),
+    )
+    .unwrap();
+    let base = serde_json::to_value(&lab).unwrap();
+    let casos = [
+        ("pc-1", json!({"falha": {"latencia_ms": 1.0e9}})),
+        (
+            "roteador-1",
+            json!({"wifi": {"ssid": "a,psk=x", "senha": ""}}),
+        ),
+    ];
+    for (id, rede) in casos {
+        let mut v = base.clone();
+        for d in v["dispositivos"].as_array_mut().unwrap() {
+            if d["id"] == id {
+                for (k, x) in rede.as_object().unwrap() {
+                    d["rede"][k] = x.clone();
+                }
+            }
+        }
+        let arq = dir.join("lab.json");
+        std::fs::write(&arq, v.to_string()).unwrap();
+        let r = servidor::ler_arquivo(&arq).await;
+        assert!(r.is_err(), "{id}: aceito");
+    }
+    let _ = std::fs::remove_dir_all(&dir);
 }

@@ -17,6 +17,11 @@ const PINGREQ: u8 = 12;
 const DISCONNECT: u8 = 14;
 /// Maior pacote aceito (MQTT chega a 256 MB; aqui 1 MB basta no laboratório).
 const MAX_PACOTE: usize = 1 << 20;
+/// Tetos de memória do broker (EMU-SA-10): publicações guardadas (as mais recentes), tópicos
+/// com mensagem retida e filtros por cliente. Quem publica pode ser o firmware ou a LAN.
+pub const REGISTRO_MAX: usize = 256;
+pub const RETIDAS_MAX: usize = 1024;
+pub const FILTROS_MAX: usize = 64;
 
 /// Lê o tamanho restante (varint de até 4 bytes). `None` = faltam bytes; `Some(Err)` = inválido.
 fn ler_tamanho(b: &[u8]) -> Option<Result<(usize, usize), ()>> {
@@ -162,9 +167,12 @@ impl Broker {
         if retida {
             if carga.is_empty() {
                 self.retidas.remove(topico);
-            } else {
+            } else if self.retidas.len() < RETIDAS_MAX || self.retidas.contains_key(topico) {
                 self.retidas.insert(topico.to_string(), carga.to_vec());
             }
+        }
+        if self.publicacoes.len() >= REGISTRO_MAX {
+            self.publicacoes.remove(0);
         }
         self.publicacoes.push(Publicacao {
             de: de.to_string(),
@@ -311,7 +319,7 @@ impl Broker {
                 }
                 let cli = self.clientes.get_mut(&con).ok_or(())?;
                 for f in novos {
-                    if !cli.filtros.contains(&f) {
+                    if !cli.filtros.contains(&f) && cli.filtros.len() < FILTROS_MAX {
                         cli.filtros.push(f);
                     }
                 }
@@ -528,6 +536,24 @@ mod testes {
         let s = b.dados(3, &cliente::subscribe(1, "sala/#"));
         assert!(tipos(&s, 3).iter().any(|(t, _)| *t == PUBLISH));
         assert_eq!(b.publicacoes.len(), 1);
+    }
+
+    /// Auditoria run-2 (EMU-SA-10): publicações guardadas, retidas e filtros têm teto.
+    #[test]
+    fn broker_tem_teto_de_memoria() {
+        let mut b = Broker::novo();
+        b.dados(1, &cliente::connect("a", None));
+        for i in 0..(RETIDAS_MAX + 100) {
+            b.dados(1, &cliente::publish_qos0(&format!("t/{i}"), b"x", true));
+            b.dados(1, &cliente::subscribe(1, &format!("f/{i}")));
+        }
+        assert!(
+            b.publicacoes.len() <= REGISTRO_MAX,
+            "{}",
+            b.publicacoes.len()
+        );
+        assert!(b.retidas.len() <= RETIDAS_MAX, "{}", b.retidas.len());
+        assert!(b.clientes[&1].filtros.len() <= FILTROS_MAX);
     }
 
     #[test]

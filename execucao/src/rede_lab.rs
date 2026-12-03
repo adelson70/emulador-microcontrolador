@@ -83,6 +83,9 @@ struct Publicacao {
     porta_pc: u16,
     transporte: Transporte,
     alcance: Alcance,
+    /// MAC do dispositivo quando o dono publicou: outro dispositivo com o mesmo id (de outro
+    /// laboratório ou recriado) não herda a publicação.
+    mac: Mac,
     /// `None` enquanto o dispositivo não está numa rede (é refeita quando ele volta).
     id: Option<(String, IdPublicacao)>,
 }
@@ -185,6 +188,14 @@ fn nome_modo(m: Modo) -> &'static str {
 
 /// Página do servidor HTTP virtual.
 fn pagina_servidor(id: &str, nome: &str) -> String {
+    // o id vem do laboratório (pode ser de outra pessoa): texto, não HTML
+    let esc = |s: &str| {
+        s.replace('&', "&amp;")
+            .replace('<', "&lt;")
+            .replace('>', "&gt;")
+            .replace('"', "&quot;")
+    };
+    let (id, nome) = (esc(id), esc(nome));
     format!(
         "<!doctype html><meta charset=\"utf-8\"><title>{nome}</title>\
          <h1>{nome}</h1><p>Servidor HTTP virtual do laboratório ({id}).</p>"
@@ -307,6 +318,12 @@ impl Interno {
     /// (Re)abre as publicações do dispositivo na rede em que ele está agora.
     fn aplicar_publicacoes(&mut self) {
         let mut pubs = std::mem::take(&mut self.publicacoes);
+        // Publicar é consentimento do dono para aquele dispositivo: MAC diferente é outro.
+        pubs.retain(|p| {
+            self.membros
+                .get(&p.dispositivo)
+                .is_none_or(|m| m.mac == p.mac)
+        });
         for p in pubs.iter_mut() {
             let Some(m) = self.membros.get(&p.dispositivo).cloned() else {
                 p.id = None;
@@ -457,6 +474,12 @@ impl RedeLaboratorio {
                     r.rede.definir_modo(modo);
                 }
             }
+            // Fora do modo Publicada a porta da LAN fecha (definir_modo) e não volta sozinha.
+            if modo != Modo::Publicada {
+                i.publicacoes.retain(|p| {
+                    p.alcance != Alcance::Lan || !deste.iter().any(|(id, _)| *id == p.dispositivo)
+                });
+            }
         }
         // nomes para os eventos
         let mut nomes = BTreeMap::new();
@@ -479,9 +502,9 @@ impl RedeLaboratorio {
                     d.id.as_str(),
                     (
                         rede::Falha {
-                            perda: f.perda_pct / 100.0,
-                            atraso_us: (f.latencia_ms * 1000.0) as u64,
-                            variacao_us: (f.variacao_ms * 1000.0) as u64,
+                            perda: f.perda_pct.clamp(0.0, 100.0) / 100.0,
+                            atraso_us: (f.latencia_ms.clamp(0.0, 10_000.0) * 1000.0) as u64,
+                            variacao_us: (f.variacao_ms.clamp(0.0, 10_000.0) * 1000.0) as u64,
                         },
                         f.desligada,
                     ),
@@ -667,6 +690,7 @@ impl RedeLaboratorio {
             porta_pc: aberta,
             transporte,
             alcance,
+            mac: m.mac,
             id: Some((m.roteador.clone(), id)),
         });
         Ok(aberta)
@@ -689,6 +713,19 @@ impl RedeLaboratorio {
         }
         i.publicacoes = restantes;
         fechou
+    }
+
+    /// Fecha todas as publicações: o laboratório foi trocado (abrir/novo). O consentimento do
+    /// dono valia para o anterior; o arquivo novo não reabre porta (docs/12).
+    pub fn esquecer_publicacoes(&self) {
+        let mut i = self.interno.lock().unwrap();
+        for p in std::mem::take(&mut i.publicacoes) {
+            if let Some((rid, id)) = p.id {
+                if let Some(r) = i.redes.get_mut(&rid) {
+                    r.rede.despublicar(id);
+                }
+            }
+        }
     }
 
     /// Fecha a publicação. `false` se não existia.

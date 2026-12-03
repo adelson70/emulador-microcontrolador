@@ -113,6 +113,9 @@ pub enum Regra {
     },
 }
 
+/// Teto do tempo emulado de uma correção (`duracao_s`): 10 minutos.
+pub const DURACAO_MAXIMA_S: f64 = 600.0;
+
 impl Roteiro {
     pub fn de_json(texto: &str) -> Result<Roteiro, String> {
         let r: Roteiro =
@@ -128,6 +131,10 @@ impl Roteiro {
                 "roteiro na versão {} (este emulador lê até a {VERSAO_ROTEIRO})",
                 r.versao
             ));
+        }
+        // O roteiro vem do professor: o tempo emulado da correção tem teto (EMU-SA-07).
+        if !(r.duracao_s.is_finite() && (0.0..=DURACAO_MAXIMA_S).contains(&r.duracao_s)) {
+            return Err(format!("duracao_s vai de 0 a {DURACAO_MAXIMA_S} segundos"));
         }
         let mut ids = BTreeSet::new();
         for c in &r.checagens {
@@ -626,6 +633,10 @@ fn buscar(
     polaridade: bool,
 ) -> Option<Vec<String>> {
     const MAXIMO: usize = 6;
+    /// Teto de passos da busca (EMU-SA-08): com `passando_por` longo num circuito de muitos
+    /// caminhos a busca seria exponencial; acima disso, a ligação conta como não encontrada.
+    const ORCAMENTO: usize = 100_000;
+    #[allow(clippy::too_many_arguments)]
     fn passo(
         arestas: &[Aresta],
         no: &str,
@@ -634,7 +645,12 @@ fn buscar(
         polaridade: bool,
         visitados: &mut Vec<String>,
         usadas: &mut Vec<usize>,
+        orcamento: &mut usize,
     ) -> bool {
+        if *orcamento == 0 {
+            return false;
+        }
+        *orcamento -= 1;
         if no == destino {
             let ok = match exigir {
                 Some(e) => {
@@ -683,7 +699,7 @@ fn buscar(
             visitados.push(proximo.clone());
             usadas.push(i);
             if passo(
-                arestas, proximo, destino, exigir, polaridade, visitados, usadas,
+                arestas, proximo, destino, exigir, polaridade, visitados, usadas, orcamento,
             ) {
                 return true;
             }
@@ -694,6 +710,7 @@ fn buscar(
     }
     let mut visitados = vec![origem.to_string()];
     let mut usadas = vec![];
+    let mut orcamento = ORCAMENTO;
     passo(
         arestas,
         origem,
@@ -702,6 +719,51 @@ fn buscar(
         polaridade,
         &mut visitados,
         &mut usadas,
+        &mut orcamento,
     )
     .then(|| usadas.iter().map(|&i| arestas[i].id.clone()).collect())
+}
+
+#[cfg(test)]
+mod testes_limites {
+    use super::*;
+
+    /// Auditoria run-2 (EMU-SA-07): o roteiro vem do professor; a duração emulada tem teto.
+    #[test]
+    fn roteiro_com_duracao_fora_do_teto_e_recusado() {
+        let base = include_str!("../../exemplos/aulas/pisca-led-gpio2/roteiro.json");
+        assert!(Roteiro::de_json(base).is_ok());
+        for d in ["1e12", "-1", "1e400"] {
+            let t = base.replace("\"duracao_s\": 3", &format!("\"duracao_s\": {d}"));
+            assert!(Roteiro::de_json(&t).is_err(), "duracao_s {d} aceita");
+        }
+    }
+
+    /// Auditoria run-2 (EMU-SA-08): `passando_por` longo num circuito com muitos caminhos não
+    /// trava a correção (k estágios de 2 resistores em paralelo = 2^k caminhos).
+    #[test]
+    fn busca_de_ligacao_tem_teto() {
+        let k = 22;
+        let mut arestas = vec![];
+        for i in 0..k {
+            for j in 0..2 {
+                arestas.push(Aresta {
+                    id: format!("r{i}_{j}"),
+                    tipo: "resistor".into(),
+                    a: format!("n{i}"),
+                    b: format!("n{}", i + 1),
+                });
+            }
+        }
+        // exige um a mais do que existe no caminho: nenhum caminho serve, a busca varre tudo
+        let exigir = vec!["resistor".to_string(); k + 1];
+        let t = std::time::Instant::now();
+        let r = buscar(&arestas, "n0", &format!("n{k}"), Some(&exigir), false);
+        assert!(r.is_none());
+        assert!(
+            t.elapsed() < std::time::Duration::from_secs(5),
+            "busca levou {:?}",
+            t.elapsed()
+        );
+    }
 }

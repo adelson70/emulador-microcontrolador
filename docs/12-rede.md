@@ -105,6 +105,10 @@ Código em [`rede/`](../rede). Tudo anda por um relógio de simulação em micro
   ARP), e o SYN do PC virtual para o ESP32 ia parar no roteador. Agora só responde pelo próprio
   IP e pelos de fora (teste `roteador_nao_responde_arp_pelo_ip_de_um_vizinho`).
 - Ferramentas e mensagens: ver [docs/14](14-mcp-e-agente.md#rede-e-simulação-fase-3-f3-simulacao).
+- Publicações valem só para o laboratório aberto: abrir ou criar outro descarta todas (EMU-SA-05).
+  Tetos contra firmware ou LAN: servidor HTTP e broker guardam as 256 requisições/publicações mais
+  recentes, 1024 tópicos retidos e 64 filtros por cliente; fila de atraso de 4096 quadros, atraso e
+  variação até 10 s, inclusive vindos de arquivo (EMU-SA-09/10).
 - Limites: uma rede por roteador (sem rota entre roteadores); `ponte` vira NAT; SSID, senha e
   publicações só na memória; o relógio da rede é o maior tempo emulado entre os membros.
 

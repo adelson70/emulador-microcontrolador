@@ -34,6 +34,7 @@ pub use eventos::{EventoPacote, Protocolo};
 pub use gateway::{Alcance, IdPublicacao, MAX_REMETENTES_UDP};
 pub use rede::{
     ConfigRede, Destino80211, ErroRede, Falha, IdEstacao, IdServidor, Modo, Rede, TipoPorta,
+    ATRASADOS_MAX, ATRASO_MAX_US,
 };
 pub use simulacao::{protocolo_de_nome, EstadoEvento, EventoSimulacao};
 pub use switch::Porta;

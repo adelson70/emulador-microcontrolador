@@ -81,6 +81,8 @@ pub fn desempacotar(bytes: &[u8]) -> Result<Laboratorio, String> {
         .ok_or_else(|| format!("o .zip não tem o {ARQUIVO_LAB} (não é um projeto do app)"))?;
     let mut lab: Laboratorio = serde_json::from_slice(&json)
         .map_err(|e| format!("{ARQUIVO_LAB} não é um laboratório válido: {e}"))?;
+    lab.validar_arquivo()
+        .map_err(|e| format!("{ARQUIVO_LAB}: {e}"))?;
     let codigos = zip::extrair_todas(
         bytes,
         |n| n.starts_with("codigo/") && n.ends_with(".ino"),

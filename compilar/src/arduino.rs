@@ -49,6 +49,11 @@ impl Arduino {
     /// Comando do arduino-cli com o ambiente isolado.
     fn comando(&self) -> Command {
         let mut c = Command::new(&self.cli);
+        // Temporários do arduino-cli (pasta de build do sketch) na pasta de dados do usuário, não
+        // no /tmp comum a todos os usuários do Linux (EMU-SA-11).
+        let tmp = self.raiz.join("tmp");
+        let _ = std::fs::create_dir_all(&tmp);
+        c.env("TMPDIR", &tmp).env("TMP", &tmp).env("TEMP", &tmp);
         c.env("ARDUINO_DIRECTORIES_DATA", self.raiz.join("dados"))
             .env("ARDUINO_DIRECTORIES_DOWNLOADS", self.raiz.join("downloads"))
             .env("ARDUINO_DIRECTORIES_USER", self.raiz.join("usuario"))

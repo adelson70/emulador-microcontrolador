@@ -114,6 +114,12 @@ pub struct IdServidor(pub usize);
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct IdEstacao(pub usize);
 
+/// Teto de quadros retidos pela falha de rede (latência/variação) em cada rede. Acima disso o
+/// quadro conta como perdido.
+pub const ATRASADOS_MAX: usize = 4096;
+/// Teto de cada parcela do atraso (latência e variação): 10 s, o mesmo do `rede_falha`.
+pub const ATRASO_MAX_US: u64 = 10_000_000;
+
 /// Falha simulada na saída de uma porta (o que o dispositivo manda): perda e atraso.
 #[derive(Clone, Copy, Debug, PartialEq, Default)]
 pub struct Falha {
@@ -340,6 +346,11 @@ impl Rede {
         (x.wrapping_mul(0x2545_F491_4F6C_DD1D) >> 11) as f64 / (1u64 << 53) as f64
     }
 
+    /// Quantos quadros a falha de rede está segurando (latência/variação).
+    pub fn atrasados_pendentes(&self) -> usize {
+        self.atrasados.len()
+    }
+
     /// Quadros atrasados cujo instante chegou, em ordem.
     fn soltar_atrasados(&mut self, agora_us: u64) -> bool {
         if self.atrasados.is_empty() {
@@ -376,13 +387,23 @@ impl Rede {
                 }
                 return;
             }
-            let extra = if f.variacao_us > 0 {
-                (self.sortear() * (f.variacao_us + 1) as f64) as u64
+            let variacao = f.variacao_us.min(ATRASO_MAX_US);
+            let extra = if variacao > 0 {
+                (self.sortear() * (variacao + 1) as f64) as u64
             } else {
                 0
             };
-            let atraso = f.atraso_us + extra;
+            let atraso = f.atraso_us.min(ATRASO_MAX_US) + extra;
             if atraso > 0 {
+                // Fila cheia (o firmware manda mais do que a falha segura): o quadro se perde,
+                // como num enlace saturado de verdade (EMU-SA-09).
+                if self.atrasados.len() >= ATRASADOS_MAX {
+                    if let Some(mut ev) = classificar(quadro, agora_us) {
+                        ev.resumo = format!("(perdido, fila de atraso cheia) {}", ev.resumo);
+                        self.eventos.registrar(ev);
+                    }
+                    return;
+                }
                 self.ordem_atraso += 1;
                 self.atrasados
                     .push((agora_us + atraso, self.ordem_atraso, porta, quadro.to_vec()));

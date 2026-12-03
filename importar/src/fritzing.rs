@@ -417,8 +417,10 @@ fn ler_pino_bb(c: &str) -> Option<Bb> {
         .trim()
         .strip_prefix("pin")
         .or_else(|| c.trim().strip_prefix("Pin"))?;
-    let letra = r.chars().last()?.to_ascii_uppercase();
-    let n: u32 = r[..r.len() - 1].parse().ok()?;
+    let ultima = r.chars().last()?;
+    let letra = ultima.to_ascii_uppercase();
+    // corta pelo tamanho do caractere: um nome de pino de arquivo pode terminar em multibyte
+    let n: u32 = r[..r.len() - ultima.len_utf8()].parse().ok()?;
     match letra {
         'A'..='J' => Some(Bb::Terminal {
             coluna: n,
@@ -891,6 +893,15 @@ pub fn importar(
 
 #[cfg(test)]
 mod testes {
+    /// Auditoria run-2: nome de pino de arquivo terminado em caractere multibyte não derruba
+    /// a importação (fatiar por byte dava panic).
+    #[test]
+    fn pino_com_multibyte_nao_derruba() {
+        for p in ["pin12é", "3é", "é", "bb1:12é.a", "bb1:3é.a"] {
+            let _ = ler_pino_bb(p);
+        }
+    }
+
     use super::*;
 
     /// LED + resistor na protoboard, ESP32 ligado por fios (um com ponto de dobra), GND na

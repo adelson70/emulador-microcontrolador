@@ -5,6 +5,9 @@
 const ASS_FIM: u32 = 0x0605_4b50;
 const ASS_CENTRAL: u32 = 0x0201_4b50;
 const ASS_LOCAL: u32 = 0x0403_4b50;
+/// Teto do que um zip devolve no total (todas as entradas lidas somadas). O arquivo vem de outra
+/// pessoa: o limite por entrada sozinho não basta (EMU-SA-06).
+pub const TOTAL_MAXIMO: usize = 64 << 20;
 
 fn u16_em(b: &[u8], i: usize) -> Option<usize> {
     b.get(i..i + 2)
@@ -59,6 +62,12 @@ fn entradas(b: &[u8]) -> Result<Vec<Entrada>, String> {
         });
         p += 46 + n + e + c;
     }
+    // Duas entradas no mesmo cabeçalho local = o mesmo conteúdo contado várias vezes.
+    let mut locais: Vec<usize> = v.iter().map(|e| e.local).collect();
+    locais.sort_unstable();
+    if locais.windows(2).any(|w| w[0] == w[1]) {
+        return Err(ruim());
+    }
     Ok(v)
 }
 
@@ -78,6 +87,8 @@ fn ler_entrada(b: &[u8], e: &Entrada, limite: usize) -> Result<Vec<u8>, String> 
     let ini = e.local + 30 + n + x;
     let dados = b.get(ini..ini + e.comprimido).ok_or_else(ruim)?;
     match e.metodo {
+        // guardada: o tamanho real é o comprimido; tem de bater com o declarado
+        0 if e.comprimido != e.tamanho => Err(ruim()),
         0 => Ok(dados.to_vec()),
         8 => miniz_oxide::inflate::decompress_to_vec_with_limit(dados, limite)
             .map_err(|_| format!("não consegui descomprimir '{}'", e.nome)),
@@ -110,11 +121,13 @@ pub fn extrair_todas(
     maximo: usize,
 ) -> Result<Vec<(String, Vec<u8>)>, String> {
     let mut v = vec![];
+    let mut total = 0usize;
     for e in entradas(b)?.into_iter().filter(|e| filtro(&e.nome)) {
         if v.len() >= maximo {
             break;
         }
-        let conteudo = ler_entrada(b, &e, limite)?;
+        let conteudo = ler_entrada(b, &e, limite.min(TOTAL_MAXIMO - total))?;
+        total += conteudo.len();
         v.push((e.nome, conteudo));
     }
     Ok(v)
@@ -252,5 +265,50 @@ mod testes {
         assert_eq!(dados, b"<module/>");
         assert!(extrair(&z, |n| n.ends_with(".x"), 1000).unwrap().is_none());
         assert!(extrair(b"lixo que nao e zip nenhum....", |_| true, 10).is_err());
+    }
+
+    /// Zip com uma entrada guardada de `dados` e `n` registros no diretório central apontando
+    /// para ela, todos declarando `tamanho` bytes descomprimidos.
+    fn sobreposto(dados: &[u8], n: usize, tamanho: u32) -> Vec<u8> {
+        let um = montar_sem_compressao(&[("a.fzp", dados)]);
+        let fim = um.len() - 22;
+        let ini_central = u32_em(&um, fim + 16).unwrap() as usize;
+        let mut central = um[ini_central..fim].to_vec();
+        central[24..28].copy_from_slice(&tamanho.to_le_bytes());
+        let mut z = um[..ini_central].to_vec();
+        let ini = z.len() as u32;
+        for _ in 0..n {
+            z.extend_from_slice(&central);
+        }
+        let tam = (central.len() * n) as u32;
+        z.extend_from_slice(&ASS_FIM.to_le_bytes());
+        z.extend_from_slice(&[0, 0, 0, 0]);
+        z.extend_from_slice(&(n as u16).to_le_bytes());
+        z.extend_from_slice(&(n as u16).to_le_bytes());
+        z.extend_from_slice(&tam.to_le_bytes());
+        z.extend_from_slice(&ini.to_le_bytes());
+        z.extend_from_slice(&0u16.to_le_bytes());
+        z
+    }
+
+    /// Auditoria run-2 (EMU-SA-06): entrada guardada maior que o limite (com tamanho declarado
+    /// pequeno) e entradas sobrepostas não multiplicam a memória.
+    #[test]
+    fn zip_de_terceiros_respeita_os_limites() {
+        let dados = vec![b'x'; 4096];
+        // guardada: declara 1 byte, traz 4 KiB, limite 1 KiB
+        let z = sobreposto(&dados, 1, 1);
+        assert!(
+            extrair_todas(&z, |_| true, 1024, 10).is_err(),
+            "guardada passou do limite"
+        );
+        // 3 registros apontando para o mesmo conteúdo
+        let z = sobreposto(&dados, 3, 4096);
+        let r = extrair_todas(&z, |_| true, 8192, 10);
+        assert!(
+            r.is_err(),
+            "entradas sobrepostas aceitas: {:?}",
+            r.map(|v| v.len())
+        );
     }
 }

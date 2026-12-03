@@ -1149,7 +1149,14 @@ function listaDeMateriais(disp) {
   for (const [chave, n] of [...grupos].sort()) { const [nome, det] = chave.split('|'); linhas.push([n, nome, det]); }
   const fios = estado.fios.filter((f) => f.dispositivo === disp).length;
   if (fios) linhas.push([fios, 'fio jumper', '']);
-  return linhas.map((l) => l.map((c) => /[;"\n]/.test(String(c)) ? `"${String(c).replace(/"/g, '""')}"` : c).join(';')).join('\r\n') + '\r\n';
+  // Célula que começa com = + - @ vira fórmula no Excel/LibreOffice: os nomes vêm do laboratório
+  // (pode ser de outra pessoa), então ganham um apóstrofo na frente.
+  const celula = (c) => {
+    let t = String(c);
+    if (typeof c === 'string' && /^[=+\-@\t\r]/.test(t)) t = `'${t}`;
+    return /[;"\n]/.test(t) ? `"${t.replace(/"/g, '""')}"` : t;
+  };
+  return linhas.map((l) => l.map(celula).join(';')).join('\r\n') + '\r\n';
 }
 async function exportarLocal(formato, disp) {
   if (!vista || vista.tipo !== 'bancada' || vista.dispositivo !== disp) { vista = { tipo: 'bancada', dispositivo: disp }; renderizar(); }

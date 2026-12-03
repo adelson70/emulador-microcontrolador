@@ -190,6 +190,22 @@ pub struct Link {
 }
 
 impl Laboratorio {
+    /// Confere, num laboratório lido de arquivo (que pode vir de outra pessoa), as regras que os
+    /// comandos aplicam ao editar: falha de rede (0-100 %, 0-10 s) e Wi-Fi do roteador (o texto
+    /// vai para a configuração do AP do esp32sim). EMU-SA-09.
+    pub fn validar_arquivo(&self) -> Result<(), String> {
+        for d in &self.dispositivos {
+            if let Some(f) = &d.rede.falha {
+                f.validar()
+                    .map_err(|e| format!("{}: falha de rede: {e}", d.id))?;
+            }
+            if let Some(w) = &d.rede.wifi {
+                w.validar().map_err(|e| format!("{}: Wi-Fi: {e}", d.id))?;
+            }
+        }
+        Ok(())
+    }
+
     pub fn novo(nome: impl Into<String>) -> Self {
         Laboratorio {
             formato: FORMATO.to_string(),

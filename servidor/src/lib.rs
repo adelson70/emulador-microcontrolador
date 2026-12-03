@@ -89,12 +89,25 @@ pub async fn ler_arquivo(caminho: &std::path::Path) -> Result<Laboratorio, Strin
             .map_err(|e| e.to_string())?
             .map_err(|e| format!("{}: {e}", caminho.display()));
     }
+    let tam = tokio::fs::metadata(caminho)
+        .await
+        .map_err(|e| format!("não consegui ler {}: {e}", caminho.display()))?
+        .len();
+    if tam > MAXIMO_JSON {
+        return Err(format!("{} passa do limite de 16 MiB", caminho.display()));
+    }
     let txt = tokio::fs::read_to_string(caminho)
         .await
         .map_err(|e| format!("não consegui ler {}: {e}", caminho.display()))?;
-    serde_json::from_str(&txt)
-        .map_err(|e| format!("{} não é um laboratório válido: {e}", caminho.display()))
+    let lab: Laboratorio = serde_json::from_str(&txt)
+        .map_err(|e| format!("{} não é um laboratório válido: {e}", caminho.display()))?;
+    lab.validar_arquivo()
+        .map_err(|e| format!("{}: {e}", caminho.display()))?;
+    Ok(lab)
 }
+
+/// Teto do laboratório em JSON (o mesmo do `laboratorio.json` dentro do .zip).
+const MAXIMO_JSON: u64 = 16 << 20;
 
 fn eh_zip(p: &std::path::Path) -> bool {
     p.extension()
@@ -415,6 +428,10 @@ impl App {
         };
 
         if let Some(lab) = lab_novo {
+            if matches!(acao, "laboratorio_abrir" | "laboratorio_novo") {
+                // Laboratório trocado: publicações do anterior não passam ao novo (EMU-SA-05).
+                self.sessoes.rede.esquecer_publicacoes();
+            }
             self.atualizar_sessoes(&lab).await;
         }
         if let (Some(foco), Some(estado)) = (foco, estado) {
