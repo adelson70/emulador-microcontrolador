@@ -210,6 +210,14 @@ determinístico e pode ser gravada para reprodução.
 
 **Por quê.** Dor C6 (RTC no tempo do PC e simulação em outro ritmo) e confiança nos testes.
 
+**Estado (03/12/2026, fase 1).** O crate `nucleo` tem o relógio: `Instante` (nanossegundos inteiros
+desde o boot) e `Relogio` (ciclos ⇄ instante, conta inteira, sem `f64`). O trait `Microcontrolador`
+só anda por `executar_ate(Instante)` e todo evento sai datado nele (`EventoPino`). O ESP32
+converte com 240 MHz de referência (`CICLOS_POR_SEGUNDO`) e é determinístico: mesma entrada, mesmos
+eventos (teste `mesma_entrada_mesmos_eventos` e o ouro `blink_gpio_eventos_datados`). O ritmo
+(tempo real ou o mais rápido possível) fica com quem chama; o `rodar` anda o mais rápido que dá.
+Falta: relógio compartilhado entre vários dispositivos e peças (fase 2/3).
+
 ---
 
 ## D14 — Interface com os conceitos do Packet Tracer

@@ -28,6 +28,9 @@ decisão do dono do projeto). Ao fechar, mover para "Resolvidas" com data e resu
 | L24 | **Vários ESP32 no mesmo processo no esp32sim**: estado global, custo de cada instância, compartilhamento de ROM/código entre clones. | Fase 1–3; contribuir upstream ([ES#305](https://github.com/mikroverk/esp32sim/issues/305)). | medição |
 | L25 | **Tinkercad**: existe exportação do circuito em formato aberto (ex.: `.brd`)? Se não, só o código. | Testar uma exportação real. | medição |
 | L26 | **Formato de projeto do Velxio**: estável/documentado? | Ler o código (só para entender o formato; nada copiado — AGPL). | medição |
+| L27 | **UART1 e UART2 do ESP32 não saem pela fachada.** O esp32sim só captura a UART0 (`console.uart0`); `uart_ler(1\|2)` devolve "não suportado". Entrada (`uart_escrever`) funciona nas três. | Ler o buffer de TX das UARTs 1 e 2 no `Bus` do esp32sim (ou PR que exponha a captura) e ligar no `uart_ler`. | medição |
+| L28 | **Pinos dedicados da placa.** `devkit-v1` só define flash e PSRAM; o LED da placa (GPIO2) e o botão BOOT (GPIO0) ainda não são peças nem pinos nomeados. | Fase 2 (bancada): tabela de pinos por placa. | medição |
+| L29 | **ELF com segmentos de flash no ESP32 clássico** usa o bootloader e as partições padrão embutidos (ESP-IDF 5.5.4, 4 MB). Layout com partições próprias (OTA, SPIFFS grande) só entra pela imagem inteira ou pelos três arquivos. | Aceitar `--particoes` junto de ELF quando alguém precisar. | decisão |
 | L21 | **Modo Simulação** com rede real: pacotes da ponte não são determinísticos — pausar o relógio com a LAN real ligada exige *buffer* e aviso. | Fase 3. | decisão |
 | L15 | **Antivírus no Windows** deixa a compilação Arduino muito lenta e pode marcar o emulador (JIT gera código em tempo de execução). | Medir com Defender ligado; documentar exclusão opcional; assinar o executável (L9). | medição |
 | L16 | **ESP8266**: quanto do núcleo Xtensa LX7 do esp32sim serve ao LX106 e se o SDK (NONOS/RTOS/Arduino) usa periféricos muito diferentes. | Pesquisa antes da v2.x. | medição |
@@ -47,6 +50,7 @@ Registrados para responder "faz tudo que a placa real faz?" com honestidade:
 
 | # | Resolução | Data |
 |---|---|---|
+| L1 (parcial) | O ELF de app passou a ser aceito (fase 1, `f1-nucleo`): só RAM roda direto; com flash vira imagem de app. A flash persiste em arquivo e o trace de GPIO sai datado. Falta ainda a bateria de exemplos Arduino. | 03/12/2026 |
 | L3 | O esp32sim compila no Windows (MSVC, Rust 1.96) sem mudar nada: só os crates do chip, sem dependência externa nenhuma. Build debug do zero de `mcu-esp32` em 35 s com `-j 2`. Roda o hello_world do ESP32 clássico byte a byte igual à saída de ouro do esp32sim. | 03/12/2026 |
 | L4 | Peças `.wasm` saíram do projeto (D18); o formato de peças do esp-emulator deixa de importar. Peças de terceiros = declarativas (JSON/SVG) ou Rust. | 03/12/2026 |
 | L12 (parcial) | Interface com SVG: bancada com ~1.000 elementos (protoboard + placa + peças + fios) renderiza bem no navegador; medir com 50 peças/100 fios na fase 2. | 03/12/2026 |

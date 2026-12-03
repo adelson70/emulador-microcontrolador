@@ -1,6 +1,7 @@
 //! Formatos de firmware aceitos e a detecção pelo conteúdo.
 
 use crate::Chip;
+pub use nucleo::FormatoFirmware;
 
 /// Início de uma imagem de app/bootloader do ESP (esptool `elf2image`).
 const MAGICO_IMAGEM: u8 = 0xE9;
@@ -10,25 +11,11 @@ const MAGICO_PARTICOES: [u8; 2] = [0xAA, 0x50];
 pub const DESLOCAMENTO_PARTICOES: usize = 0x8000;
 pub const DESLOCAMENTO_APP: usize = 0x10000;
 
-/// O que um arquivo de firmware contém.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum FormatoFirmware {
-    /// Imagem inteira da flash (`esptool merge_bin`, "firmware.factory.bin"): bootloader,
-    /// partições e app nos seus lugares. Dá boot pela ROM.
-    ImagemFlash,
-    /// Só o app (`firmware.bin`). Gravado em 0x10000; no ESP32-S3 dá boot direto no app.
-    App,
-}
-
-/// Detecta o formato pelo conteúdo. ELF e arquivos desconhecidos são recusados com uma
-/// mensagem que diz o que fazer.
+/// Detecta o formato pelo conteúdo. Arquivo desconhecido é recusado com uma mensagem que diz o
+/// que fazer.
 pub fn detectar(chip: Chip, dados: &[u8]) -> Result<FormatoFirmware, String> {
-    if dados.starts_with(b"\x7fELF") {
-        return Err(
-            "arquivo ELF ainda não é aceito: use o .bin (esptool elf2image) \
-                    ou a imagem inteira da flash (esptool merge_bin)"
-                .into(),
-        );
+    if nucleo::firmware::eh_elf(dados) {
+        return Ok(FormatoFirmware::Elf);
     }
     let particoes = dados.get(DESLOCAMENTO_PARTICOES..DESLOCAMENTO_PARTICOES + 2);
     let app = dados.get(DESLOCAMENTO_APP).copied();
@@ -82,10 +69,11 @@ mod testes {
     }
 
     #[test]
-    fn recusa_elf_e_lixo() {
-        assert!(detectar(Chip::Esp32, b"\x7fELF\x01\x01")
-            .unwrap_err()
-            .contains("ELF"));
+    fn reconhece_elf_e_recusa_lixo() {
+        assert_eq!(
+            detectar(Chip::Esp32, b"\x7fELF\x01\x01"),
+            Ok(FormatoFirmware::Elf)
+        );
         assert!(detectar(Chip::Esp32, b"ola").is_err());
         assert!(detectar(Chip::Esp32, b"").is_err());
     }

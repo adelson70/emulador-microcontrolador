@@ -5,7 +5,8 @@
 //! Para rodar de verdade: `emulador-mcu rodar ...` uma vez (baixa a ROM) ou aponte
 //! `EMULADOR_ROM_DIR` para a pasta com `esp32_rev300_rom.elf`.
 
-use mcu_esp32::{rom, Chip, Esp32, Estado};
+use mcu_esp32::{amostras, rom, Chip, Esp32, Estado, Placa};
+use nucleo::{Instante, Microcontrolador, Nivel};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
@@ -41,7 +42,7 @@ fn hello_world_classico() {
     };
     let dir = pasta("hello-classico");
     let ler = |n: &str| std::fs::read(dir.join(n)).unwrap();
-    let mut mcu = Esp32::novo(Chip::Esp32);
+    let mut mcu = Esp32::da_placa(Placa::buscar("devkit-v1").unwrap());
     mcu.carregar_rom(&rom::ler_verificada(Chip::Esp32, &caminho_rom).unwrap())
         .unwrap();
     mcu.carregar_partes(
@@ -103,4 +104,92 @@ fn hello_world_classico_imagem_flash() {
     assert_eq!(mcu.rodar_por(Duration::from_secs(3)), Estado::Rodando);
     let saida = String::from_utf8_lossy(&mcu.uart_saida()).into_owned();
     assert!(saida.contains("Hello world!"), "{saida}");
+}
+
+/// Flash persistente com firmware real: a primeira execução grava o arquivo; a segunda dá boot
+/// só pelo arquivo, sem receber firmware nenhum.
+#[test]
+fn hello_world_classico_flash_persistente() {
+    let Some(caminho_rom) = rom_ou_pula(Chip::Esp32) else {
+        return;
+    };
+    let rom_elf = rom::ler_verificada(Chip::Esp32, &caminho_rom).unwrap();
+    let dir = pasta("hello-classico");
+    let ler = |n: &str| std::fs::read(dir.join(n)).unwrap();
+    let arquivo = std::env::temp_dir().join(format!("emu-ouro-flash-{}.bin", std::process::id()));
+    let _ = std::fs::remove_file(&arquivo);
+    let placa = Placa::buscar("devkit-v1").unwrap();
+    {
+        let mut mcu = Esp32::da_placa(placa);
+        assert!(!mcu.usar_flash_em_arquivo(&arquivo).unwrap());
+        mcu.carregar_rom(&rom_elf).unwrap();
+        mcu.carregar_partes(
+            &ler("bootloader.bin"),
+            &ler("particoes.bin"),
+            &ler("app.bin"),
+        )
+        .unwrap();
+        assert_eq!(mcu.rodar_por(Duration::from_secs(1)), Estado::Rodando);
+        mcu.persistir().unwrap();
+    }
+    assert_eq!(
+        std::fs::metadata(&arquivo).unwrap().len() as usize,
+        placa.flash_bytes
+    );
+    // Só o arquivo: nem bootloader nem app passados de novo.
+    let mut mcu = Esp32::da_placa(placa);
+    assert!(mcu.usar_flash_em_arquivo(&arquivo).unwrap());
+    mcu.carregar_rom(&rom_elf).unwrap();
+    assert_eq!(mcu.rodar_por(Duration::from_secs(3)), Estado::Rodando);
+    let saida = String::from_utf8_lossy(&mcu.uart_saida()).into_owned();
+    assert!(saida.contains("Hello world!"), "{saida}");
+    std::fs::remove_file(&arquivo).unwrap();
+}
+
+/// Ouro de GPIO: o firmware de amostra (montado à mão em `amostras`, sem ROM) pisca o GPIO2 e
+/// os eventos datados saem idênticos à lista guardada em `testes/blink-gpio/esperado-eventos.txt`
+/// (40 primeiros eventos, uma linha por evento: `<ns> GPIO<n> <alto|baixo>`). `EMULADOR_REGERAR_OURO=1` reescreve o
+/// arquivo (só depois de entender por que o modelo de tempo do chip mudou).
+#[test]
+fn blink_gpio_eventos_datados() {
+    let mut mcu = Esp32::da_placa(Placa::buscar("devkit-v1").unwrap());
+    mcu.carregar(nucleo::Firmware::Arquivo(&amostras::elf_blink(2, 100)))
+        .unwrap();
+    mcu.observar_pinos(true);
+    mcu.executar_ate(Instante::de_ms(1));
+    let atual: String = mcu
+        .eventos_pino()
+        .iter()
+        .take(40)
+        .map(|e| {
+            let nivel = if e.nivel == Nivel::Alto {
+                "alto"
+            } else {
+                "baixo"
+            };
+            format!("{} {} {nivel}\n", e.t.ns(), e.pino)
+        })
+        .collect();
+    let arquivo = pasta("blink-gpio").join("esperado-eventos.txt");
+    if std::env::var_os("EMULADOR_REGERAR_OURO").is_some() {
+        std::fs::create_dir_all(arquivo.parent().unwrap()).unwrap();
+        std::fs::write(&arquivo, &atual).unwrap();
+    }
+    let esperado = std::fs::read_to_string(&arquivo).unwrap();
+    assert_eq!(atual, esperado, "eventos de GPIO mudaram");
+}
+
+/// O `blink.elf` guardado (para rodar na linha de comando) é exatamente o que `amostras` gera.
+#[test]
+fn blink_elf_guardado_confere() {
+    let guardado = std::fs::read(pasta("blink-gpio").join("blink.elf")).unwrap();
+    if std::env::var_os("EMULADOR_REGERAR_OURO").is_some() {
+        std::fs::write(
+            pasta("blink-gpio").join("blink.elf"),
+            amostras::elf_blink(2, 100),
+        )
+        .unwrap();
+        return;
+    }
+    assert_eq!(guardado, amostras::elf_blink(2, 100));
 }
