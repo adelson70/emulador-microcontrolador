@@ -5,18 +5,20 @@ abra o programa, escolha o microcontrolador (ESP32, Arduino Uno ou Raspberry Pi 
 circuito numa **protoboard virtual**, coloque o seu código e rode — com **rede virtual** (Wi-Fi
 com DHCP), monitor serial e componentes (LED, botão, sensores, displays…).
 
-> **Estado (03/12/2026):** prévia em desenvolvimento. O laboratório, o MCP e a execução de
-> firmware funcionam; instaladores, ponte com a placa de rede do PC e vários recursos da v1.0
-> ainda não. O que funciona e o que falta estão abaixo e no [roteiro](docs/08-roteiro.md).
+> **Estado (03/12/2026):** **v1.0.0**. Laboratório, MCP, execução de firmware, rede virtual, modo
+> aula e instaladores para Windows e Linux. Os instaladores ainda não têm assinatura digital. O que
+> falta está abaixo e no [roteiro](docs/08-roteiro.md).
 
 ## Baixar
 
 Site: **https://adelson70.github.io/emulador-microcontrolador/** ·
 [Windows (.zip)](https://github.com/adelson70/emulador-microcontrolador/releases/latest/download/emulador-mcu-windows-x86_64.zip) ·
 [Linux (.tar.gz)](https://github.com/adelson70/emulador-microcontrolador/releases/latest/download/emulador-mcu-linux-x86_64.tar.gz) ·
-[todas as versões](https://github.com/adelson70/emulador-microcontrolador/releases)
+[instaladores e todas as versões](https://github.com/adelson70/emulador-microcontrolador/releases)
 
-A versão para baixar é a `v0.2.1` (prévia): tem tudo o que este README descreve.
+A versão para baixar é a `v1.0.0`. Além do `.zip`/`.tar.gz` (linha de comando + interface no
+navegador), a release traz o app desktop: Windows `.msi` e `-setup.exe`; Linux AppImage, `.deb` e
+`.rpm`. Sem assinatura digital: o Windows mostra o aviso do SmartScreen ("Executar assim mesmo").
 
 Os executáveis são gerados pelo GitHub Actions (`.github/workflows/release.yml`) ao enviar uma tag
 `v*`. O site fica em `site/` e é publicado pelo `.github/workflows/site.yml`.
@@ -112,29 +114,23 @@ live over MCP. Docs are in Brazilian Portuguese for now.*
 - **Importar e exportar.** Importa Wokwi, Fritzing, SimulIDE, Arduino IDE e PlatformIO (o circuito
   entra num ESP32 DevKit V1); exporta `diagram.json` do Wokwi e netlist do KiCad.
 - **Tudo local, sem WebAssembly.** A interface é servida pelo próprio executável em `127.0.0.1`,
-  sem CDN nem conta. Feito para Windows e Linux; o CI (Windows, Linux x86_64 e arm64) está
-  escrito, mas ainda não rodou no GitHub. Até aqui, tudo foi verificado no Windows. O firmware
-  emulado não alcança a API do app pelo NAT da rede virtual (corrigido na auditoria de 03/12/2026).
+  sem CDN nem conta. Os mesmos testes passam no CI em Windows, Linux x86_64 e Linux arm64. O
+  firmware emulado não alcança a API do app pelo NAT da rede virtual.
 
 ## O que ainda não funciona
 
-- Instaladores (`.msi`, AppImage, `.deb`); por enquanto só o `.zip`/`.tar.gz`.
-- Ponte com a placa de rede do PC (só compila; precisa de Npcap/admin) e acesso pela internet a
-  partir do ESP32 com firmware real (não testado).
-- ESP32-C3 e C6 no laboratório (só na CLI `rodar`); ESP8266, Arduino Mega, Pico W.
+- Instaladores sem assinatura digital (falta o certificado; L9 no [docs/06](docs/06-lacunas-e-pendencias.md)).
+- Ponte com a placa de rede do PC: escrita, mas não verificada em hardware (precisa de Npcap/admin).
+- Rede com firmware real além do DHCP/ping: os exemplos `webserver` e `mqtt` e o WiFiClient nunca
+  foram compilados (núcleo ESP32 do arduino-cli não baixado); ESP-NOW e internet com firmware real.
 - I2C/SPI de hardware do ESP32 e TWI/SPI do AVR não saem nos pinos: SSD1306 e LCD só por
-  software; DHT22 com firmware real no ESP32 não funciona ainda.
-- ESP-NOW entre ESP32 com firmware real; BLE; mDNS; pcap.
-- Os exemplos `webserver` e `mqtt` nunca foram compilados (núcleo ESP32 do arduino-cli não
-  baixado).
-- Importar Velxio, ESP-IDF e KiCad; importar projeto de Uno/Pico/S3 (o importador recusa).
-- Desempenho: um ESP32 ocioso gasta ~3 % de um núcleo (meta < 1 %); 20 e 100 ESP32 não medidos.
-- Segurança: a API local exige um segredo por sessão (EMU-SA-02, corrigido em 03/12/2026). Abra a
-  interface pelo `emulador-mcu abrir` (ele já põe a chave na URL); com `--sem-navegador`, use o
-  endereço que ele mostra no terminal. Detalhes em [docs/14](docs/14-mcp-e-agente.md#segurança) e
-  na [auditoria](docs/seguranca/auditoria-03-12-2026.md).
-- Fora desta rodada (próximos): ESP8266, app desktop Tauri e instaladores, JIT/desempenho do
-  núcleo, gravar sessão e modo aula, rádio LoRa/nRF24/BLE.
+  software; DHT22 com firmware real no ESP32 ainda não.
+- mDNS, IPv6, RSSI variável; BLE, LoRa e nRF24 com firmware real.
+- ESP8266 só na linha de comando, sem SDK nem Wi-Fi; Pico W.
+- Importar Velxio, ESP-IDF e KiCad.
+- JIT x86_64 (só o plano; o interpretador já cumpre a meta de ocioso < 1 % de um núcleo).
+- Segurança: abra a interface pelo `emulador-mcu abrir` (ele põe a chave da sessão na URL); com
+  `--sem-navegador`, use o endereço do terminal. Auditorias em [docs/seguranca](docs/seguranca/).
 
 Lista completa e critérios de pronto no [roteiro](docs/08-roteiro.md).
 

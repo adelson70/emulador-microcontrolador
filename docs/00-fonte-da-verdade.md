@@ -114,6 +114,7 @@ antes de abrir arquivos, e abrem só os trechos que o grafo aponta (já previsto
 | R21 | **Importar de mais serviços** (não só Wokwi) | "importar de mais serviços" |
 | R13 | Resolver as **dores de quem usa** os emuladores atuais e fazer as **melhorias que ninguém faz** | "dores de quem usa e melhorias que podem ser feitas e nao sao feitas" |
 | R22 | **Fazer o roteiro inteiro**, com um **agente orquestrador** e **um agente por fase e micro fase** | "preciso que faça tudo! um agente orquestrador e um agente para cada fase e micro fase!" |
+| R23 | **Chegar à v1.0** (03/12/2026). Instaladores **sem assinatura** (não há certificado); gerados só no CI do GitHub; núcleo ESP32 do arduino-cli e testes de rede com firmware real ficam com o dono, em outro ambiente; publicar a `v1.0.0` depois da auditoria | "preciso q implemente tudo ate chegar na v1", "Não tenho; publicar sem assinar", "deixe pendente pq vou continuar em outro ambiente", "SIM" |
 
 ## Como R3 e R4 convivem
 

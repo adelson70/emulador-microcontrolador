@@ -3,7 +3,7 @@ resolver = "2"
 members = ["nucleo", "laboratorio", "servidor", "mcp", "importar", "mcus/esp32", "mcus/esp8266", "app/cli", "app/desktop", "desempenho", "eletrica", "pecas", "mcus/avr", "mcus/rp2040", "compilar", "execucao", "rede", "radio", "sessao"]
 
 [workspace.package]
-version = "0.2.1"
+version = "1.0.0"
 edition = "2021"
 license = "MIT OR Apache-2.0"
 repository = "https://github.com/adelson70/emulador-microcontrolador"

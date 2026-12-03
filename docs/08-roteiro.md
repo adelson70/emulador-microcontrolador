@@ -340,6 +340,13 @@ Falta:
 **Marco v1.0:** fases 1–5 completas, auditoria de segurança feita, instaladores assinados (L9),
 Windows e Linux com os mesmos testes passando.
 
+**v1.0.0 publicada em 03/12/2026** (pedido R23 do [00](00-fonte-da-verdade.md)): auditorias run-1 e
+run-2 feitas e corrigidas; CI verde em Windows, Linux x86_64 e arm64 (739 testes); instaladores
+`.msi`, `-setup.exe`, AppImage, `.deb` e `.rpm` gerados pelo `release.yml`. Desvios aceitos pelo dono:
+instaladores **sem assinatura** (L9 segue aberta); exemplos de rede com firmware real (núcleo ESP32
+do arduino-cli, WiFiClient, webserver, mqtt) e a ponte em hardware ficam para depois; JIT x86_64 só
+planejado; ESP8266 e Pico W fora (fases 6–8).
+
 ## Auditoria de segurança ✅ *03/12/2026* (merge `d776ee3`, commits `e1e1d0e` e `9dd3dcf`)
 
 `security-audit` (Cloudflare, perfil quick) sobre `6b037e3`; resultado em
