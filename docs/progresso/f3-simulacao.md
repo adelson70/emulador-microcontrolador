@@ -23,8 +23,8 @@ Ramo `fase/f3-simulacao`, 03/12/2026. Fase 3 ([docs/12](../12-rede.md), [docs/14
   `index.html`.
 - **Exemplos**: `exemplos/rede-wifi-apsta/` (firmware de teste do esp32sim), `exemplos/webserver/`
   e `exemplos/mqtt/` (sketches Arduino).
-- **Firmware de teste**: `execucao/testes/wifi-apsta-classico/` (esp32sim, Apache-2.0, com
-  `NOTICE.txt`).
+- **Firmware de teste**: `execucao/testes/wifi-apsta-classico/` (exemplo MIT do esp32sim; o binário
+  liga ESP-IDF/Mbed TLS Apache-2.0; avisos em `NOTICE.txt`).
 
 ## Como testar
 
@@ -69,7 +69,7 @@ Manual (feito em 03/12/2026, exe em `%TEMP%`, porta 4922, laboratório `exemplos
   do `Comando`. Falta criar as variantes em `laboratorio/src/comandos.rs` (AGENTS.md), gravar
   SSID/senha e publicações no arquivo e ligar ao `desfazer`.
 - `docs/07` e `THIRD_PARTY_LICENSES`: falta a linha do firmware
-  `execucao/testes/wifi-apsta-classico/` (esp32sim, Apache-2.0; textos em `NOTICE.txt`).
+  `execucao/testes/wifi-apsta-classico/` (exemplo MIT do esp32sim, binário com ESP-IDF/Mbed TLS Apache-2.0; textos em `NOTICE.txt`). *Feito na integração 3.*
 - `docs/09`: novos módulos `execucao/src/rede_lab.rs`, `rede/src/simulacao.rs`,
   `servidor/src/rede_lab.rs`, `app/ui/simulacao.js` e a pasta `exemplos/` com subpastas.
 - `docs/08`: marcar a parte de Simulação/eventos da Fase 3.

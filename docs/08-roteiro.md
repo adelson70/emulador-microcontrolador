@@ -74,7 +74,8 @@ Falta:
   execução, baixar os 3 artefatos e rodar `desempenho adotar`). Até lá a trava de 10 % só publica.
 - UART1/2 sem saída (esp32sim só captura a UART0; L27), pinos nomeados da placa (LED GPIO2, botão
   BOOT; L28), ELF com partições próprias (L29).
-- S3: boot direto no app, ELF e as outras placas só têm teste unitário de tamanho de flash/PSRAM.
+- ~~S3: boot direto no app~~ — teste de ouro na integração 3 (`7f115a0`); ELF do S3 e as outras
+  placas só têm teste unitário de tamanho de flash/PSRAM.
 - Teste de ouro WiFiClient (HTTP 200) e benchmarks de 20 e 100 ESP32 IoT (o esp32sim ainda não
   tem Wi-Fi/MQTT); perfilamento (perf, ETW).
 - ~~Ligar o `nucleo` ao laboratório e ao MCP~~ — feito na integração 2 (`81ef4ea`, crate
@@ -113,8 +114,8 @@ Pronto:
 
 Falta:
 
-- Tauri, bancada na tela, editor Monaco, plotter, aba Lógica, instaladores, exportar PNG/SVG e
-  lista de materiais, interface em pt-BR.
+- ~~Bancada na tela, editor, plotter, aba Lógica~~ — feitos na integração 3 (ver abaixo). Faltam
+  Tauri, instaladores, exportar PNG/SVG e lista de materiais.
 - ~~`eletrica` não está ligado ao `laboratorio`~~ — ligado em 03/12/2026 (`81ef4ea`):
   `execucao/src/bancada.rs` traduz a netlist do laboratório em nós e elementos e resolve a cada
   evento de pino. Fora do escopo do modelo: PNP/MOSFET-P, capacitor, indutor, transitório, diodo
@@ -125,6 +126,44 @@ Falta:
   escritas à mão. O comando `compilar` existe no laboratório/MCP desde `81ef4ea`, mas **nunca
   rodou de verdade** (exige baixar arduino-cli e núcleos); falta na interface.
 - Abrir/importar ESP-IDF e Rust; `projeto.json`/`.zip`.
+
+**Estado (03/12/2026) — integração 3: interface de execução (merge `9630934`, commit `b4609fb`,
+ramo `fase/f2-ui-execucao`).**
+
+Pronto:
+
+- **Barra de execução** na Bancada: `Firmware…` (arquivo em base64 ou caminho/pasta de build),
+  `Compilar` (código do editor), `Executar`, `Pausar`, `Reiniciar`, velocidade (1×, 0,5×, 0,1×,
+  máxima), selo com estado, tempo emulado, firmware e chip.
+- **Painéis de baixo**: Serial (lida com `serial_ler` + `desde`, que não rouba o cursor do agente;
+  envio com LF/CR+LF/nada), Plotter no formato do Arduino IDE, Lógica (traço dos pinos, janela de
+  2 a 30 s, exporta VCD) e Compilação (saída, flash/RAM, dicas) [F2] [F3].
+- **Peças vivas** pelo estado real: LED com brilho, LED RGB, botão (segurar aperta), SSD1306,
+  LCD 16x2/20x4, servo, buzzer, relé, NeoPixel, DHT22, HC-SR04; LED da própria placa (GPIO2, D13,
+  GP25); pino em nível alto fica verde com nível/tensão/modo na dica.
+- Bancada própria do **Arduino Uno** e do **Raspberry Pi Pico** (pinos do catálogo); peças novas
+  desenhadas (NTC, LCD 16x2/20x4, NeoPixel, MPU6050, microSD, relé de 6 pinos).
+- **Editor de código próprio** (`app/ui/editor.js`, sem biblioteca nem CDN, D18) no lugar do
+  Monaco: realce C/C++/Arduino, números de linha, recuo, Ctrl+Enter compila, Ctrl+S guarda por
+  dispositivo, exemplo por placa.
+- Aba **Peça** (propriedades com controle deslizante; vira `peca_ajustar` com firmware rodando);
+  **Importar/Exportar** na barra (Wokwi, Fritzing, SimulIDE, Arduino, PlatformIO; exporta Wokwi e
+  KiCad) [O12].
+- Cursor do agente nas ações de execução (vai até o botão da barra, campo da serial, peça ou
+  pino); comandos do usuário por HTTP; sem WebSocket, a página busca `/api/estado` a cada 0,5 s.
+- Protocolo: `serial_ler.desde`/`fim`, `compilar.codigo`, eventos das ações de execução
+  (`foco.alvo` = `controle`/`peca`/`pino`) — ver [14](14-mcp-e-agente.md).
+- Roteiro de teste no Obscura (`app/ui/testes/rodar-obscura.sh`): 23/23 na integração 3.
+
+Falta (desta parte):
+
+- SSD1306, LCD e NeoPixel com firmware real (o AVR não tem TWI e o I2C do ESP32 não sai nos
+  pinos; desenho conferido injetando estado). WebSocket direto num navegador real, download por
+  `<a download>`, seletor de arquivo, rolagem automática da serial e arrastar com o mouse não
+  foram vistos (limites do Obscura). Compilar ESP32/Pico pelo editor (núcleos não baixados).
+- A aba Lógica amostra o estado publicado (até 10 por segundo): pulsos curtos podem sumir; falta
+  borda com tempo vinda da sessão. Tema escuro da interface (só editor e serial são escuros).
+- O exemplo do editor para S3/C3/C6 ainda é o do DevKit V1 (GPIO2).
 
 **Pronto quando:** o roteiro "5 minutos" da [visão](01-visao-e-objetivos.md) funciona num PC
 Windows limpo **e** num Ubuntu 22.04 limpo, instalando pelo pacote, sem Docker/Python/MSYS2.
@@ -168,13 +207,43 @@ Pronto:
   atrás da feature `ponte` (Npcap/AF_PACKET), com confirmação explícita. Gancho no ESP32:
   `Esp32::rede_ligar`, `rede_quadros_enviados`, `rede_receber_quadro`.
 
+**Estado (03/12/2026) — integração 3: rede ligada à execução e modo Simulação (merge `c6b65a9`,
+commit `d427ed3`, ramo `fase/f3-simulacao`).**
+
+Pronto:
+
+- `execucao/src/rede_lab.rs` (`RedeLaboratorio`): uma `rede::Rede` por roteador Wi-Fi do Mapa,
+  com ESP32, broker MQTT, servidor HTTP, PC virtual e celular da sub-rede; refeita só quando os
+  membros mudam. `McuLigado` ganhou `tem_wifi`/`rede_ligar`/`rede_quadros_enviados`/
+  `rede_receber_quadro`; o ESP32 usa o modo relé do esp32sim, com o MAC do Mapa no eFuse; a
+  sessão troca quadros a cada 1 ms emulado.
+- **Testado com firmware real** (`wifi-apsta` do esp32sim): o ESP32 associa, faz DHCP, recebe o
+  IP do Mapa e pinga o roteador; o PC virtual abre TCP para ele.
+- **Modo Simulação** (D14, `rede/src/simulacao.rs`): o switch retém os quadros do filtro, o
+  passo entrega o mais antigo; o servidor pausa as sessões ao ligar e retoma ao desligar.
+- Roteador parou de responder ARP pelos vizinhos (proxy ARP), com teste de regressão.
+- Servidor: ações `rede_estado`, `rede_wifi`, `rede_publicar` (Publicada: porta do PC para o
+  dispositivo), `eventos`, `simulacao`; mensagem WS `rede` a cada 100 ms. **MCP: 42 ferramentas**
+  (5 novas) [O9].
+- Interface (`app/ui/simulacao.js`): botão Simulação, painel de eventos, Passo e 10 passos,
+  filtro por protocolo, detalhe em JSON, links das portas publicadas, pacote animado no Mapa.
+- Exemplos `exemplos/rede-wifi-apsta`, `exemplos/webserver`, `exemplos/mqtt`.
+
 Falta:
 
-- **Interface**: nada em `app/ui` desenha a execução (as mensagens `execucao` chegam ao
-  WebSocket sem tela); Mapa/modo Simulação ainda não consomem os eventos da `rede`.
-- **`rede` não está ligado** ao `laboratorio` (o IP do Mapa entra por `reservar_ip`), à
-  `execucao` nem ao MCP. Nenhum firmware real associou ao AP e trocou quadros com a `Rede`;
-  ESP-NOW com firmware real depende do esp32sim emitir o quadro de ação.
+- ~~**Interface** não desenha a execução; Mapa/Simulação não consomem os eventos da `rede`~~ —
+  feito na integração 3 (`9630934`, `c6b65a9`).
+- ~~`rede` não está ligado à `execucao` nem ao MCP~~ — ligado em `c6b65a9`. As 5 ações de rede
+  ainda **não são variantes de `Comando`**: não entram no desfazer nem no arquivo (SSID, senha e
+  publicações só na memória).
+- Os sketches `exemplos/webserver` e `exemplos/mqtt` não foram compilados nem rodados (HTTP e
+  MQTT só com serviços virtuais). ESP-NOW com firmware real depende do esp32sim emitir o quadro
+  de ação. NAT para a internet a partir do ESP32 real e alcance `lan` (`0.0.0.0`) não testados.
+- Uma rede por roteador, sem roteamento entre roteadores; `ponte` vira NAT; troca de SSID só vale
+  depois de carregar/reiniciar; na Simulação, `executar` solta o relógio daquele dispositivo.
+  Marcas de tempo dos eventos misturam o relógio do ESP32 e o da rede. O filtro de ARP do
+  roteador supõe /24. O painel de eventos fica no topo da lateral, acima das abas
+  Código/Peça/Atividade.
 - **Não verificado**: ponte com placa real (só compila; precisa de admin/Npcap) e MAC-NAT do
   Wi-Fi; publicar em `0.0.0.0` (teste `#[ignore]`); `rede` no Linux (só `cargo check`); NAT para a
   internet pública; 20/100 dispositivos; ping para fora e RST tardio de NAT.
@@ -184,7 +253,8 @@ Falta:
 - ESP32: a direção do pino é inferida pelos eventos (falta `Esp32::gpio_estado` em `mcu-esp32`);
   pino escrito e depois lido (DHT22, I2C por software) fica preso como saída, então DHT22 só foi
   testado com chip de mentira. I2C/SPI de hardware do ESP32 e TWI/SPI do AVR não saem nos pinos
-  (SSD1306 só por bit-bang, testado com roteiro). ESP32-S3 não ligado ao laboratório.
+  (SSD1306 só por bit-bang, testado com roteiro). ~~ESP32-S3 não ligado ao laboratório~~ — entrou
+  no catálogo na integração 3 (`7f115a0`).
 - Pico: `pino_definir` com `milivolts` dá erro; só a UART0 é registrada. O trace da CLI mostra o
   AVR com numeração do Uno.
 - Só build debug: desempenho da bancada e da rede não medido em release.
@@ -211,9 +281,9 @@ Pronto:
 
 Falta:
 
-- ~~`pecas` não está ligado ao núcleo~~ — ligado em 03/12/2026 (`81ef4ea`) pela `Bancada` do crate `execucao`; ainda **sem interface**. Tempos do datasheet, sem conferência com hardware; com firmware real só ESP32/AVR/Pico piscando LED e botão (DHT22 e SSD1306 por roteiro). As divergências de catálogo foram resolvidas: relé com 6 pinos, peças que faltavam entraram, `endereco` em texto e buzzer `tipo` são traduzidos na bancada.
+- ~~`pecas` não está ligado ao núcleo~~ — ligado em 03/12/2026 (`81ef4ea`) pela `Bancada` do crate `execucao`; ~~sem interface~~ desenhadas ao vivo desde a integração 3 (`9630934`). Tempos do datasheet, sem conferência com hardware; com firmware real só ESP32/AVR/Pico piscando LED e botão (DHT22 e SSD1306 por roteiro). As divergências de catálogo foram resolvidas: relé com 6 pinos, peças que faltavam entraram, `endereco` em texto e buzzer `tipo` são traduzidos na bancada.
 - Peças: UART e 1-Wire genéricos, rolagem por hardware do SSD1306, busy flag do HD44780, SD em SDIO; peças declarativas (JSON/SVG) e editor de pinos; L298N, motor DC, motor de passo, touch; BLE e rádio.
-- Importadores: Velxio (sem formato público documentado), ESP-IDF, KiCad e EasyEDA como origem; guardar o código dos sketches no projeto; trocar os arquivos de teste de Fritzing e SimulIDE por arquivos reais com licença livre; botão Importar/Exportar na interface.
+- Importadores: Velxio (sem formato público documentado), ESP-IDF, KiCad e EasyEDA como origem; guardar o código dos sketches no projeto; trocar os arquivos de teste de Fritzing e SimulIDE por arquivos reais com licença livre. ~~Botão Importar/Exportar na interface~~ — feito na integração 3 (`9630934`).
 
 ## Fase 5 — Família ESP32 e desempenho
 
@@ -222,6 +292,38 @@ Falta:
 - Laboratório no servidor (sem tela) com a interface conectando por rede [O18].
 - Gravar e reproduzir sessão [O5]; modo aula com correção automática [O8].
 - Hotspot real (experimental) [O13].
+
+**Estado (03/12/2026) — integração 3: família ESP32, parcial (merge `7f115a0`, commit `823801b`,
+ramo `fase/f5-familia-esp32`).**
+
+Pronto:
+
+- **ESP32-S3** completo no `mcu-esp32` e no laboratório: pânico do boot direto corrigido
+  (área de salvamento abaixo da pilha + `RTC_CNTL_STORE4`, remendo em `Esp32::boot_direto` até
+  o PR no esp32sim, D2); placa do esp32sim `none`.
+- **ESP32-C3 e C6** (RISC-V, crates `esp32c3`/`esp32c6`/`riscv-rv32` do esp32sim, mesmo commit):
+  ROMs com SHA-256 fixo, placas `c3-devkitm-1` (4 MB) e `c6-devkitc-1` (8 MB), relógio/núcleos/
+  UARTs por chip; `emulador-mcu rodar --chip esp32c3|esp32c6` com bootloader + partições.
+- Catálogo: `esp32-s3-devkitc-1`, `esp32-c3-devkitm-1`, `esp32-c6-devkitc-1` com a pinagem real
+  dos conectores J1/J3; `DetalhesPlaca` (LED/RGB, BOOT, console, I2C padrão, só entrada, ADC2,
+  strapping, reservados) no JSON do catálogo; apelidos de pino (`4`, `IO4`, `TX`, `LED`, `BOOT`…).
+- Avisos elétricos por chip (strapping, só entrada, ADC2, I2C do SSD1306, pino reservado).
+- Bancada desenha as DevKits novas a partir do catálogo (módulo, nome, LED RGB, BOOT); DevKit
+  V1, Uno e Pico mantêm o desenho próprio (junção feita na integração).
+- Testes de ouro: `hello_world_s3` (igual byte a byte ao do esp32sim), `hello_world_s3_boot_direto`,
+  `hello_world_c3`, `hello_world_c6`.
+
+Falta:
+
+- **C3 e C6 no laboratório**: `execucao/src/firmware.rs` (`criar_chip`) só cria `esp32`/`esp32s3`
+  ("chip desconhecido: esp32c3"). ADC por placa em `execucao/src/bancada.rs` (`adc_do_pino` só
+  conhece o clássico; S3 ADC1 = GPIO1–10, C3 = GPIO0–4, C6 = GPIO0–6).
+- RISC-V sem ELF e sem boot direto no app (esp32sim marca C3/C6 como *draft*); em debug rodam a
+  ~0,1× do tempo real.
+- LED RGB (WS2812) das DevKits é desenhado mas não acende. Strapping do S3 sem o GPIO3 (JTAG).
+- PR no esp32sim (boot_core + STORE4) e depois tirar o remendo. Licença dos hellos S3/C3/C6
+  suposta igual à do clássico (o esp32sim não publica NOTICE deles).
+- JIT x86_64, laboratório no servidor, gravar/reproduzir sessão, modo aula, hotspot.
 
 **Marco v1.0:** fases 1–5 completas, auditoria de segurança feita, instaladores assinados (L9),
 Windows e Linux com os mesmos testes passando.

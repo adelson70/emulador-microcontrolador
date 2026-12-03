@@ -1,6 +1,6 @@
 # 09 — Arquitetura
 
-Estado real do workspace em 03/12/2026 (depois da integração 2) e, mais abaixo, o **plano** das
+Estado real do workspace em 03/12/2026 (depois da integração 3) e, mais abaixo, o **plano** das
 pastas que ainda não existem. Atualizar junto com o código.
 
 ## O que já existe (03/12/2026)
@@ -15,17 +15,24 @@ emulador-microcontrolador/
 │                         rede (DHCP/sub-redes/MAC), circuito (netlist + avisos) — sem E/S
 ├── servidor/             app local: estado + desfazer + salvar, rotas HTTP, WebSocket, espera da
 │                         animação do agente, proteção de Host/Origin; embute app/ui;
-│                         exec.rs: sessões de execução por dispositivo, mensagem WS `execucao`
+│                         exec.rs: sessões de execução por dispositivo, mensagem WS `execucao`,
+│                         esboço do editor gravado em <temp>/emulador-mcu/esbocos/;
+│                         rede_lab.rs: ações rede_estado/rede_wifi/rede_publicar/eventos/
+│                         simulacao, mensagem WS `rede` (100 ms), tarefa que anda a rede
 ├── execucao/             firmware rodando no laboratório: mcu.rs (trait McuLigado sobre
 │                         Microcontrolador), adaptadores esp32.rs, avr.rs, rp2040.rs; bancada.rs
 │                         (chip ↔ netlist ↔ eletrica + pecas, fila de eventos, sondas, captura
-│                         de tela); sessao.rs (uma thread por dispositivo); firmware.rs
+│                         de tela); sessao.rs (uma thread por dispositivo, troca quadros com a
+│                         rede a cada 1 ms emulado); firmware.rs; rede_lab.rs (RedeLaboratorio:
+│                         uma rede::Rede por roteador Wi-Fi do Mapa)
 ├── rede/                 rede virtual (D15), movida por Rede::avancar(instante_us): switch,
 │                         wifi (802.11 ↔ Ethernet), gateway (NAT com smoltcp, portas publicadas),
 │                         dhcp, dns, relay, pilha, servico, estacao (PC virtual), http, mqtt,
-│                         espnow, eventos (JSON para o modo Simulação), ponte (feature `ponte`:
-│                         Npcap/AF_PACKET). Ainda não ligada ao laboratório nem ao MCP
-├── mcp/                  servidor MCP stdio (JSON-RPC), 37 ferramentas = comandos (13 de execução)
+│                         espnow, eventos (JSON para o modo Simulação), simulacao.rs (switch
+│                         retém quadros do filtro; passo a passo), ponte (feature `ponte`:
+│                         Npcap/AF_PACKET). Ligada à execução por execucao/src/rede_lab.rs
+├── mcp/                  servidor MCP stdio (JSON-RPC), 42 ferramentas (13 de execução, 5 de rede
+│                         e Simulação)
 ├── importar/             importadores (D19): wokwi, fritzing (.fzz/.fz), simulide, arduino,
 │                         platformio, placas, exportar (diagram.json do Wokwi e netlist KiCad),
 │                         zip.rs (leitor mínimo); testes/ com arquivos próprios por formato
@@ -40,6 +47,7 @@ emulador-microcontrolador/
 ├── desempenho/           medir | adotar | listar e cargo bench (8 cenários); linha de base em
 │                         docs/desempenho
 ├── mcus/esp32/           crate mcu-esp32: `Esp32` sobre o esp32sim, implementa `Microcontrolador`;
+│                         chips ESP32, S3, C3 e C6 (RISC-V, crates esp32c3/esp32c6 do esp32sim);
 │                         placas, flash em arquivo, ELF, trace de GPIO, ROMs com SHA-256;
 │                         rede.rs: gancho de quadros Ethernet crus (modo relé do esp32sim)
 ├── mcus/avr/             crate mcu-avr: ATmega328P (port do avr8js). API própria (`Atmega328p`);
@@ -48,8 +56,11 @@ emulador-microcontrolador/
 │                         (`Rp2040`); o adaptador fica em execucao/src/rp2040.rs
 ├── app/cli/              binário emulador-mcu (abrir | mcp | rodar [--chip atmega328p|rp2040] |
 │                         compilar)
-├── app/ui/               index.html, app.js, estilo.css (Mapa, Bancada, cursor do agente)
-├── exemplos/             laboratorio-iot.json
+├── app/ui/               index.html, app.js (Mapa, Bancada, placas, cursor do agente), execucao.js
+│                         (barra de execução, Serial, Plotter, Lógica, Compilação, peças vivas),
+│                         editor.js (editor C/C++ próprio), simulacao.js (modo Simulação),
+│                         estilo.css; testes/ (roteiro no Obscura)
+├── exemplos/             laboratorio-iot.json, rede-wifi-apsta/, webserver/, mqtt/
 ├── site/                 site do projeto (GitHub Pages, workflow site.yml)
 ├── assets/               logo em SVG
 └── .github/workflows/    ci.yml (fmt, clippy, testes, desempenho: Windows, Linux x86_64 e arm64),
@@ -57,11 +68,13 @@ emulador-microcontrolador/
 ```
 
 Dependências entre crates: `mcu-esp32` → `nucleo`; `execucao` → `nucleo`, `laboratorio`,
-`eletrica`, `pecas`, `mcu-esp32`, `mcu-avr`, `mcu-rp2040`; `servidor` → `laboratorio`, `importar`,
-`execucao`, `compilar`; `mcp` → `servidor`, `laboratorio`, `execucao`, `mcu-esp32`; `emulador-mcu`
+`eletrica`, `pecas`, `mcu-esp32`, `mcu-avr`, `mcu-rp2040`, `rede`; `servidor` → `laboratorio`,
+`importar`, `execucao`, `compilar`, `rede`; `mcp` → `servidor`, `laboratorio`, `execucao`, `mcu-esp32`; `emulador-mcu`
 (app/cli) → `nucleo`, `mcu-esp32`, `compilar`, `servidor`, `laboratorio`, `mcp`, `execucao`;
 `importar` e `pecas` → `laboratorio`; `desempenho` → `mcu-esp32`, `laboratorio`. `rede` não
-depende de outro crate do workspace e ainda não é usado por nenhum (integração 3).
+depende de outro crate do workspace; `execucao` e `servidor` dependem dele (integração 3).
+`mcu-esp32` usa os crates `esp-soc`, `esp32`, `esp32s3`, `esp32c3`, `esp32c6`, `esp-periph` e
+`emu-core` do esp32sim (mesmo commit fixado; `riscv-rv32` vem junto pelo C3/C6).
 
 Rodar: `cargo run -p emulador-mcu -- abrir exemplos/laboratorio-iot.json`. Testes: `cargo test --workspace`.
 
@@ -103,7 +116,7 @@ Fachada nossa, em português, que esconde o `Machine<S: Soc>` do esp32sim. Troca
 não muda quem usa o crate.
 
 ```rust
-let mut mcu = Esp32::novo(Chip::Esp32);          // ou Chip::Esp32S3
+let mut mcu = Esp32::novo(Chip::Esp32);          // ou Esp32S3, Esp32C3, Esp32C6
 mcu.carregar_rom(&elf)?;                          // rom::localizar / rom::baixar
 mcu.carregar_firmware(&imagem_flash)?;            // ou carregar_partes(boot, particoes, app)
 mcu.rodar_por(Duration::from_secs(3));            // ou rodar_ciclos(n); devolve Estado
@@ -111,7 +124,8 @@ mcu.uart_saida();  mcu.uart_escrever(b"...");     // UART0
 mcu.gpio_ler(2);   mcu.gpio_definir(0, false);  mcu.gpio_soltar(0);
 ```
 
-Placas (`devkit-v1`, `esp32-wrover`, `s3-devkitc-1`, `s3-devkitc-1-n16r8`), flash persistente em
+Placas (`devkit-v1`, `esp32-wrover`, `s3-devkitc-1`, `s3-devkitc-1-n16r8`, `c3-devkitm-1`,
+`c6-devkitc-1`), flash persistente em
 arquivo (`usar_flash_em_arquivo`, `persistir`), ELF e trace de GPIO estão descritos em
 [`mcus/esp32/README.md`](../mcus/esp32/README.md).
 
@@ -143,6 +157,7 @@ emulador-microcontrolador/
 │   └── auxiliar/             binário mínimo com privilégio (raw socket/TAP/Npcap) que só troca
 │                             quadros com a placa de rede do PC; o app fala com ele por socket local
 ├── simulacao/              modo Simulação (D14): fila de eventos, passo a passo, filtros
+│                           (✅ em `rede/src/simulacao.rs` + `servidor/src/rede_lab.rs` + `app/ui/simulacao.js`)
 ├── laboratorio/            agendador multi-dispositivo, janelas de sincronização, clones,
 │                           gravação em lote, roteiros de cenário, monitor de recursos
 ├── benches/                ✅ (como `desempenho/`) cenários de desempenho (1 ocioso, 1 IoT, 1 a 100%, 20 e 100 IoT)
@@ -152,7 +167,8 @@ emulador-microcontrolador/
 │   ├── cli/                  binário emulador-mcu (sem tela)
 │   └── desktop/              Tauri 2: src-tauri (Rust) + ui/ (TypeScript, wokwi-elements, Monaco;
 │                             telas Mapa e Bancada)
-├── exemplos/               projetos prontos (Blink, WebServer, MQTT, DHT22…)
+├── exemplos/               ✅ projetos prontos (Blink, WebServer, MQTT, DHT22…; hoje rede-wifi-apsta,
+│                           webserver e mqtt)
 ├── testes/                 testes de ouro (saída serial/trace esperados)
 └── docs/
 ```
@@ -206,5 +222,7 @@ resolve o nó (pull-up interno puxado a GND) e chama `aplicar_pino` no microcont
   instante.
 - **Rede:** crate `rede` (smoltcp no roteador, sockets do sistema no NAT), avançado pelo mesmo
   relógio emulado (`Rede::avancar`). Hoje (03/12/2026) cada execução roda numa thread por
-  dispositivo (`execucao/src/sessao.rs`); o pool e os regimes de tempo ainda são plano.
+  dispositivo (`execucao/src/sessao.rs`) e troca quadros com a rede a cada 1 ms emulado; sem
+  sessão trocando quadros, uma tarefa do servidor anda a rede pelo relógio do PC. O pool e os
+  regimes de tempo ainda são plano.
 - **Interface:** thread principal do Tauri; recebe estado por canal, nunca bloqueia a emulação.

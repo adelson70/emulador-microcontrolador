@@ -86,7 +86,7 @@ Código em [`rede/`](../rede). Tudo anda por um relógio de simulação em micro
 - **ESP32 com firmware**: a sessão liga o AP virtual do chip à rede (modo relé do esp32sim) com o
   SSID e a senha do roteador (padrão `laboratorio`, aberta). O MAC do Mapa vai para o eFuse. Com
   rede, o passo da sessão cai para 1 ms emulado e os quadros são trocados depois de cada passo.
-- **Testado com firmware real** (`classic-wifi_apsta.bin` do esp32sim, Apache-2.0, em
+- **Testado com firmware real** (`classic-wifi_apsta.bin` do esp32sim, exemplo MIT que liga ESP-IDF/Mbed TLS Apache-2.0, em
   `execucao/testes/wifi-apsta-classico/`): o ESP32 associa, faz DHCP, recebe o IP do Mapa e
   pinga o roteador 5 vezes; o PC virtual abre TCP para o ESP32 e recebe RST (o firmware não tem
   servidor). Esse firmware não tem servidor web nem cliente MQTT.

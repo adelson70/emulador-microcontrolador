@@ -59,6 +59,20 @@ BSD-3-Clause, newlib, runtime do GCC com a exceção 3.1; Xtensa HAL MIT só no 
 sem conferir no mapa de ligação. Os textos das licenças estão no NOTICE.txt de
 cada pasta.
 
+Firmware Wi-Fi AP+STA do ESP32 clássico (testes de rede)
+--------------------------------------------------------
+
+Arquivos: execucao/testes/wifi-apsta-classico/app.bin, bootloader.bin e
+particoes.bin. Vêm do esp32sim (web/wasm/fw/public/classic-wifi_apsta.bin,
+classic-softap-bootloader.bin e classic-softap-ptable.bin), sem alteração. Fonte
+do exemplo: examples/wifi-apsta do esp32sim (MIT). O binário liga ESP-IDF v5.5.4 e
+as bibliotecas Wi-Fi/PHY da Espressif (Apache-2.0), Mbed TLS (Apache-2.0),
+wpa_supplicant (BSD), FreeRTOS (MIT), lwIP (BSD-3-Clause), TLSF (BSD-3-Clause),
+newlib (licenças por arquivo) e o runtime do GCC (GPLv3 com a GCC Runtime Library
+Exception 3.1). Os textos das licenças estão em
+execucao/testes/wifi-apsta-classico/NOTICE.txt. Usado também por
+exemplos/rede-wifi-apsta/.
+
 Bootloader e tabela de partições embutidos no executável (ESP32 clássico)
 -------------------------------------------------------------------------
 
