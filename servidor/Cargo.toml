@@ -8,6 +8,8 @@ license.workspace = true
 [dependencies]
 laboratorio = { path = "../laboratorio" }
 importar = { path = "../importar" }
+execucao = { path = "../execucao" }
+compilar = { path = "../compilar" }
 serde.workspace = true
 serde_json.workspace = true
 tokio.workspace = true

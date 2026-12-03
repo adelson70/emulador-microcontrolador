@@ -6,10 +6,13 @@
 //! - `emulador-mcu rodar <firmware> [--placa devkit-v1] [--flash arquivo.bin] [--trace-gpio]` —
 //!   executa um firmware de ESP32 (imagem da flash, app `.bin` ou ELF) sem tela e mostra a UART0
 //!   no terminal (fase 1).
+//!   Com `--chip atmega328p` (Arduino Uno) ou `--chip rp2040` (Raspberry Pi Pico) roda o firmware
+//!   do AVR (`.hex`/`.bin`) ou do RP2040 (`.uf2`/`.bin`) do mesmo jeito (fase 3).
 //! - `emulador-mcu compilar <pasta> [--fqbn ...]` — compila um sketch Arduino com o arduino-cli
 //!   baixado sob demanda (fase 2).
 
 mod cmd_compilar;
+mod cmd_rodar_outros;
 
 use anyhow::{Context, Result};
 use clap::{Parser, Subcommand};
@@ -66,7 +69,8 @@ enum Cmd {
         /// s3-devkitc-1 ou s3-devkitc-1-n16r8. Padrão: devkit-v1.
         #[arg(long)]
         placa: Option<String>,
-        /// Chip: esp32 ou esp32s3. Sem --placa, escolhe a placa padrão do chip.
+        /// Chip: esp32, esp32s3, atmega328p (Arduino Uno) ou rp2040 (Pico). Sem --placa, escolhe
+        /// a placa padrão do chip.
         #[arg(long)]
         chip: Option<String>,
         /// Arquivo que guarda a flash entre execuções: o que o firmware grava (NVS, SPIFFS)
@@ -336,6 +340,29 @@ async fn main() -> Result<()> {
             rom,
             sem_baixar,
         } => {
+            if cmd_rodar_outros::eh_outro_chip(chip.as_deref()) {
+                let mut so_esp32 = vec![];
+                for (nome, usado) in [
+                    ("--placa", placa.is_some()),
+                    ("--flash", flash.is_some()),
+                    ("--bootloader", bootloader.is_some()),
+                    ("--particoes", particoes.is_some()),
+                    ("--rom", rom.is_some()),
+                ] {
+                    if usado {
+                        so_esp32.push(nome);
+                    }
+                }
+                let opcoes = cmd_rodar_outros::Opcoes {
+                    firmware,
+                    chip: chip.unwrap_or_default(),
+                    trace_gpio,
+                    segundos,
+                    so_esp32,
+                };
+                tokio::task::spawn_blocking(move || cmd_rodar_outros::executar(opcoes)).await??;
+                return Ok(());
+            }
             // Emulação é trabalho de CPU, síncrono: sai da thread do runtime.
             let opcoes = OpcoesRodar {
                 firmware,

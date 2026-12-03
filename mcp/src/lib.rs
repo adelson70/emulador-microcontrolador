@@ -17,7 +17,12 @@ dispositivo_adicionar (esp32-devkit-v1, roteador-wifi, broker-mqtt…) e rede_co
 placa:<pino>, protoboard:<furo> e <peça>:<pino>; (4) circuito_verificar e corrija os avisos. Use \
 'dizer' para narrar em frases curtas o que vai fazer. Projeto do Wokwi, Fritzing, SimulIDE, Arduino IDE ou PlatformIO entra \
 como um ESP32 novo com laboratorio_importar; laboratorio_exportar gera diagram.json ou netlist KiCad. Tudo pode ser desfeito com 'desfazer'. A \
-execução do firmware ainda não está disponível (chega na fase 1 do roteiro).";
+execução do firmware: firmware_carregar (ou compilar com 'dispositivo') grava o firmware e deixa PAUSADO; \
+executar põe para rodar (velocidade 1 = tempo real, 0 = máximo; por_segundos + esperar para andar um \
+trecho); serial_esperar('texto') espera a saída; pino_ler/pino_definir, peca_ajustar (DHT22, botão, \
+potenciômetro…) e tela_capturar (SSD1306) mexem e olham o circuito rodando; pausar e reiniciar controlam \
+o relógio. Placas: esp32-devkit-v1, arduino-uno (D0–D13, A0–A5) e raspberry-pi-pico (GP0–GP28); o \
+catalogo lista os pinos. Pino LED no circuito: placa:<pino> → resistor → LED → placa:GND.";
 
 /// Para onde as ferramentas mandam os comandos.
 pub enum Executor {

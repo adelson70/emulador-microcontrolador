@@ -6,8 +6,8 @@ automatizado ali mexendo e criando o laboratório, precisa ser em tempo real, ap
 agente ali e ele vai criando as coisas"*.
 
 **Estado: implementado** (laboratório, rede, peças, fios, avisos, salvar/abrir, desfazer, cursor ao
-vivo, importar e exportar). O núcleo (`nucleo`) e o `emulador-mcu rodar` já executam firmware, mas a
-**execução do firmware** só entra nas ferramentas quando o laboratório passar a rodar o chip.
+vivo, importar, exportar e, desde a fase 3, **execução do firmware** no laboratório: ESP32, Arduino
+Uno e Raspberry Pi Pico, com as peças reagindo aos pinos).
 
 ## Como funciona
 
@@ -66,7 +66,7 @@ args = ["mcp"]
 
 Opções: `--porta 4810` (porta do app), `--sem-navegador`, `--arquivo lab.json`.
 
-## Ferramentas (24)
+## Ferramentas (37)
 
 | Grupo | Ferramenta | O que faz |
 |---|---|---|
@@ -76,14 +76,111 @@ Opções: `--porta 4810` (porta do app), `--sem-navegador`, `--arquivo lab.json`
 | Laboratório | `laboratorio_novo`, `laboratorio_renomear`, `laboratorio_salvar`, `laboratorio_abrir`, `desfazer` | arquivo `.json`; depois de salvo, toda mudança é gravada sozinha |
 | Importar | `laboratorio_importar` | projeto do Wokwi, Fritzing, SimulIDE, Arduino IDE ou PlatformIO vira um ESP32 **novo** (ver abaixo) |
 | Exportar | `laboratorio_exportar` | a bancada de um ESP32 como `diagram.json` do Wokwi ou netlist `.net` do KiCad; não altera o laboratório |
-| Mapa | `dispositivo_adicionar`, `dispositivo_editar`, `dispositivo_remover`, `dispositivo_clonar` | ESP32, roteador, switch, broker MQTT, servidor HTTP, PC, celular, nuvens; clonar N com MAC/IP próprios |
+| Mapa | `dispositivo_adicionar`, `dispositivo_editar`, `dispositivo_remover`, `dispositivo_clonar` | ESP32, Arduino Uno, Raspberry Pi Pico, roteador, switch, broker MQTT, servidor HTTP, PC, celular, nuvens; clonar N com MAC/IP próprios |
 | Rede | `rede_conectar`, `rede_desconectar`, `rede_configurar` | Wi-Fi/cabo; DHCP por roteador (10.0.2.x, 10.0.3.x…); switch transparente; IP fixo; modo isolada/nat/publicada/ponte |
-| Bancada | `peca_adicionar`, `peca_editar`, `peca_remover` | 12 peças; **encaixe** nos furos da protoboard (`{"A":"e12","K":"e13"}`) ou solta |
+| Bancada | `peca_adicionar`, `peca_editar`, `peca_remover` | 18 peças; **encaixe** nos furos da protoboard (`{"A":"e12","K":"e13"}`) ou solta |
 | | `fio_ligar`, `fio_remover` | `placa:<pino>` (aceita `D2`, `GPIO2`, `VP`, `TX0`…), `protoboard:<furo>` (`a12`, `t-5`, `b+30`), `<peça>:<pino>` |
 | Tela | `vista_mostrar`, `dizer` | levar o usuário a uma vista; narrar |
+| Firmware | `firmware_carregar`, `compilar` | gravar um firmware no microcontrolador; compilar um sketch (e gravar) — ver "Executar" |
+| Execução | `executar`, `pausar`, `reiniciar` | relógio emulado do microcontrolador |
+| Serial | `serial_ler`, `serial_escrever`, `serial_esperar` | UART0 do firmware |
+| Pinos e peças | `pino_ler`, `pino_definir`, `peca_ajustar`, `tela_capturar`, `execucao_estado` | olhar e mexer no circuito rodando |
 
 Erros voltam com `isError: true` e uma mensagem que diz o que é válido (ex.: *"a placa não tem o
 pino 'GPIO99' (veja catalogo → placa_esp32_devkit_v1)"*), para o agente se corrigir sozinho.
+
+## Executar (fase 3)
+
+Cada microcontrolador do laboratório (`esp32-devkit-v1`, `arduino-uno`, `raspberry-pi-pico`) roda
+numa **thread própria**, com o relógio emulado (D13). Os pinos da placa ligam à bancada pela
+netlist do laboratório: o solver (`eletrica`) resolve LED, resistor, botão (com rebote),
+potenciômetro, LDR e NTC; as peças com protocolo (DHT22, SSD1306, LCD I2C, HC-SR04, relé, servo,
+buzzer, NeoPixel, MPU6050, microSD) são os modelos do crate `pecas`, ligados aos mesmos nós.
+
+Fluxo do agente:
+
+1. `dispositivo_adicionar` (`arduino-uno`), `peca_adicionar`, `fio_ligar` (`placa:D13` → resistor →
+   LED → `placa:GND`).
+2. `firmware_carregar` (ou `compilar` com `dispositivo`): o chip fica **pausado**.
+3. `executar` (`velocidade` 1 = tempo real, 0 = o mais rápido; `por_segundos` + `esperar` anda um
+   trecho e só responde no fim).
+4. `serial_esperar("Hello world!")`, `pino_ler`, `execucao_estado` (LED aceso, display, DHT22).
+5. `peca_ajustar` muda o mundo: temperatura do DHT22, `pressionado` do botão, posição do
+   potenciômetro. `pino_definir` força um nível ou uma tensão (ADC) num pino de entrada.
+
+| Ferramenta | Argumentos | Resposta |
+|---|---|---|
+| `firmware_carregar` | `dispositivo`, `caminho` (arquivo ou pasta de build), `base64`, `bootloader`+`particoes` (ESP32), `nome` | estado da execução (`pausado`) |
+| `compilar` | `pasta`, `fqbn`, `dispositivo`, `nucleo_versao`, `bibliotecas`, `sem_baixar` | `sucesso`, `saida`, `artefatos`, `uso`; com `dispositivo` também grava o firmware |
+| `executar` | `dispositivo`, `velocidade`, `por_segundos`, `esperar` | estado da execução |
+| `pausar`, `reiniciar` | `dispositivo` | estado; `reiniciar` deixa pausado |
+| `serial_ler` | `dispositivo`, `tudo` | `{texto}` desde a última leitura (até 1 MB guardado) |
+| `serial_escrever` | `dispositivo`, `texto`, `porta` | `{bytes}` |
+| `serial_esperar` | `dispositivo`, `texto`, `timeout` (s, padrão 10) | `{encontrado, texto}`; erro com a serial recente se vencer o prazo, se pausar ou se o chip parar |
+| `pino_ler` | `dispositivo`, `pino` | `{nivel, tensao_v, modo}` como o circuito resolveu |
+| `pino_definir` | `dispositivo`, `pino`, `nivel` (1/0/`"solto"`) ou `milivolts` | `{mensagem}` |
+| `peca_ajustar` | `peca`, `propriedade`, `valor` | `{mensagem}`; sem firmware rodando vira `peca_editar` |
+| `tela_capturar` | `dispositivo`, `peca`, `formato` (`texto`, `png`, `bits`) | SSD1306: arte ASCII, PNG ou framebuffer em base64; LCD: texto |
+| `execucao_estado` | `dispositivo` | estado de um ou de todos |
+
+Sem `dispositivo`, vale o único microcontrolador do laboratório (ou o único com firmware). Com
+vários, o erro lista os ids.
+
+### Firmware aceito
+
+| Placa | Arquivo | Pasta de build |
+|---|---|---|
+| ESP32 | `.bin` (imagem inteira ou app), `.elf`; com `bootloader`+`particoes`, o `caminho` é o app | `*.merged.bin`, ou `bootloader.bin` + `partitions.bin` + app, ou `.elf` |
+| Arduino Uno | `.hex` (Intel HEX) ou `.bin` | `.hex` (o `with_bootloader` é ignorado) |
+| Raspberry Pi Pico | `.uf2` ou `.bin` | `.uf2` ou `.bin` |
+
+O ESP32 precisa da ROM de máscara (D10): o app procura na pasta de dados e baixa se faltar.
+
+### Estado da execução (`execucao_estado` e mensagem `execucao`)
+
+```json
+{
+  "dispositivo": "arduino-1", "estado": "rodando", "tempo_s": 1.25, "velocidade": 1.0,
+  "familia": "avr", "chip": "atmega328p",
+  "firmware": { "nome": "pisca.hex", "bytes": 32, "formato": "App" },
+  "serial_bytes": 0,
+  "pinos":  { "D13": { "nivel": 1, "tensao_v": 4.93, "modo": "saida" } },
+  "pecas":  { "led-1": { "aceso": true, "brilho": 0.8, "corrente_ma": 14.0 },
+              "dht22-1": { "energizada": true, "propriedades": { "temperatura": 24.0, "umidade": 55.0 } },
+              "ssd1306-1": { "energizada": true, "largura": 128, "altura": 64, "bits_base64": "…" } },
+  "avisos_eletricos": []
+}
+```
+
+`estado` é `pausado`, `rodando` ou `parado` (com `parada` dizendo o motivo). `modo` do pino:
+`saida`, `entrada`, `entrada_pull_up`, `entrada_pull_down`.
+
+### WebSocket
+
+Além de `estado` e `evento`, o servidor manda, a cada mudança (no máximo 10 por segundo e por
+dispositivo):
+
+```json
+{ "tipo": "execucao", "dispositivo": "arduino-1", "execucao": { …estado acima… } }
+```
+
+O estado inicial (`{"tipo":"estado"}`) e o resultado de `laboratorio_estado` trazem a chave
+`execucao` com o estado de cada dispositivo que tem firmware. Mexer no laboratório (peça, fio…)
+com o firmware rodando refaz a netlist sem reiniciar o chip; remover o dispositivo encerra a
+execução dele. A interface ainda não desenha o estado da execução (a tela é de outra fase).
+
+### Limites conhecidos
+
+- **ESP32: direção do pino é inferida.** O crate do chip não expõe o registro de direção; um pino
+  que o firmware escreve vira "saída" até o reset. Um pino que o firmware escreve e depois **lê**
+  (linha do DHT22, I2C por software) fica preso como saída. Falta `Esp32::gpio_estado` em
+  `mcu-esp32`.
+- **I2C/SPI do hardware do ESP32** não saem dos pinos (o chip não os expõe); DHT22 e SSD1306 por
+  software só no AVR e no RP2040. O AVR emulado ainda não tem TWI/SPI.
+- A serial registrada é só a UART0. O Uno não tem ADC com leitura de volta; o RP2040 não aceita
+  tensão analógica de fora (`pino_definir` com `milivolts` devolve erro).
+- A fatia de emulação é de 500 µs (2 µs perto de peça com protocolo): um evento de pino chega à
+  bancada com até esse atraso.
 
 ## Importar (`laboratorio_importar`, D19)
 
@@ -200,7 +297,9 @@ evento na interface. Código em `importar/src/exportar.rs`.
 Curto 3V3/VIN–GND · 3V3 e VIN no mesmo nó · GPIO12 em alto (strapping, não dá boot) · LED sem
 resistor · LED invertido · pinos da mesma peça em curto (mesma coluna) · saída em GPIO34–39 (só
 entrada) · ADC2 com Wi-Fi · SSD1306 fora de SDA 21/SCL 22 · ECHO do HC-SR04 (5 V) direto no GPIO
-· pino solto · pino que só chega a uma trilha sem alimentação · microcontrolador sem rede.
+· pino solto · pino que só chega a uma trilha sem alimentação · microcontrolador sem rede · fontes
+de tensões diferentes no mesmo microcontrolador. No Uno e no Pico valem os mesmos avisos, menos os
+de strapping e ADC2 (só do ESP32).
 
 ## Segurança
 
@@ -218,7 +317,5 @@ Gerado inteiro pelo MCP (roteiro de teste com 24 chamadas).
 
 ## Próximo no MCP
 
-Quando o núcleo ESP32 existir (fase 1): `firmware_carregar`, `compilar`, `executar`/`pausar`/
-`reiniciar`, `serial_ler`/`serial_escrever`/`serial_esperar`, `pino_ler`/`pino_definir`,
-`peca_ajustar` em execução (temperatura do DHT, botão apertado), `eventos` do modo Simulação e
-`tela_capturar` (imagem do display). Depois: o botão Importar/Exportar na interface.
+`eventos` do modo Simulação, o botão Importar/Exportar na interface e a tela que desenha a
+execução (LED aceso, display, serial ao vivo) com as mensagens `execucao` do WebSocket.

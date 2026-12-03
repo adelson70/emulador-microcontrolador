@@ -16,6 +16,7 @@ mcp = { path = "../../mcp" }
 nucleo = { path = "../../nucleo" }
 mcu-esp32 = { path = "../../mcus/esp32" }
 compilar = { path = "../../compilar" }
+execucao = { path = "../../execucao" }
 tokio.workspace = true
 clap.workspace = true
 anyhow.workspace = true

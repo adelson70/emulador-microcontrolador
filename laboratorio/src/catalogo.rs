@@ -39,6 +39,24 @@ pub const DISPOSITIVOS: &[TipoDispositivo] = &[
         descricao: "ESP32-WROOM-32, dual-core 240 MHz, Wi-Fi e BLE. Emulação do chip chega na fase 1.",
     },
     TipoDispositivo {
+        id: "arduino-uno",
+        nome: "Arduino Uno (ATmega328P)",
+        categoria: Categoria::Microcontrolador,
+        prefixo: "arduino",
+        bancada: true,
+        recebe_ip: false,
+        descricao: "ATmega328P a 16 MHz, 5 V, sem rede. Pinos D0–D13 e A0–A5; D13 tem o LED da placa.",
+    },
+    TipoDispositivo {
+        id: "raspberry-pi-pico",
+        nome: "Raspberry Pi Pico (RP2040)",
+        categoria: Categoria::Microcontrolador,
+        prefixo: "pico",
+        bancada: true,
+        recebe_ip: false,
+        descricao: "RP2040 (Cortex-M0+) a 125 MHz, 3,3 V, sem rede. Pinos GP0–GP22 e GP26–GP28; GP25 é o LED da placa.",
+    },
+    TipoDispositivo {
         id: "roteador-wifi",
         nome: "Roteador Wi-Fi",
         categoria: Categoria::Rede,
@@ -154,10 +172,22 @@ pub const PECAS: &[TipoPeca] = &[
         descricao: "ECHO sai em 5 V: use divisor de tensão no ESP32." },
     TipoPeca { id: "servo", nome: "Servo SG90", pinos: &["GND", "V+", "PWM"], propriedades_json: r#"{}"#,
         descricao: "PWM de 50 Hz." },
-    TipoPeca { id: "rele", nome: "Módulo relé", pinos: &["VCC", "GND", "IN"], propriedades_json: r#"{}"#,
-        descricao: "IN ativa o relé." },
+    TipoPeca { id: "rele", nome: "Módulo relé", pinos: &["VCC", "GND", "IN", "NC", "COM", "NO"], propriedades_json: r#"{"ativo_em_baixo":0,"atraso_ms":5}"#,
+        descricao: "IN ativa a bobina; depois de atraso_ms o contato COM troca de NC para NO. ativo_em_baixo = 1 aciona com IN em nível baixo." },
     TipoPeca { id: "ldr", nome: "LDR (fotoresistor)", pinos: &["1", "2"], propriedades_json: r#"{"lux":300}"#,
         descricao: "Use em divisor com um resistor e leia no ADC." },
+    TipoPeca { id: "ntc", nome: "Termistor NTC 10 kΩ", pinos: &["1", "2"], propriedades_json: r#"{"temperatura":25}"#,
+        descricao: "Resistência cai com a temperatura (°C, propriedade temperatura). Use em divisor com um resistor de 10 kΩ e leia no ADC." },
+    TipoPeca { id: "lcd1602-i2c", nome: "LCD 16x2 com módulo I2C (PCF8574)", pinos: &["GND", "VCC", "SDA", "SCL"], propriedades_json: r#"{"endereco":"0x27"}"#,
+        descricao: "HD44780 em 4 bits por I2C. No Uno SDA = A4 e SCL = A5." },
+    TipoPeca { id: "lcd2004-i2c", nome: "LCD 20x4 com módulo I2C (PCF8574)", pinos: &["GND", "VCC", "SDA", "SCL"], propriedades_json: r#"{"endereco":"0x27"}"#,
+        descricao: "HD44780 20x4 em 4 bits por I2C." },
+    TipoPeca { id: "neopixel", nome: "NeoPixel WS2812 (pixel ou tira)", pinos: &["VDD", "DOUT", "VSS", "DIN"], propriedades_json: r#"{"pixels":1}"#,
+        descricao: "DIN recebe os dados (800 kHz); a tira inteira é uma peça só (propriedade pixels)." },
+    TipoPeca { id: "mpu6050", nome: "Acelerômetro/giroscópio MPU6050 (I2C)", pinos: &["VCC", "GND", "SCL", "SDA", "XDA", "XCL", "AD0", "INT"], propriedades_json: r#"{"ax":0,"ay":0,"az":1,"gx":0,"gy":0,"gz":0,"temperatura":25}"#,
+        descricao: "Endereço 0x68 (AD0 em nível alto = 0x69). ax/ay/az em g, gx/gy/gz em °/s." },
+    TipoPeca { id: "sdcard", nome: "Cartão microSD (SPI)", pinos: &["CS", "SCK", "DI", "DO", "VCC", "GND"], propriedades_json: r#"{"blocos":2048}"#,
+        descricao: "Modo SPI; cartão em branco de 1 MiB por padrão (propriedade blocos de 512 B)." },
 ];
 
 pub fn tipo_peca(id: &str) -> Option<&'static TipoPeca> {
@@ -211,6 +241,202 @@ pub fn normalizar_pino_placa(nome: &str) -> Option<&'static str> {
         s => s.to_string(),
     };
     pinos_placa().find(|p| *p == alvo)
+}
+
+/// Descrição da placa de um dispositivo com bancada: pinos, tensão e como o nome do pino vira o
+/// número do chip (`PinoId`).
+#[derive(Clone, Debug, Serialize)]
+pub struct TipoPlaca {
+    /// Id do tipo de dispositivo (`esp32-devkit-v1`, `arduino-uno`, `raspberry-pi-pico`).
+    pub dispositivo: &'static str,
+    /// Família do chip: `esp32`, `avr` ou `rp2040`.
+    pub familia: &'static str,
+    /// Chip que a execução cria (`esp32`, `atmega328p`, `rp2040`).
+    pub chip: &'static str,
+    /// Tensão lógica dos pinos, em volts.
+    pub vdd: f64,
+    pub pinos_esquerda: &'static [&'static str],
+    pub pinos_direita: &'static [&'static str],
+    /// Pinos de alimentação e a tensão que entregam.
+    pub alimentacao: &'static [(&'static str, f64)],
+    pub apelidos: &'static str,
+}
+
+pub const PINOS_UNO_ESQUERDA: &[&str] = &[
+    "RESET", "3V3", "5V", "GND", "GND2", "VIN", "A0", "A1", "A2", "A3", "A4", "A5",
+];
+pub const PINOS_UNO_DIREITA: &[&str] = &[
+    "D13", "D12", "D11", "D10", "D9", "D8", "D7", "D6", "D5", "D4", "D3", "D2", "D1", "D0", "GND3",
+    "AREF",
+];
+pub const PINOS_PICO_ESQUERDA: &[&str] = &[
+    "GP0", "GP1", "GND", "GP2", "GP3", "GP4", "GP5", "GND2", "GP6", "GP7", "GP8", "GP9", "GND3",
+    "GP10", "GP11", "GP12", "GP13", "GND4", "GP14", "GP15",
+];
+pub const PINOS_PICO_DIREITA: &[&str] = &[
+    "VBUS", "VSYS", "GND5", "3V3", "GP28", "GP27", "GP26", "RUN", "GP22", "GND6", "GP21", "GP20",
+    "GP19", "GP18", "GND7", "GP17", "GP16", "GP25",
+];
+
+pub const PLACAS: &[TipoPlaca] = &[
+    TipoPlaca {
+        dispositivo: "esp32-devkit-v1",
+        familia: "esp32",
+        chip: "esp32",
+        vdd: 3.3,
+        pinos_esquerda: PINOS_ESP32_ESQUERDA,
+        pinos_direita: PINOS_ESP32_DIREITA,
+        alimentacao: &[("3V3", 3.3), ("VIN", 5.0)],
+        apelidos: "D2 = 2 = GPIO2; VP = GPIO36; VN = GPIO39; TX0 = GPIO1; RX0 = GPIO3; TX2 = GPIO17; RX2 = GPIO16; 5V = VIN",
+    },
+    TipoPlaca {
+        dispositivo: "arduino-uno",
+        familia: "avr",
+        chip: "atmega328p",
+        vdd: 5.0,
+        pinos_esquerda: PINOS_UNO_ESQUERDA,
+        pinos_direita: PINOS_UNO_DIREITA,
+        alimentacao: &[("3V3", 3.3), ("5V", 5.0), ("VIN", 7.0)],
+        apelidos: "13 = D13 = PB5 = LED = SCK; 14..19 = A0..A5 (A4 = SDA, A5 = SCL); D0 = RX, D1 = TX; D11 = MOSI, D12 = MISO, D10 = SS",
+    },
+    TipoPlaca {
+        dispositivo: "raspberry-pi-pico",
+        familia: "rp2040",
+        chip: "rp2040",
+        vdd: 3.3,
+        pinos_esquerda: PINOS_PICO_ESQUERDA,
+        pinos_direita: PINOS_PICO_DIREITA,
+        alimentacao: &[("3V3", 3.3), ("VBUS", 5.0), ("VSYS", 5.0)],
+        apelidos: "5 = GPIO5 = GP5; LED = GP25 (LED da placa); GP0 = TX da UART0, GP1 = RX da UART0",
+    },
+];
+
+/// A placa de um tipo de dispositivo.
+pub fn placa_de(tipo_dispositivo: &str) -> Option<&'static TipoPlaca> {
+    PLACAS.iter().find(|p| p.dispositivo == tipo_dispositivo)
+}
+
+impl TipoPlaca {
+    pub fn pinos(&self) -> impl Iterator<Item = &'static str> {
+        self.pinos_esquerda
+            .iter()
+            .chain(self.pinos_direita.iter())
+            .copied()
+    }
+
+    /// Normaliza o nome de um pino desta placa (`D2`, `2`, `gpio2` → `GPIO2` no ESP32;
+    /// `13`, `PB5`, `LED` → `D13` no Uno; `5`, `GPIO5` → `GP5` no Pico).
+    pub fn normalizar(&self, nome: &str) -> Option<&'static str> {
+        match self.familia {
+            "esp32" => normalizar_pino_placa(nome),
+            "avr" => self.normalizar_uno(nome),
+            _ => self.normalizar_pico(nome),
+        }
+    }
+
+    fn achar(&self, alvo: &str) -> Option<&'static str> {
+        self.pinos().find(|p| *p == alvo)
+    }
+
+    fn normalizar_uno(&self, nome: &str) -> Option<&'static str> {
+        let n = nome.trim().to_uppercase().replace(['.', ' '], "");
+        let digitos = |t: &str| t.parse::<u32>().ok();
+        let alvo = match n.as_str() {
+            "LED" | "LED_BUILTIN" | "SCK" | "PB5" => "D13".to_string(),
+            "MISO" | "PB4" => "D12".to_string(),
+            "MOSI" | "PB3" => "D11".to_string(),
+            "SS" | "PB2" => "D10".to_string(),
+            "SDA" => "A4".to_string(),
+            "SCL" => "A5".to_string(),
+            "RX" | "RX0" | "RXD" => "D0".to_string(),
+            "TX" | "TX0" | "TXD" => "D1".to_string(),
+            "3.3V" | "3V" | "33V" => "3V3".to_string(),
+            "VCC" | "+5V" => "5V".to_string(),
+            "GND1" => "GND".to_string(),
+            "RST" => "RESET".to_string(),
+            s if s.len() == 3 && s.starts_with("PB") => {
+                format!("D{}", 8 + digitos(&s[2..])?)
+            }
+            s if s.len() == 3 && s.starts_with("PC") => format!("A{}", digitos(&s[2..])?),
+            s if s.len() == 3 && s.starts_with("PD") => format!("D{}", digitos(&s[2..])?),
+            s if s.starts_with("GPIO") => format!("D{}", digitos(&s[4..])?),
+            s if !s.is_empty() && s.chars().all(|c| c.is_ascii_digit()) => {
+                let v = digitos(s)?;
+                if v <= 13 {
+                    format!("D{v}")
+                } else {
+                    format!("A{}", v.checked_sub(14)?)
+                }
+            }
+            s => s.to_string(),
+        };
+        self.achar(&alvo)
+    }
+
+    fn normalizar_pico(&self, nome: &str) -> Option<&'static str> {
+        let n = nome.trim().to_uppercase().replace(['.', ' '], "");
+        let alvo = match n.as_str() {
+            "LED" | "LED_BUILTIN" => "GP25".to_string(),
+            "3.3V" | "3V" | "33V" | "3V3_OUT" => "3V3".to_string(),
+            "5V" | "VCC" => "VBUS".to_string(),
+            "GND1" => "GND".to_string(),
+            s if s.starts_with("GPIO") => format!("GP{}", &s[4..]),
+            s if s.starts_with('D')
+                && s.len() > 1
+                && s[1..].chars().all(|c| c.is_ascii_digit()) =>
+            {
+                format!("GP{}", &s[1..])
+            }
+            s if !s.is_empty() && s.chars().all(|c| c.is_ascii_digit()) => format!("GP{s}"),
+            s => s.to_string(),
+        };
+        self.achar(&alvo)
+    }
+
+    /// Pino de entrada e saída (não é alimentação, GND, reset nem referência).
+    pub fn eh_io(&self, pino: &str) -> bool {
+        self.numero_do_pino(pino).is_some()
+    }
+
+    /// Número do pino no chip (`PinoId`): GPIO2 → 2; D13 → 13, A0 → 14; GP25 → 25.
+    pub fn numero_do_pino(&self, pino: &str) -> Option<u16> {
+        match self.familia {
+            "esp32" => pino.strip_prefix("GPIO")?.parse().ok(),
+            "avr" => {
+                if let Some(n) = pino.strip_prefix('D') {
+                    n.parse().ok().filter(|v| *v <= 13)
+                } else {
+                    let n: u16 = pino.strip_prefix('A')?.parse().ok()?;
+                    (n <= 5).then_some(14 + n)
+                }
+            }
+            _ => pino.strip_prefix("GP")?.parse().ok(),
+        }
+    }
+
+    /// Nome do pino a partir do número do chip (o inverso de `numero_do_pino`).
+    pub fn nome_do_pino(&self, numero: u16) -> String {
+        match self.familia {
+            "esp32" => format!("GPIO{numero}"),
+            "avr" if numero >= 14 => format!("A{}", numero - 14),
+            "avr" => format!("D{numero}"),
+            _ => format!("GP{numero}"),
+        }
+    }
+
+    /// Tensão de um pino de alimentação desta placa (`3V3`, `5V`…).
+    pub fn tensao_do_pino(&self, pino: &str) -> Option<f64> {
+        self.alimentacao
+            .iter()
+            .find(|(p, _)| *p == pino)
+            .map(|(_, v)| *v)
+    }
+
+    /// O pino é um GND (`GND`, `GND2`, …)?
+    pub fn eh_gnd(pino: &str) -> bool {
+        pino.strip_prefix("GND")
+            .is_some_and(|r| r.chars().all(|c| c.is_ascii_digit()))
+    }
 }
 
 /// Um furo da protoboard já validado.
@@ -299,11 +525,17 @@ pub fn catalogo_json() -> Value {
             "so_entrada": SO_ENTRADA,
             "adc2_nao_funciona_com_wifi": ADC2,
         },
+        "placas": PLACAS.iter().map(|p| json!({
+            "dispositivo": p.dispositivo, "familia": p.familia, "chip": p.chip, "vdd": p.vdd,
+            "pinos_esquerda": p.pinos_esquerda, "pinos_direita": p.pinos_direita,
+            "alimentacao": p.alimentacao.iter().map(|(n, v)| json!({"pino": n, "volts": v})).collect::<Vec<_>>(),
+            "apelidos": p.apelidos,
+        })).collect::<Vec<_>>(),
         "protoboard": {
             "colunas": COLUNAS_PROTOBOARD,
             "furos": "a1..j30 (a–e ligados por coluna; f–j ligados por coluna; canal no meio separa e de f); trilhas t+1..t+30, t-1..t-30 (topo) e b+1..b+30, b-1..b-30 (base), cada trilha inteira é um nó",
         },
-        "pontos_de_ligacao": "placa:<pino> (ex.: placa:GPIO2, placa:GND, placa:3V3), protoboard:<furo> (ex.: protoboard:a12, protoboard:t-5), <id-da-peça>:<pino> (ex.: led-1:A)",
+        "pontos_de_ligacao": "placa:<pino> (ex.: placa:GPIO2 no ESP32, placa:D13 no Uno, placa:GP25 no Pico; placa:GND, placa:3V3; veja `placas`), protoboard:<furo> (ex.: protoboard:a12, protoboard:t-5), <id-da-peça>:<pino> (ex.: led-1:A)",
         "coordenadas": {
             "mapa": "área 1400 x 800; dispositivos são cartões centrados em (x, y)",
             "bancada": "área 1400 x 800; placa ESP32 à esquerda (x 60–230), protoboard de x 330 a 1290 e y 190 a 570; peças soltas costumam ficar em y 80–150 ou y 620–760",

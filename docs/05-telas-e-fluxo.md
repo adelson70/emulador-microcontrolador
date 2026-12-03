@@ -113,6 +113,26 @@ pelo botão **Mapa ⇄ Bancada** (como Lógica ⇄ Física no Packet Tracer).
 
 Pasta das toolchains, idioma, tema, velocidade (tempo real / máximo), atalhos.
 
+## Execução no laboratório (fase 3)
+
+Quem manda é o servidor (`servidor/src/exec.rs`); a interface e o MCP usam os mesmos comandos.
+
+```
+firmware_carregar ─► (pausado) ─► executar ─► rodando ─► pausar / reiniciar
+        │                              │
+        │                              ├─► serial (UART0): serial_ler / serial_esperar
+        │                              ├─► pinos ligados ao circuito ─► LED, botão, DHT22, SSD1306…
+        └─ compilar (arduino-cli)      └─► mensagem "execucao" no WebSocket (≤ 10 por segundo)
+```
+
+- Uma thread por microcontrolador; o relógio emulado anda em passos de 10 ms (velocidade 1 = tempo
+  real, 0 = o mais rápido).
+- Mudar peça ou fio com o firmware rodando refaz a netlist sem reiniciar o chip.
+- Sem firmware carregado, `peca_ajustar` só edita a propriedade da peça no laboratório.
+- A tela ainda **não** desenha a execução: as mensagens `execucao` (formato em
+  [14](14-mcp-e-agente.md#executar-fase-3)) chegam ao navegador, mas o painel que as mostra é de
+  outra fase.
+
 ## Linha de comando (sem tela)
 
 ```
@@ -120,6 +140,11 @@ emulador-mcu run --mcu esp32 --placa devkit-v1 --firmware build/merged.bin \
     --projeto projeto.json --serial - --segundos 10 --esperar "Conectado"
 emulador-mcu listar-mcus
 emulador-mcu compilar sketch.ino --placa devkit-v1
+emulador-mcu rodar pisca.hex --chip atmega328p --segundos 2 --trace-gpio
+emulador-mcu rodar app.uf2 --chip rp2040
 ```
+
+`rodar --chip atmega328p|rp2040` mostra a UART0 e, com `--trace-gpio`, o modo e o nível de cada
+pino (o AVR usa a numeração do Uno: GPIO13 = D13).
 
 Código de saída ≠ 0 se o texto esperado não aparecer — serve para CI.

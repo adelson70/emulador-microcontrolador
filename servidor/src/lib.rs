@@ -19,6 +19,8 @@ use std::sync::Arc;
 use std::time::Duration;
 use tokio::sync::{broadcast, mpsc, oneshot, Mutex};
 
+mod exec;
+
 const INDEX: &str = include_str!("../../app/ui/index.html");
 const APP_JS: &str = include_str!("../../app/ui/app.js");
 const ESTILO: &str = include_str!("../../app/ui/estilo.css");
@@ -51,6 +53,7 @@ struct Interno {
 pub struct App {
     interno: Mutex<Interno>,
     tx: broadcast::Sender<String>,
+    sessoes: Arc<exec::Sessoes>,
     acks: std::sync::Mutex<HashMap<u64, oneshot::Sender<()>>>,
     clientes: AtomicUsize,
     seq: AtomicU64,
@@ -94,6 +97,7 @@ impl App {
                 arquivo,
             }),
             tx,
+            sessoes: Arc::new(exec::Sessoes::default()),
             acks: std::sync::Mutex::new(HashMap::new()),
             clientes: AtomicUsize::new(0),
             seq: AtomicU64::new(1),
@@ -114,7 +118,9 @@ impl App {
     }
 
     pub async fn estado(&self) -> Value {
-        estado_publico(&self.interno.lock().await.lab)
+        let mut v = estado_publico(&self.interno.lock().await.lab);
+        v["execucao"] = self.execucoes_json();
+        v
     }
 
     fn ack(&self, seq: u64) {
@@ -125,15 +131,41 @@ impl App {
 
     /// Executa um comando (JSON com `acao`). Devolve `{mensagem, dados}`.
     pub async fn executar(&self, ator: Ator, valor: Value) -> Result<Value, String> {
-        let cmd: Comando =
+        let mut cmd: Comando =
             serde_json::from_value(valor).map_err(|e| format!("comando inválido: {e}"))?;
         let acao = cmd.nome();
+        // Sem firmware rodando, ajustar uma peça é editar a propriedade dela no laboratório.
+        if let Comando::PecaAjustar {
+            peca,
+            propriedade,
+            valor,
+        } = &cmd
+        {
+            if !self.peca_em_execucao(peca).await {
+                let mut props = serde_json::Map::new();
+                props.insert(propriedade.clone(), valor.clone());
+                cmd = Comando::PecaEditar {
+                    id: peca.clone(),
+                    x: None,
+                    y: None,
+                    rotacao: None,
+                    encaixe: None,
+                    propriedades: Some(props),
+                };
+            }
+        }
+        if cmd.eh_execucao() {
+            let (mensagem, dados) = self.executar_execucao(cmd).await?;
+            return Ok(json!({ "mensagem": mensagem, "dados": dados }));
+        }
+        let mut lab_novo: Option<Laboratorio> = None;
         let (mensagem, dados, foco, estado) = {
             let mut i = self.interno.lock().await;
             let (mensagem, dados, foco) = match cmd {
                 Comando::Desfazer => {
                     let anterior = i.historico.pop().ok_or("não há nada para desfazer")?;
                     i.lab = anterior;
+                    lab_novo = Some(i.lab.clone());
                     salvar_auto(&i).await;
                     (
                         "última ação desfeita".to_string(),
@@ -163,6 +195,7 @@ impl App {
                     let antigo = std::mem::replace(&mut i.lab, novo);
                     empilhar(&mut i.historico, antigo);
                     i.arquivo = Some(origem.clone());
+                    lab_novo = Some(i.lab.clone());
                     (
                         format!("aberto {}", origem.display()),
                         json!({ "arquivo": origem }),
@@ -189,6 +222,7 @@ impl App {
                     let rel = importar::importar(&mut novo, fonte)?;
                     let antigo = std::mem::replace(&mut i.lab, novo);
                     empilhar(&mut i.historico, antigo);
+                    lab_novo = Some(i.lab.clone());
                     salvar_auto(&i).await;
                     let disp = rel.dispositivo.clone();
                     (
@@ -226,11 +260,16 @@ impl App {
                     let r = aplicar(&mut i.lab, outro)?;
                     if r.mudou {
                         empilhar(&mut i.historico, antes);
+                        lab_novo = Some(i.lab.clone());
                         salvar_auto(&i).await;
+                    }
+                    let mut dados = r.dados;
+                    if acao == "laboratorio_estado" {
+                        dados["execucao"] = self.execucoes_json();
                     }
                     (
                         r.mensagem,
-                        r.dados,
+                        dados,
                         r.foco.map(|f| serde_json::to_value(f).unwrap()),
                     )
                 }
@@ -239,6 +278,9 @@ impl App {
             (mensagem, dados, foco, estado)
         };
 
+        if let Some(lab) = lab_novo {
+            self.atualizar_sessoes(&lab).await;
+        }
         if let (Some(foco), Some(estado)) = (foco, estado) {
             let seq = self.seq.fetch_add(1, Ordering::SeqCst);
             let evento = json!({
@@ -568,5 +610,49 @@ mod testes {
             .executar(Ator::Agente, json!({"acao":"desfazer"}))
             .await
             .is_err());
+    }
+    #[tokio::test]
+    async fn execucao_manda_mensagens_pelo_websocket_e_aparece_no_estado() {
+        let app = App::novo(Laboratorio::novo("t"), None, 4814);
+        let mut ouvinte = app.tx.subscribe();
+        app.executar(
+            Ator::Usuario,
+            json!({"acao":"dispositivo_adicionar","tipo":"arduino-uno"}),
+        )
+        .await
+        .unwrap();
+        // `rjmp .` num laço sem fim, em Intel HEX
+        let hex = ":02000000FFCF30\n:00000001FF\n";
+        let b64 = execucao::base64::codificar(hex.as_bytes());
+        let r = app
+            .executar(
+                Ator::Usuario,
+                json!({"acao":"firmware_carregar","base64":b64}),
+            )
+            .await
+            .unwrap();
+        assert_eq!(r["dados"]["estado"], "pausado");
+        app.executar(Ator::Usuario, json!({"acao":"executar","velocidade":0}))
+            .await
+            .unwrap();
+        // chega ao menos uma mensagem `execucao` com o estado rodando
+        let achou = tokio::time::timeout(std::time::Duration::from_secs(5), async {
+            loop {
+                let t = ouvinte.recv().await.unwrap();
+                let v: Value = serde_json::from_str(&t).unwrap();
+                if v["tipo"] == "execucao" && v["execucao"]["estado"] == "rodando" {
+                    return v;
+                }
+            }
+        })
+        .await
+        .expect("mensagem de execução no WebSocket");
+        assert_eq!(achou["dispositivo"], "arduino-1");
+        // o estado do laboratório já traz a execução
+        let e = app.estado().await;
+        assert_eq!(e["execucao"]["arduino-1"]["chip"], "atmega328p");
+        app.executar(Ator::Usuario, json!({"acao":"pausar"}))
+            .await
+            .unwrap();
     }
 }
