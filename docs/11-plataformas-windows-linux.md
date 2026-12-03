@@ -100,10 +100,34 @@ Cache de `cargo`: `Swatinem/rust-cache`, uma chave por runner. O workflow não f
 GitHub ainda (só validado por sintaxe); o perfil `ci-*` da linha de base nasce da primeira
 execução (ver [desempenho/README.md](desempenho/README.md)).
 
+## App com janela (`app/desktop`, Tauri 2)
+
+Executável `emulador-mcu-desktop [arquivo.json] [--porta N]`. Sobe o servidor do laboratório em
+`127.0.0.1` (porta 4810; se estiver ocupada e `--porta` não foi dado, qualquer porta livre) e abre
+a janela já com a chave da sessão. Nada passa por navegador externo nem pela linha de comando.
+
+| Assunto | Windows | Linux |
+|---|---|---|
+| WebView | WebView2. O instalador baixa o bootstrapper se faltar (Windows 10) | WebKitGTK 4.1 (`libwebkit2gtk-4.1-0`) |
+| Console | sem janela de console em release (`windows_subsystem`); em debug, aparece | — |
+| Pacotes (`release.yml`, job `desktop`) | `.msi` (WiX) e `-setup.exe` (NSIS, por usuário, sem admin; pt-BR e inglês) | AppImage, `.deb`, `.rpm` |
+| Build no CI | `cargo tauri build --bundles msi,nsis` | `apt-get install libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev libssl-dev patchelf file` e `cargo tauri build --bundles appimage,deb,rpm` |
+| Dados da WebView (cookies, armazenamento local) | `%LOCALAPPDATA%\io.github.adelson70.emulador-mcu\` | `~/.local/share/io.github.adelson70.emulador-mcu/` |
+| Arquivo da chave (MCP Remoto) | o mesmo da CLI (`sessao-<porta>.chave`); apagado ao fechar a janela | idem |
+
+- O workspace inclui `app/desktop`: no Linux, `cargo build/test --workspace` precisa dos pacotes
+  `-dev` acima. Sem eles, use `--exclude emulador-mcu-desktop`.
+- Ícones: `app/desktop/icons/` sai de `assets/logo.svg` com
+  `cargo run --manifest-path app/desktop/ferramentas/icones/Cargo.toml` (resvg; nada desenhado à
+  mão). Mudou o logo, rode de novo.
+- Assinatura de código (Authenticode no Windows, GPG no Linux) ainda não: precisa de certificado
+  (L9 de [06](06-lacunas-e-pendencias.md)). Sem ela, o SmartScreen avisa na primeira execução.
+
 ## Como desenvolvemos no dia a dia
 
 - Windows: `cargo.exe` do Windows (o WSL desta máquina é Ubuntu 20.04, velho demais para
-  WebKitGTK 4.1). Build com tela: `cargo tauri build`.
+  WebKitGTK 4.1). App com janela em debug: `cargo build -p emulador-mcu-desktop`. Instaladores:
+  `cargo install tauri-cli --version "^2"` e, em `app/desktop`, `cargo tauri build`.
 - Linux: qualquer distro da matriz; para a CLI basta `cargo build`.
 - Builds release com LTO são pesados (minutos de CPU cheia): rodar com ok de quem usa a máquina,
   ou deixar para o CI.

@@ -1,4 +1,7 @@
-# Gera os executáveis de Windows e Linux nos servidores do GitHub e anexa à release.
+# Gera os executáveis de Windows e Linux nos servidores do GitHub e anexa à release:
+# - job `build`: a CLI (`emulador-mcu`) em .zip (Windows) e .tar.gz (Linux);
+# - job `desktop`: o app com janela (Tauri 2, app/desktop) pelo bundler do Tauri:
+#   Windows .msi e .exe (NSIS); Linux AppImage, .deb e .rpm. Sem assinatura de código ainda.
 # Dispara ao enviar uma tag v* (ex.: git tag v0.1.0 && git push origin v0.1.0) ou manualmente.
 name: release
 
@@ -33,6 +36,12 @@ jobs:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
+      # O workspace inclui o app com janela (app/desktop): no Linux ele precisa do WebKitGTK.
+      - name: Dependências do Tauri (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev libssl-dev
       - name: Testes
         run: cargo test --workspace --locked
       - name: Compilar (release)
@@ -59,3 +68,57 @@ jobs:
         run: |
           gh release view "$TAG" > /dev/null 2>&1 || gh release create "$TAG" --title "$TAG" --notes-file .github/notas-release.md --latest || true
           gh release upload "$TAG" "$ARQUIVO" --clobber
+
+  desktop:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            nome: windows-x86_64
+            bundles: msi,nsis
+          - os: ubuntu-22.04
+            nome: linux-x86_64
+            bundles: appimage,deb,rpm
+    runs-on: ${{ matrix.os }}
+    env:
+      TAG: ${{ github.event.inputs.tag || github.ref_name }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: desktop
+      - name: Dependências do Tauri (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev libssl-dev patchelf file
+      - name: Instalar o tauri-cli
+        run: cargo install tauri-cli --version "^2" --locked
+      - name: Gerar os instaladores
+        working-directory: app/desktop
+        run: cargo tauri build --bundles ${{ matrix.bundles }} -- --locked
+      - name: Renomear
+        shell: bash
+        run: |
+          # Nomes previsíveis e sem espaço (o productName tem espaços).
+          b=target/release/bundle
+          mkdir -p dist
+          versao="${TAG#v}"
+          base="emulador-mcu-desktop-$versao-${{ matrix.nome }}"
+          shopt -s nullglob
+          for f in $b/msi/*.msi; do cp "$f" "dist/$base.msi"; done
+          for f in $b/nsis/*.exe; do cp "$f" "dist/$base-setup.exe"; done
+          for f in $b/appimage/*.AppImage; do cp "$f" "dist/$base.AppImage"; done
+          for f in $b/deb/*.deb; do cp "$f" "dist/$base.deb"; done
+          for f in $b/rpm/*.rpm; do cp "$f" "dist/$base.rpm"; done
+          ls -l dist
+          test -n "$(ls dist)"
+      - name: Anexar à release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view "$TAG" > /dev/null 2>&1 || gh release create "$TAG" --title "$TAG" --notes-file .github/notas-release.md --latest || true
+          gh release upload "$TAG" dist/* --clobber

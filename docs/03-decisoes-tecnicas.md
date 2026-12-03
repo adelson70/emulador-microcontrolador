@@ -79,6 +79,22 @@ mesmo estilo SVG. Editor de código: Monaco.
 **Alternativa descartada.** egui (usado no mic-limpo): ótimo para painéis, ruim para desenho
 vetorial com arrastar fios e dezenas de componentes ilustrados.
 
+**Como ficou (03/12/2026, micro fase f2-desktop).**
+
+- O app com janela é o crate `app/desktop` (executável `emulador-mcu-desktop`). Ele sobe o mesmo
+  servidor da CLI (crate `servidor`) em `127.0.0.1` e a janela abre a URL com a chave da sessão
+  (EMU-SA-02). A interface é a mesma de `app/ui`, servida pelo executável; o Tauri não serve
+  arquivos dela nem expõe IPC a ela (sem capabilities).
+- Por quê: uma interface só para CLI, navegador e janela; o MCP Remoto (`emulador-mcu mcp`) acha o
+  app com janela pelo mesmo arquivo da chave e o agente aparece ao vivo nela.
+- A janela só navega dentro do servidor local (`on_navigation`). O menu Arquivo (novo, abrir,
+  salvar, salvar como, sair) usa diálogos nativos do lado Rust (`tauri-plugin-dialog`) e manda os
+  comandos `laboratorio_*` de sempre.
+- CLI e app com janela são dois executáveis por enquanto: a CLI continua sem WebView (roda em
+  servidor e em distro velha). Juntar os dois num só (subcomandos no app com janela) fica para
+  depois.
+- Instaladores pelo bundler do Tauri no `release.yml` (detalhes em [11](11-plataformas-windows-linux.md)).
+
 ---
 
 ## D4 — Linguagem do repositório e da interface
