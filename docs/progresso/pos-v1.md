@@ -21,18 +21,30 @@ começar outra sessão (Claude Code ou outra pessoa) sem reler o histórico.
 
 ## O que falta (em ordem de valor)
 
-1. **Rede com firmware real (o dono faz em outro ambiente).** Baixar o núcleo ESP32 do arduino-cli
+1. **Internacionalização (próxima fase, decidida em 04/12/2026).** Hoje tudo está em pt-BR, o que
+   limita o alcance fora do Brasil. O `docs/03` fala em "interface com i18n desde o início", mas a
+   interface não tem nenhuma estrutura de tradução: os textos estão fixos em `app/ui/index.html` e
+   nos `.js`. Ordem sugerida, da mais barata para a mais cara:
+   1. README e `site/` em inglês (com o pt-BR ao lado ou atrás de um seletor).
+   2. CLI em inglês (`open`, `run`, `build`, `mcp`; opções como `--port`, `--no-browser`),
+      mantendo os nomes em português como sinônimos para não quebrar quem já usa.
+   3. Textos da interface num catálogo de traduções (pt-BR e en), com o idioma do sistema/navegador
+      e troca manual; inclui as dicas de erro de compilação.
+   4. Descrições das ferramentas MCP (`docs/14`, `mcp/src/ferramentas.rs`): conferir o idioma e decidir.
+   5. Restante da documentação (`docs/`, `exemplos/*/README.md`).
+   Ao fazer: atualizar o `docs/03` (decisão D4/pt-BR primeiro) e o `docs/08`.
+2. **Rede com firmware real (o dono faz em outro ambiente).** Baixar o núcleo ESP32 do arduino-cli
    (> 1 GB, na primeira compilação) e rodar de verdade os exemplos `exemplos/webserver` e
    `exemplos/mqtt` (passo a passo no README de cada um). Depois: teste de ouro WiFiClient (HTTP 200)
    e benchmarks de 20 e 100 ESP32 com Wi-Fi (`docs/08`, fase 1; `docs/13`). O caminho de rede já
    está testado com o firmware `wifi-apsta` e com os serviços virtuais.
-2. **Ponte com a placa de rede real** (modo Ponte, `rede/src/ponte.rs`, feature `ponte`): escrita,
+3. **Ponte com a placa de rede real** (modo Ponte, `rede/src/ponte.rs`, feature `ponte`): escrita,
    nunca verificada em hardware. Windows precisa de Npcap; Linux, raw socket (root ou
    `CAP_NET_RAW`). Testar com uma placa física na mesma LAN (`docs/12`).
-3. **Linha de base de desempenho do CI.** `docs/desempenho/linha-de-base.json` só tem o perfil
+4. **Linha de base de desempenho do CI.** `docs/desempenho/linha-de-base.json` só tem o perfil
    `local-windows-x86_64`. Baixar os artefatos do job `desempenho` de um run verde do `ci.yml` e
    rodar `desempenho adotar` para criar os perfis `ci-*` (até lá a trava de 10 % só publica).
-4. **Segurança pendente:**
+5. **Segurança pendente:**
    - EMU-SA-11 e EMU-SA-12 corrigidos, mas sem teste com **duas contas** no mesmo PC (plano em
      `docs/seguranca/auditoria-run-2-03-12-2026.md`). Para o SA-11, passar a pasta de dados da
      compilação por `servidor::sessao::garantir_pasta_privada` (0700, dono) — o crate `compilar`
@@ -44,14 +56,14 @@ começar outra sessão (Claude Code ou outra pessoa) sem reler o histórico.
      fixadas por SHA; CSP e `nosniff` nas respostas do axum; ACL explícita da pasta privada no
      Windows. Lista completa em `docs/seguranca/rodadas/run-2/coverage-ledger.json` (unidade de CI, `hardening_notas`).
    - Próxima release pública: nova `security-audit` quick (regra do `AGENTS.md`).
-5. **Assinatura dos instaladores (L9):** precisa de certificado (Authenticode no Windows, GPG no
+6. **Assinatura dos instaladores (L9):** precisa de certificado (Authenticode no Windows, GPG no
    Linux). Ver `docs/11` e `docs/06`.
-6. **Periféricos e peças:** I2C/SPI de hardware do ESP32 e TWI/SPI do AVR não saem nos pinos
+7. **Periféricos e peças:** I2C/SPI de hardware do ESP32 e TWI/SPI do AVR não saem nos pinos
    (SSD1306/LCD só por software); DHT22 com firmware real no ESP32; ESP-NOW e BLE com firmware real;
    RSSI variável; mDNS; IPv6.
-7. **Mais chips:** ESP8266 com SDK real e Wi-Fi (`mcus/esp8266`, só CLI hoje; fase 6); Pico W.
-8. **Importadores:** Velxio (sem formato público), ESP-IDF, KiCad e EasyEDA como origem.
-9. **JIT x86_64:** só o plano (`docs/desempenho/jit-x86_64.md`). O interpretador já cumpre a meta de
+8. **Mais chips:** ESP8266 com SDK real e Wi-Fi (`mcus/esp8266`, só CLI hoje; fase 6); Pico W.
+9. **Importadores:** Velxio (sem formato público), ESP-IDF, KiCad e EasyEDA como origem.
+10. **JIT x86_64:** só o plano (`docs/desempenho/jit-x86_64.md`). O interpretador já cumpre a meta de
    ocioso < 1 % de um núcleo.
 
 ## Como trabalhar (PC original: WSL + cargo do Windows)
